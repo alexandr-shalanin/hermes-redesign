@@ -104,16 +104,19 @@ export function Composer({
         <div className="model-wrap" ref={pickerRef}>
           <button
             type="button"
-            className="model-pill"
+            className={`model-pill${pickable ? '' : ' is-locked'}`}
             aria-haspopup={pickable ? 'listbox' : undefined}
             aria-expanded={pickable ? pickerOpen : undefined}
+            title={pickable ? undefined : 'Model is set by the gateway'}
             onClick={() => {
               if (pickable) setPickerOpen((open) => !open)
             }}
           >
             <Bot size={14} strokeWidth={1.5} />
             <span>{selectedModel?.label ?? model}</span>
-            <ChevronDown size={14} strokeWidth={1.5} />
+            {pickable ? (
+              <ChevronDown size={14} strokeWidth={1.5} />
+            ) : null}
           </button>
 
           {pickable && pickerOpen ? (

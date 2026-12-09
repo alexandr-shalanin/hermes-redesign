@@ -933,6 +933,15 @@ textarea.field {
   color: var(--text-1);
 }
 
+.model-pill.is-locked {
+  cursor: default;
+}
+
+.model-pill.is-locked:hover {
+  background: transparent;
+  color: var(--text-2);
+}
+
 .send-btn {
   display: inline-grid;
   place-items: center;
