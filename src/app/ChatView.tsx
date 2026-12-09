@@ -42,6 +42,7 @@ interface ChatViewProps {
   messages: ChatMessage[]
   pending: boolean
   model: string
+  activityDetail?: string
   modelGroups?: ModelGroup[]
   liveText?: string
   liveTools?: { name: string; result?: string; duration?: string }[]
@@ -61,6 +62,7 @@ export function ChatView({
   messages,
   pending,
   model,
+  activityDetail,
   modelGroups,
   liveText,
   liveTools,
@@ -121,6 +123,9 @@ export function ChatView({
           <span className="agent-activity-label">
             {AGENT_STATUS[agentStatus].label}
           </span>
+          {activityDetail ? (
+            <span className="agent-activity-detail">{activityDetail}</span>
+          ) : null}
         </div>
       ) : null}
 

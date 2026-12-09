@@ -254,6 +254,7 @@ export function Workbench() {
   >({})
   const [liveModels, setLiveModels] = useState<HermesModelOptions | null>(null)
   const [liveAssistant, setLiveAssistant] = useState<LiveAssistant | null>(null)
+  const [agentDetail, setAgentDetail] = useState<string | null>(null)
 
   const [serverUrl, setServerUrl] = useState(
     () => readStoredConnection()?.url ?? DEFAULT_SERVER,
@@ -396,6 +397,7 @@ export function Workbench() {
       setLiveAssistant(null)
       setPendingKey(null)
       updateAgentStatus('hermes', 'error')
+      setAgentDetail(null)
       setConnection((current) =>
         current.kind === 'checking'
           ? current
@@ -435,6 +437,7 @@ export function Workbench() {
 
     if (type === 'message.start') {
       updateAgentStatus('hermes', 'thinking')
+      setAgentDetail(null)
       setLiveAssistant({ sessionId: stored, text: '', tools: [] })
       return
     }
@@ -445,12 +448,14 @@ export function Workbench() {
       type === 'reasoning.available'
     ) {
       updateAgentStatus('hermes', 'thinking')
+      setAgentDetail(null)
       return
     }
 
     if (type === 'tool.start') {
       const name = typeof payload.name === 'string' ? payload.name : ''
       updateAgentStatus('hermes', name ? statusForTool(name) : 'working')
+      setAgentDetail(name || null)
       return
     }
 
@@ -459,6 +464,7 @@ export function Workbench() {
       const delta = typeof payload.text === 'string' ? payload.text : ''
       if (!delta) return
       updateAgentStatus('hermes', 'composing')
+      setAgentDetail(null)
       streamTextRef.current += delta
       setLiveAssistant({
         sessionId: stored,
@@ -470,6 +476,7 @@ export function Workbench() {
 
     if (type === 'tool.complete') {
       updateAgentStatus('hermes', 'thinking')
+      setAgentDetail(null)
       const name = typeof payload.name === 'string' ? payload.name : 'tool'
       const result =
         typeof payload.summary === 'string'
@@ -546,6 +553,7 @@ export function Workbench() {
       setLiveAssistant(null)
       setPendingKey(null)
       updateAgentStatus('hermes', failure ? 'error' : 'done')
+      setAgentDetail(null)
       void refreshRoster()
     }
   }
@@ -992,6 +1000,7 @@ export function Workbench() {
       tools: [],
     })
     updateAgentStatus('hermes', 'thinking')
+    setAgentDetail(null)
     streamTextRef.current = ''
     streamToolsRef.current = []
 
@@ -1064,6 +1073,7 @@ export function Workbench() {
       streamTextRef.current = ''
       streamToolsRef.current = []
       updateAgentStatus('hermes', 'error')
+      setAgentDetail(null)
     }
   }
 
@@ -1088,6 +1098,7 @@ export function Workbench() {
     }))
     setPendingKey(key)
     updateAgentStatus(statusAgentId, 'thinking')
+    setAgentDetail(null)
 
     const composingTimer = window.setTimeout(() => {
       updateAgentStatus(statusAgentId, 'composing')
@@ -1154,6 +1165,7 @@ export function Workbench() {
     setConnection({ kind: 'idle' })
     setSavedAt(null)
     setPendingKey(null)
+    setAgentDetail(null)
     for (const timer of Object.values(statusTimers.current)) {
       window.clearTimeout(timer)
     }
@@ -1271,6 +1283,7 @@ export function Workbench() {
               pending={pendingKey === threadKey}
               model={model}
               modelGroups={live ? undefined : MODEL_GROUPS}
+              activityDetail={tab === 'chats' ? agentDetail ?? undefined : undefined}
               liveText={streamingHere ? liveAssistant.text : undefined}
               liveTools={streamingHere ? liveAssistant.tools : undefined}
               sidebarOpen={sidebarOpen}

@@ -735,6 +735,17 @@
   white-space: nowrap;
 }
 
+.agent-activity-detail {
+  flex: none;
+  overflow: hidden;
+  max-width: 45%;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .agent-activity .mascot {
   margin-left: -2px;
 }
