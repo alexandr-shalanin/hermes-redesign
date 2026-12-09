@@ -224,10 +224,29 @@ export async function testConnection(
     )
   }
 
-  const sessions = await request<{ total?: number }>(
-    { url: base, token: workingToken },
-    '/api/sessions?limit=1',
-  )
+  const readSessions = (value: string) =>
+    request<{ total?: number }>(
+      { url: base, token: value },
+      '/api/sessions?limit=1',
+    )
+
+  let sessions: { total?: number }
+  try {
+    sessions = await readSessions(workingToken)
+  } catch (error) {
+    if (isLoopback(base) && !discovered) {
+      const fresh = await discoverLocalToken(base)
+      if (fresh && fresh !== workingToken) {
+        workingToken = fresh
+        discovered = fresh
+        sessions = await readSessions(workingToken)
+      } else {
+        throw error
+      }
+    } else {
+      throw error
+    }
+  }
 
   return {
     version: status.version ?? 'unknown',
