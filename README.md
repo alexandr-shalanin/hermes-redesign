@@ -34,29 +34,35 @@ mascot engine. It is the only generated-asset step.
 ## Agent mascots
 
 The Agents tab uses the open-source [Maskot](https://maskot.plinka.eu) engine
-([ExtraBinoss/Maskot](https://github.com/ExtraBinoss/Maskot), MIT). Six agent
-personas have their own silhouette, eyes, palette and expression:
+([ExtraBinoss/Maskot](https://github.com/ExtraBinoss/Maskot), MIT). Three default
+agents have their own silhouette, color and expression, all with the white
+capsule eyes:
 
-`Hermes`, `Ada`, `Scout`, `Local`, `Iris`, `Nova`.
+`Hermes`, `Ada`, `Scout`.
 
-![Agents tab: sidebar with previews, floating header pill, empty state](docs/agents.jpg)
+![Agents tab: full-width search, large mascots, message previews](docs/agents.jpg)
 
-- The sidebar shows 36 px mascots. Each row has the name and a grey line:
-  the last message preview, or the current status (`Searching the web`,
-  `Reading files`, `Composing the answer`…) only while the agent is working.
-- Working states animate the mascot with body motions (orbit, swirl, spinner,
-  thinking dots). Idle agents are still.
+- The sidebar shows 40 px mascots in 56 px rows. Each row has the name and a
+  grey 13 px line: the last message preview, or the current status
+  (`Searching the web`, `Reading files`, `Composing the answer`…) only while the
+  agent is working.
+- The plus button opens **Create new agent**: a name, 15 silhouettes and the
+  Maskot color palette, with a live preview. Created agents are session-only in
+  this preview.
 - Chat header is a floating pill with the agent's mascot and name. The empty
   state shows a 72 px mascot, the name and one line of description.
-- Under the last message, a status line shows what Hermes is doing: `Thinking`,
+- Hermes chat status follows real gateway events and tool names. Under the last
+  message, a status line shows what Hermes is doing: `Thinking`,
   `Searching the web`, `Reading files`… It follows `tool.start` / `tool.progress`
   (tool names are mapped with `statusForTool`), hides when the final answer
   starts streaming (`message.delta`), and text sent between tool calls
   (`message.interim`) becomes its own bubble.
-- Hermes chat status follows real gateway events and tool names. Demo agents
-  run a short simulated work phase when you message them.
+- Working states animate the mascot with body motions (orbit, swirl, spinner,
+  thinking dots). Idle agents are still.
 - Static exports live in `public/agents/*.svg` with a manifest. The engine source
   and notices are in `src/mascot/`.
+
+![Create new agent dialog](docs/create-agent.jpg)
 
 ## Connect a real Hermes backend
 
@@ -117,8 +123,8 @@ that work is not in this repo yet.
 
 ## What is still mock or missing
 
-- **Agents tab** uses a six-agent demo roster (`Hermes`, `Ada`, `Scout`,
-  `Local`, `Iris`, `Nova`). Agent management (profiles, SOUL, model,
+- **Agents tab** starts with three demo agents (`Hermes`, `Ada`, `Scout`);
+  created agents live only for the session. Agent management (profiles, SOUL, model,
   create/delete) is the next workstream. The mascots, expressions and animated
   statuses are real UI; the roster itself is not backed by Hermes profiles yet.
   In live chat, statuses are driven by the Hermes gateway; the other agents keep
@@ -152,6 +158,7 @@ src/
     AgentsSidebar.tsx      agent roster, animated avatars, status labels
     AgentAvatar.tsx        mascot avatar + status glyph
     agentStatus.ts         Hermes activity → Maskot motion/expression
+    AgentCreateDialog.tsx  name, silhouette and color picker
     ChatView.tsx           transcript, live stream, composer, status strip
     SettingsView.tsx       connection, token, theme, disconnect
     AppRail.tsx            Chats / Agents / Settings / theme

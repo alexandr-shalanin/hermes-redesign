@@ -13,7 +13,7 @@ interface AgentsSidebarProps {
   previews: Record<string, string>
   selectedAgentId: string
   onSelectAgent: (id: string) => void
-  onNewConversation: () => void
+  onCreateAgent: () => void
   onOpenSettings: () => void
 }
 
@@ -24,7 +24,7 @@ export function AgentsSidebar({
   previews,
   selectedAgentId,
   onSelectAgent,
-  onNewConversation,
+  onCreateAgent,
   onOpenSettings,
 }: AgentsSidebarProps) {
   const [query, setQuery] = useState('')
@@ -57,7 +57,7 @@ export function AgentsSidebar({
           type="button"
           className="head-plus"
           aria-label="New conversation"
-          onClick={onNewConversation}
+          onClick={onCreateAgent}
         >
           <Plus size={18} strokeWidth={1.6} />
         </button>
@@ -77,7 +77,7 @@ export function AgentsSidebar({
                   aria-current={selected ? 'true' : undefined}
                   onClick={() => onSelectAgent(agent.id)}
                 >
-                  <AgentAvatar agent={agent} status={status} size={36} />
+                  <AgentAvatar agent={agent} status={status} size={40} />
                   <span className="agent-item-main">
                     <span className="agent-name">{agent.name}</span>
                     <span className={`agent-line${working ? ' is-status' : ''}`}>

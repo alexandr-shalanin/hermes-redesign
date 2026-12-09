@@ -5,7 +5,7 @@ interface AccountRowProps {
   onOpenSettings: () => void
 }
 
-export function AccountRow({ name = 'Alexandr', onOpenSettings }: AccountRowProps) {
+export function AccountRow({ name = 'Alexandr Shalanin', onOpenSettings }: AccountRowProps) {
   return (
     <div className="account-row">
       <img className="account-avatar" src="/avatar.svg" width={28} height={28} alt="" />

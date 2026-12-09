@@ -8,11 +8,13 @@ import {
   PROJECTS,
   THREADS,
 } from './data'
-import type { Chat, ChatMessage, MessageBlock, Project } from './data'
+import type { Agent, Chat, ChatMessage, MessageBlock, Project } from './data'
 import { AppRail } from './AppRail'
 import type { AppTab } from './AppRail'
 import { ChatsSidebar } from './ChatsSidebar'
 import { AgentsSidebar } from './AgentsSidebar'
+import { AgentCreateDialog } from './AgentCreateDialog'
+import type { CreateAgentInput } from './AgentCreateDialog'
 import { ChatEmpty, ChatView, FloatingToggle } from './ChatView'
 import { isWorking, statusForTool } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
@@ -257,6 +259,8 @@ export function Workbench() {
   const [projects, setProjects] = useState<Project[]>(PROJECTS)
   const [looseChats, setLooseChats] = useState<Chat[]>(LOOSE_CHATS)
   const [selectedChatId, setSelectedChatId] = useState<string | null>('nav')
+  const [agents, setAgents] = useState<Agent[]>(AGENTS)
+  const [creatingAgent, setCreatingAgent] = useState(false)
   const [selectedAgentId, setSelectedAgentId] = useState(AGENTS[0].id)
   const [pendingKey, setPendingKey] = useState<string | null>(null)
   const [agentStatuses, setAgentStatuses] = useState<
@@ -347,19 +351,19 @@ export function Workbench() {
   }, [selectedChatId, allChats, live])
 
   const activeAgent =
-    AGENTS.find((agent) => agent.id === selectedAgentId) ?? AGENTS[0]
-  const chatAgent = AGENTS.find((agent) => agent.id === 'hermes') ?? AGENTS[0]
+    agents.find((agent) => agent.id === selectedAgentId) ?? agents[0]
+  const chatAgent = agents.find((agent) => agent.id === 'hermes') ?? agents[0]
   const activeAgentStatus = agentStatuses[activeAgent.id] ?? 'idle'
   const chatAgentStatus = agentStatuses[chatAgent.id] ?? 'idle'
   const agentPreviews = useMemo(
     () =>
       Object.fromEntries(
-        AGENTS.map((agent) => [
+        agents.map((agent) => [
           agent.id,
           previewOf(threads[`agent:${agent.id}`], agent.tagline),
         ]),
       ) as Record<string, string>,
-    [threads],
+    [threads, agents],
   )
   const threadKey =
     tab === 'agents'
@@ -774,10 +778,19 @@ export function Workbench() {
     closeSidebarIfNarrow()
   }
 
-  function newAgentConversation() {
-    const key = `agent:${selectedAgentId}`
-    setThreads((current) => ({ ...current, [key]: [] }))
-    setPendingKey((current) => (current === key ? null : current))
+  function createAgent(input: CreateAgentInput) {
+    const id = `agent-${Date.now()}`
+    const agent: Agent = {
+      id,
+      name: input.name,
+      role: 'Custom agent',
+      tagline: 'A fresh agent, ready for a task.',
+      mascot: input.mascot,
+    }
+    setAgents((current) => [...current, agent])
+    setAgentStatuses((current) => ({ ...current, [id]: 'idle' }))
+    setSelectedAgentId(id)
+    setCreatingAgent(false)
     setTab('agents')
   }
 
@@ -1231,6 +1244,7 @@ export function Workbench() {
     }
     statusTimers.current = {}
     setAgentStatuses(idleStatuses())
+    setAgents(AGENTS)
     setProjects(PROJECTS)
     setLooseChats(LOOSE_CHATS)
     setSelectedChatId('nav')
@@ -1293,12 +1307,12 @@ export function Workbench() {
       ) : tab === 'agents' ? (
         <AgentsSidebar
           open={sidebarOpen}
-          agents={AGENTS}
+          agents={agents}
           statuses={agentStatuses}
           previews={agentPreviews}
           selectedAgentId={activeAgent.id}
           onSelectAgent={selectAgent}
-          onNewConversation={newAgentConversation}
+          onCreateAgent={() => setCreatingAgent(true)}
           onOpenSettings={() => changeTab('settings')}
         />
       ) : null}
@@ -1401,6 +1415,13 @@ export function Workbench() {
           />
         )}
       </main>
+
+      {creatingAgent ? (
+        <AgentCreateDialog
+          onClose={() => setCreatingAgent(false)}
+          onCreate={createAgent}
+        />
+      ) : null}
 
       {deleteTarget ? (
         <ConfirmDialog

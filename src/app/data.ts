@@ -158,7 +158,7 @@ export const AGENTS: Agent[] = [
     role: 'Code & diffs',
     tagline: 'Reads files and diffs, then writes the short version.',
     demoWork: 'reading',
-    mascot: mascot('galet', '#2fbfa0', 'star', 'attentif'),
+    mascot: mascot('galet', '#2fbfa0', 'capsule', 'attentif'),
   },
   {
     id: 'scout',
@@ -166,32 +166,7 @@ export const AGENTS: Agent[] = [
     role: 'Web & sources',
     tagline: 'Searches the web and brings back sources.',
     demoWork: 'searching',
-    mascot: mascot('goutte', '#f0b429', 'sparkle', 'curieux'),
-  },
-  {
-    id: 'local',
-    name: 'Local',
-    role: 'On-device',
-    tagline: 'Runs on this machine. Nothing leaves the device.',
-    local: true,
-    demoWork: 'thinking',
-    mascot: mascot('capsule', '#8b5cf6', 'round', 'concentre'),
-  },
-  {
-    id: 'iris',
-    name: 'Iris',
-    role: 'Writing',
-    tagline: 'Turns notes into prose and keeps the voice even.',
-    demoWork: 'writing',
-    mascot: mascot('fleur5', '#e152b0', 'flower6', 'reveur', true),
-  },
-  {
-    id: 'nova',
-    name: 'Nova',
-    role: 'Research',
-    tagline: 'Maps a question into threads, then chases the edges.',
-    demoWork: 'solving',
-    mascot: mascot('etoile5', '#e8483f', 'star4', 'excite'),
+    mascot: mascot('goutte', '#f0b429', 'capsule', 'curieux'),
   },
 ]
 

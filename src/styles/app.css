@@ -577,6 +577,14 @@
   font-size: 13px;
 }
 
+.agent-search .field:hover,
+.agent-search .field:focus,
+.agent-search .field:focus-visible {
+  border-color: transparent;
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--border-emphasis);
+}
+
 .head-plus {
   display: grid;
   flex: none;
@@ -645,7 +653,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  height: 48px;
+  height: 56px;
   padding: 0 8px;
   border: 0;
   border-radius: var(--r-md);
@@ -719,6 +727,130 @@
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ----------------------------- Create agent ------------------------- */
+
+.agent-create {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: 92vh;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface-1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 24px 60px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme="light"] .agent-create {
+  background: #ffffff;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.16),
+    0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.agent-create-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 16px 16px 0 20px;
+}
+
+.agent-create-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 24px 0;
+}
+
+.agent-create-preview {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 148px;
+}
+
+.agent-create-name {
+  width: 100%;
+  height: 44px;
+  text-align: center;
+  font-size: 14px;
+}
+
+.agent-create-shapes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 240px;
+}
+
+.agent-shape {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.agent-shape:hover {
+  background: var(--surface-2);
+}
+
+.agent-shape.is-selected {
+  border-color: var(--border-emphasis);
+  background: var(--surface-2);
+}
+
+.agent-create-colors {
+  display: grid;
+  grid-template-columns: repeat(6, 24px);
+  justify-content: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.agent-color {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: var(--r-full);
+  box-shadow: none;
+}
+
+[data-theme="dark"] .agent-color {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.agent-color.is-selected {
+  box-shadow:
+    0 0 0 2px var(--surface-1),
+    0 0 0 3.5px var(--text-1);
+}
+
+[data-theme="light"] .agent-color.is-selected {
+  box-shadow:
+    0 0 0 2px #ffffff,
+    0 0 0 3.5px var(--text-1);
+}
+
+.agent-create-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 20px 20px 20px 24px;
 }
 
 /* ------------------------------- Mascots ---------------------------- */
