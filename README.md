@@ -1,0 +1,150 @@
+# Hermes desktop — redesign preview
+
+A React + TypeScript + Tailwind v4 implementation of the Hermes desktop shell:
+projects that hold chats, an agents tab, a connection screen and a full design
+system preview.
+
+The app started as a visual redesign and now has a working **live mode**: it can
+talk to a real Hermes backend, list projects and sessions, stream answers over
+the gateway WebSocket, and rename, fork or delete sessions.
+
+- App: `/`
+- Design system: `/styleguide`
+- Backend reference: [`HERMES_ARCHITECTURE.md`](./HERMES_ARCHITECTURE.md)
+- Visual brief and rules: [`DESIGN_PROMPT.md`](./DESIGN_PROMPT.md)
+
+## Run the frontend
+
+```bash
+npm install
+npm run dev
+```
+
+Vite serves the app on `http://localhost:5173` (strict port).
+
+```bash
+npx tsc --noEmit
+npm run build
+```
+
+## Connect a real Hermes backend
+
+This client speaks to the **desktop/Webapp backend** started by `hermes serve`
+(port `9119` in Hermes 0.23.x). The OpenAI-compatible API server on `8642` is
+not enough: chat turns use the gateway WebSocket at `/api/ws`.
+
+Start the backend on loopback, allowing the Vite origin:
+
+```bash
+HERMES_DESKTOP_DEV_SERVER=http://localhost:5173 \
+  hermes serve --skip-build --port 9119
+```
+
+Then in the app open **Settings**:
+
+1. Server address: `http://127.0.0.1:9119`.
+2. Leave the access token empty on a loopback backend. `hermes serve` mints a
+   per-process session token and injects it into its own page; the app reads it
+   from there. It is never written to git.
+3. Press **Test connection**. The app fetches the project tree and model options,
+   and the chat tab switches from demo data to live sessions.
+4. **Save** remembers the address (`localStorage`). Loopback tokens are re-read
+   on each connect; remote tokens are stored in this browser for the preview.
+
+For a remote backend, run `hermes serve` with a static
+`HERMES_DASHBOARD_SESSION_TOKEN`, paste that token in Settings, and make sure the
+server trusts the page origin (`HERMES_DESKTOP_DEV_SERVER`, or serve the built
+app from the same origin). A packaged Tauri/Rust shell will bypass browser CORS;
+that work is not in this repo yet.
+
+`Settings → Disconnect` returns the app to the mock dataset.
+
+## What is real
+
+- **Sessions and projects** — `GET /api/profiles/projects/tree` is mapped to the
+  sidebar: non-empty projects become project rows, the special `__no_project__`
+  bucket becomes loose chats. Titles, counts and times come from the server.
+- **History** — `GET /api/sessions/{id}/messages`; assistant text and tool
+  results are mapped into the transcript components.
+- **Chat** — `session.create` / `session.resume` + `prompt.submit` over
+  `/api/ws`; `message.delta`, `tool.complete` and `message.complete` drive the
+  live reply. The final answer is appended to the thread and the sidebar
+  refreshes.
+- **Rename / fork / delete** — `session.title`, `session.branch_whole`,
+  `session.close` + `session.delete`. Same inline rename and confirmation UI as
+  in demo mode.
+- **Connection** — real `GET /api/status` + authenticated session read, real
+  model list for the active session.
+- **Theme** — System / Light / Dark, persisted in `localStorage` under
+  `hermes-theme`.
+- **Design system** — all tokens and components from the brief, both themes.
+
+## What is still mock or missing
+
+- **Agents tab** is still mock data. Agent management (profiles, SOUL, model) is
+  the next workstream.
+- **Model picker** shows the live server's model but cannot switch it: the
+  installed gateway does not expose `session.model` or a per-turn model field on
+  `prompt.submit`. It remains interactive only in demo mode.
+- **Approvals / clarify / stop / steer** cards are not wired. A tool that needs
+  approval can leave a turn waiting; the next chat workstream should listen for
+  server→client requests on the socket.
+- **Reconnect replay** (`session.events.since`) is not implemented. A dropped
+  socket surfaces an error in the thread.
+- **Attachments, image upload, slash commands, search across sessions** are not
+  implemented. Project tree is read-only; creating/moving sessions is not.
+- **New chats** are created without a `cwd`, so Hermes files them under the
+  no-project bucket. Scoping a new chat to the currently selected project is a
+  small next step (`session.create` accepts `cwd`).
+- **Streaming segments** are appended as plain text; reasoning and multi-segment
+  bookkeeping from the desktop client are not reproduced.
+- The connection is browser-direct; without `HERMES_DESKTOP_DEV_SERVER` the
+  backend's CORS and WebSocket origin gates reject the page.
+
+## Code map
+
+```text
+src/
+  App.tsx                  / vs /styleguide routing
+  app/
+    Workbench.tsx          shell state, live connection, chat send/mutations
+    ChatsSidebar.tsx       projects, loose chats, search, row menu, rename
+    AgentsSidebar.tsx      agents list + avatar
+    ChatView.tsx           transcript, live stream, composer
+    SettingsView.tsx       connection, token, theme, disconnect
+    AppRail.tsx            Chats / Agents / Settings / theme
+    data.ts                demo projects, agents, threads, model groups
+  lib/
+    hermes.ts              REST + JSON-RPC client, session/tree types
+    useTheme.ts            three-way theme preference
+  ui/                      design-system components (buttons, fields, chat…)
+  styles/
+    tokens.css             CSS variables and .glass
+    components.css         component styles
+    app.css                app shell and settings
+```
+
+## Handoff notes
+
+The chat tab is ready for someone to continue. The most useful next steps:
+
+1. Wire approvals, clarify and interrupt (`approval.respond`,
+   `clarify.respond`, `session.interrupt`) so real tool runs never deadlock.
+2. Resume/replay after reconnect using `session.events.since`.
+3. Scope new chats to a project (`session.create { cwd }`) and support moving a
+   session between projects.
+4. Choose a model per session once a supported RPC is available, or manage the
+   gateway default through the dashboard REST API.
+5. Replace the browser-direct transport with a Tauri/Rust core and keep the
+   gateway token in the OS keychain.
+
+Agents are the parallel workstream: profiles via `/api/profiles`, SOUL and model
+endpoints, then routing agent chats through the corresponding profile.
+
+## Notes
+
+- No credentials or tokens are committed. Runtime connection state lives in
+  `localStorage` (`hermes-connection`).
+- The mock dataset is still used whenever no backend is connected.
+- Hermes was tested here against `0.23.6`; the desktop gateway contract can move
+  between versions.

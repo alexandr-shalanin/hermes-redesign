@@ -1,0 +1,36 @@
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./components.css";
+@import "./app.css";
+
+/* Map design tokens into Tailwind utilities (bg-s1, text-t2, rounded-lg…). */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-elev: var(--bg-elevated);
+  --color-s1: var(--surface-1);
+  --color-s2: var(--surface-2);
+  --color-s3: var(--surface-3);
+
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-line-emphasis: var(--border-emphasis);
+
+  --color-t1: var(--text-1);
+  --color-t2: var(--text-2);
+  --color-t3: var(--text-3);
+  --color-t4: var(--text-4);
+
+  --color-inverse: var(--inverse-bg);
+  --color-inverse-text: var(--inverse-text);
+
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+
+  --radius-xs: var(--r-xs);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-xl: var(--r-xl);
+  --radius-full: var(--r-full);
+}

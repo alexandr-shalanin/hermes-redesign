@@ -1,0 +1,299 @@
+/* ------------------------------------------------------------------ *
+ *  Hermes design tokens
+ *  Single source of truth. No component should use a raw hex value.
+ * ------------------------------------------------------------------ */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #000000;
+  --bg-elevated: #0b0b0c;
+  --surface-1: #121214;
+  --surface-2: #18181b;
+  --surface-3: #202024;
+
+  /* Lines */
+  --border: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.1);
+  --border-emphasis: rgba(255, 255, 255, 0.16);
+
+  /* Text */
+  --text-1: #f5f5f7;
+  --text-2: #a1a1a6;
+  --text-3: #6e6e73;
+  --text-4: #48484a;
+
+  /* Inverted (primary) */
+  --inverse-bg: #f5f5f7;
+  --inverse-text: #0a0a0a;
+
+  /* Focus */
+  --focus-ring: rgba(255, 255, 255, 0.35);
+  --focus-halo: rgba(255, 255, 255, 0.08);
+
+  /* Semantic */
+  --danger: #e5484d;
+  --warning: #d9a441;
+  --success: #4cc38a;
+
+  /* Type */
+  --font-sans: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont,
+    system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Geometry */
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --r-full: 999px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-1: 120ms;
+  --dur-2: 180ms;
+  --dur-3: 240ms;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #ffffff;
+  --bg-elevated: #f7f7f8;
+  --surface-1: #f2f2f4;
+  --surface-2: #ebebee;
+  --surface-3: #e2e2e6;
+
+  --border: rgba(0, 0, 0, 0.06);
+  --border-strong: rgba(0, 0, 0, 0.1);
+  --border-emphasis: rgba(0, 0, 0, 0.18);
+
+  --text-1: #0a0a0a;
+  --text-2: #5c5c61;
+  --text-3: #8e8e93;
+  --text-4: #c7c7cc;
+
+  --inverse-bg: #0a0a0a;
+  --inverse-text: #ffffff;
+
+  --focus-ring: rgba(0, 0, 0, 0.35);
+  --focus-halo: rgba(0, 0, 0, 0.08);
+}
+
+/* ------------------------------------------------------------------ *
+ *  Base
+ * ------------------------------------------------------------------ */
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text-1);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+::selection {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--text-1);
+}
+
+[data-theme="light"] ::selection {
+  background: rgba(0, 0, 0, 0.12);
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+a {
+  color: inherit;
+}
+
+svg {
+  flex: none;
+}
+
+/* Thin, quiet scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--text-4) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--surface-3);
+  border: 3px solid var(--bg);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Typography roles
+ * ------------------------------------------------------------------ */
+
+.t-display {
+  font-size: 32px;
+  line-height: 38px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+}
+
+.t-h1 {
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+}
+
+.t-h2 {
+  font-size: 19px;
+  line-height: 26px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.t-h3 {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.t-body {
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 400;
+  color: var(--text-1);
+}
+
+.t-body-2 {
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.t-label {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.t-caption {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.t-mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--text-1);
+}
+
+.t-eyebrow {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.tnum {
+  font-feature-settings: "tnum" 1;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Frosted glass — floating layers only
+ * ------------------------------------------------------------------ */
+
+.glass {
+  background: rgba(22, 22, 26, 0.55);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="light"] .glass {
+  background: rgba(255, 255, 255, 0.6);
+  border-color: rgba(0, 0, 0, 0.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 12px 40px rgba(0, 0, 0, 0.12);
+}
+
+/* ------------------------------------------------------------------ *
+ *  Motion
+ * ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
