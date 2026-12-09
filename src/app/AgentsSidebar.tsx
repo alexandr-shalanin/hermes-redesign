@@ -1,28 +1,15 @@
-import { Bot, Cpu, PanelLeftClose } from 'lucide-react'
-import { Avatar } from '../ui/Avatar'
+import { PanelLeftClose } from 'lucide-react'
 import { IconButton } from '../ui/IconButton'
+import { AgentAvatar } from './AgentAvatar'
 import { SidebarFooter } from './ChatsSidebar'
+import { AGENT_STATUS } from './agentStatus'
+import type { AgentStatus } from './agentStatus'
 import type { Agent } from './data'
-
-export function AgentAvatar({
-  agent,
-  size = 28,
-}: {
-  agent: Agent
-  size?: number
-}) {
-  const Icon = agent.glyph === 'cpu' ? Cpu : Bot
-
-  return agent.glyph ? (
-    <Avatar size={size} icon={Icon} label={agent.name} />
-  ) : (
-    <Avatar size={size} initials={agent.initials} label={agent.name} />
-  )
-}
 
 interface AgentsSidebarProps {
   open: boolean
   agents: Agent[]
+  statuses: Record<string, AgentStatus>
   selectedAgentId: string
   onSelectAgent: (id: string) => void
   onHide: () => void
@@ -31,6 +18,7 @@ interface AgentsSidebarProps {
 export function AgentsSidebar({
   open,
   agents,
+  statuses,
   selectedAgentId,
   onSelectAgent,
   onHide,
@@ -50,23 +38,54 @@ export function AgentsSidebar({
       </div>
       <div className="sidebar-body">
         <ul className="agent-list">
-          {agents.map((agent) => (
-            <li key={agent.id}>
-              <button
-                type="button"
-                className={`agent-item${
-                  selectedAgentId === agent.id ? ' is-selected' : ''
-                }`}
-                aria-current={
-                  selectedAgentId === agent.id ? 'page' : undefined
-                }
-                onClick={() => onSelectAgent(agent.id)}
-              >
-                <AgentAvatar agent={agent} />
-                <span className="agent-name">{agent.name}</span>
-              </button>
-            </li>
-          ))}
+          {agents.map((agent) => {
+            const status = statuses[agent.id] ?? 'idle'
+            const info = AGENT_STATUS[status]
+            return (
+              <li key={agent.id}>
+                <button
+                  type="button"
+                  className={`agent-item${
+                    selectedAgentId === agent.id ? ' is-selected' : ''
+                  }`}
+                  aria-current={
+                    selectedAgentId === agent.id ? 'page' : undefined
+                  }
+                  onClick={() => onSelectAgent(agent.id)}
+                >
+                  <AgentAvatar
+                    agent={agent}
+                    status={status}
+                    size={30}
+                  />
+                  <span className="agent-item-main">
+                    <span className="agent-name">{agent.name}</span>
+                    <span className="agent-status-row">
+                      {info.active || status === 'done' || status === 'error' ? (
+                        <span
+                          className={`agent-activity-dot${
+                            status === 'error'
+                              ? ' is-error'
+                              : status === 'done'
+                                ? ' is-done'
+                                : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      <span
+                        className={`agent-status-text${
+                          info.active ? ' is-active' : ''
+                        }`}
+                      >
+                        {info.label}
+                      </span>
+                    </span>
+                  </span>
+                </button>
+              </li>
+            )
+          })}
         </ul>
       </div>
       <SidebarFooter />

@@ -1,3 +1,9 @@
+import { DEFAULT_EYE_GEOMETRY } from '../mascot/engine/eye-geometry'
+import type { ExpressionId, EyeStyle } from '../mascot/engine/bot-types'
+import type { MascotShapeId } from '../mascot/figures'
+import type { MascotLook } from '../mascot/mascot-types'
+import type { AgentStatus } from './agentStatus'
+
 export interface Chat {
   id: string
   title: string
@@ -13,9 +19,11 @@ export interface Project {
 export interface Agent {
   id: string
   name: string
-  initials?: string
-  glyph?: 'bot' | 'cpu'
+  role: string
   greeting: string
+  local?: boolean
+  initialStatus: AgentStatus
+  mascot: MascotLook
 }
 
 export interface ModelOption {
@@ -118,34 +126,78 @@ export const LOOSE_CHATS: Chat[] = [
   { id: 'refs', title: 'Design references', time: 'Tue' },
 ]
 
+function mascot(
+  shape: MascotShapeId,
+  color: string,
+  eyes: EyeStyle,
+  expression: ExpressionId,
+  blush = false,
+): MascotLook {
+  return {
+    shape,
+    color,
+    eyes,
+    expression,
+    blush,
+    eyeGeometry: { ...DEFAULT_EYE_GEOMETRY },
+  }
+}
+
 export const AGENTS: Agent[] = [
   {
     id: 'hermes',
     name: 'Hermes',
-    glyph: 'bot',
+    role: 'Orchestrator',
+    initialStatus: 'idle',
+    mascot: mascot('cercle', '#2563eb', 'capsule', 'neutre'),
     greeting:
       "I'm the agent this client talks to by default. Ask about the workspace and I'll route the request through the local core.",
   },
   {
     id: 'ada',
     name: 'Ada',
-    initials: 'A',
+    role: 'Code & diffs',
+    initialStatus: 'reading',
+    mascot: mascot('galet', '#2fbfa0', 'star', 'attentif'),
     greeting:
       'I read files and diffs, then write the short version. Point me at a folder and I will start there.',
   },
   {
     id: 'scout',
     name: 'Scout',
-    initials: 'S',
+    role: 'Web & sources',
+    initialStatus: 'searching',
+    mascot: mascot('goutte', '#f0b429', 'sparkle', 'curieux'),
     greeting:
       'I search the web and the local archive, then bring back sources without the noise.',
   },
   {
     id: 'local',
     name: 'Local',
-    glyph: 'cpu',
+    role: 'On-device',
+    local: true,
+    initialStatus: 'thinking',
+    mascot: mascot('capsule', '#8b5cf6', 'round', 'concentre'),
     greeting:
       'This agent runs on your machine with the local model. Nothing leaves the device.',
+  },
+  {
+    id: 'iris',
+    name: 'Iris',
+    role: 'Writing',
+    initialStatus: 'composing',
+    mascot: mascot('fleur5', '#e152b0', 'flower6', 'reveur', true),
+    greeting:
+      'I turn notes into prose and keep the voice even. Give me an outline or a rough draft.',
+  },
+  {
+    id: 'nova',
+    name: 'Nova',
+    role: 'Research',
+    initialStatus: 'idle',
+    mascot: mascot('etoile5', '#e8483f', 'star4', 'excite'),
+    greeting:
+      'I map a question into threads, then chase the edges. Ask me something broad.',
   },
 ]
 

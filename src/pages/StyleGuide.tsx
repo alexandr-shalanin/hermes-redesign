@@ -45,6 +45,7 @@ import {
   Kbd,
 } from '../ui/Inputs'
 import { Card } from '../ui/Card'
+import { AGENTS } from '../app/data'
 import { Table } from '../ui/Table'
 import { Avatar } from '../ui/Avatar'
 import { Composer } from '../ui/Composer'
@@ -882,6 +883,55 @@ export default function StyleGuide() {
             <span style={{ color: 'var(--border-strong)' }}>·</span>
             <Avatar size={28} icon={Bot} label="Agent avatar" />
             <Avatar size={36} icon={Cpu} label="Local model avatar" />
+          </div>
+
+          <div style={{ marginTop: 18 }}>
+            <div className="t-eyebrow" style={{ marginBottom: 8 }}>
+              Agent mascots · exported from Maskot
+            </div>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+              {AGENTS.map((agent) => (
+                <div
+                  key={agent.id}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 8,
+                    minWidth: 0,
+                    padding: '12px 6px',
+                    border: '1px solid var(--border)',
+                    borderRadius: 'var(--r-md)',
+                    background: 'var(--surface-1)',
+                    textAlign: 'center',
+                  }}
+                >
+                  <img
+                    src={`/agents/${agent.id}.svg`}
+                    width={44}
+                    height={44}
+                    alt={`${agent.name} mascot`}
+                  />
+                  <div style={{ minWidth: 0 }}>
+                    <div className="t-body-2">{agent.name}</div>
+                    <div
+                      className="t-caption"
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {agent.role}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="field-hint">
+              Static SVG exports live in <code>public/agents</code>. The app
+              renders the same engine live for status motion.
+            </p>
           </div>
         </Section>
 
