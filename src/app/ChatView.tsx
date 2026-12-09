@@ -4,13 +4,13 @@ import {
   AssistantMessage,
   CodeBlock,
   InlineCode,
-  Streaming,
   ToolRow,
   UserMessage,
 } from '../ui/Chat'
 import { Composer } from '../ui/Composer'
 import { IconButton } from '../ui/IconButton'
 import { AgentAvatar } from './AgentAvatar'
+import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import type { Agent, ChatMessage, ModelGroup } from './data'
 
@@ -61,6 +61,18 @@ export function ChatEmpty({
   )
 }
 
+/** One line under the last message: a 20 px mascot and what the agent is doing. */
+function StatusLine({ agent, status }: { agent?: Agent; status: AgentStatus }) {
+  return (
+    <div className="agent-status-line" role="status">
+      {agent ? (
+        <AgentAvatar agent={agent} status={status} size={20} animated />
+      ) : null}
+      <span className="agent-status-text">{AGENT_STATUS[status].label}</span>
+    </div>
+  )
+}
+
 interface LiveTool {
   name: string
   result?: string
@@ -71,6 +83,8 @@ interface ChatViewProps {
   title: string
   agent?: Agent
   agentStatus?: AgentStatus
+  /** Status line under the thread; null hides it. */
+  activity?: AgentStatus | null
   /** True on the Agents tab: the empty state shows the agent's tagline. */
   agentChat?: boolean
   messages: ChatMessage[]
@@ -89,6 +103,7 @@ export function ChatView({
   title,
   agent,
   agentStatus = 'idle',
+  activity = null,
   agentChat = false,
   messages,
   pending,
@@ -109,7 +124,7 @@ export function ChatView({
   useEffect(() => {
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [messages.length, pending, liveText, liveTools?.length])
+  }, [messages.length, activity, liveText, liveTools?.length])
 
   return (
     <section className="chat-view">
@@ -132,7 +147,7 @@ export function ChatView({
             }
           />
         ) : (
-          <div className="chat-thread" aria-live="polite">
+          <div className="chat-thread">
             {messages.map((message) =>
               message.role === 'user' ? (
                 <UserMessage key={message.id}>
@@ -194,7 +209,9 @@ export function ChatView({
               </AssistantMessage>
             ) : null}
 
-            {pending ? <Streaming /> : null}
+            {activity ? (
+              <StatusLine agent={agent} status={activity} />
+            ) : null}
           </div>
         )}
       </div>

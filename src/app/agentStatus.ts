@@ -126,16 +126,17 @@ export function isWorking(status: AgentStatus): boolean {
   return AGENT_STATUS[status].active
 }
 
+/** Tool name → status. File tools are checked before web tools so `search_files` reads as files. */
 export function statusForTool(name: string): AgentStatus {
   const tool = name.toLowerCase()
-  if (/search|web|browse|fetch|http|url|scrape|extract/.test(tool)) {
-    return 'searching'
-  }
   if (/write|edit|patch|apply|create|mkdir|save|append/.test(tool)) {
     return 'writing'
   }
-  if (/read|grep|glob|list|find|cat|diff|view|open/.test(tool)) {
+  if (/file|grep|glob|dir|read|list|cat|diff|view|find/.test(tool) && !/web/.test(tool)) {
     return 'reading'
+  }
+  if (/search|web|browse|fetch|http|url|scrape|extract/.test(tool)) {
+    return 'searching'
   }
   if (/bash|shell|terminal|exec|command|python|node|run/.test(tool)) {
     return 'running'
@@ -143,7 +144,7 @@ export function statusForTool(name: string): AgentStatus {
   if (/image|video|paint|draw|generate/.test(tool)) {
     return 'weaving'
   }
-  if (/mcp|connect|browser|socket/.test(tool)) {
+  if (/mcp|connect|socket/.test(tool)) {
     return 'connecting'
   }
   return 'working'

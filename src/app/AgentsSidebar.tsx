@@ -27,7 +27,6 @@ export function AgentsSidebar({
   onNewConversation,
   onOpenSettings,
 }: AgentsSidebarProps) {
-  const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
   const visible = agents.filter(
@@ -38,53 +37,33 @@ export function AgentsSidebar({
       (previews[agent.id] ?? '').toLowerCase().includes(q),
   )
 
-  function toggleSearch() {
-    setSearching((value) => !value)
-    setQuery('')
-  }
-
   return (
     <aside
       className={`sidebar app-sidebar${open ? ' is-open' : ' is-collapsed'}`}
       aria-label="Agents"
     >
       <div className="sidebar-head agents-head">
-        <div className="sidebar-actions">
-          <button
-            type="button"
-            className="head-circle"
+        <div className="field-wrap agent-search">
+          <Search size={15} strokeWidth={1.5} />
+          <input
+            className="field field-sm"
+            placeholder="Search agents"
             aria-label="Search agents"
-            aria-pressed={searching}
-            onClick={toggleSearch}
-          >
-            <Search size={16} strokeWidth={1.5} />
-          </button>
-          <button
-            type="button"
-            className="head-circle"
-            aria-label="New conversation"
-            onClick={onNewConversation}
-          >
-            <Plus size={17} strokeWidth={1.5} />
-          </button>
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
         </div>
+        <button
+          type="button"
+          className="head-plus"
+          aria-label="New conversation"
+          onClick={onNewConversation}
+        >
+          <Plus size={18} strokeWidth={1.6} />
+        </button>
       </div>
 
       <div className="sidebar-body">
-        {searching ? (
-          <div className="field-wrap side-search">
-            <Search size={15} strokeWidth={1.5} />
-            <input
-              className="field field-sm"
-              placeholder="Search agents"
-              aria-label="Search agents"
-              autoFocus
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </div>
-        ) : null}
-
         <ul className="agent-list">
           {visible.map((agent) => {
             const status = statuses[agent.id] ?? 'idle'

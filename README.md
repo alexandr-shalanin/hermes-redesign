@@ -48,6 +48,11 @@ personas have their own silhouette, eyes, palette and expression:
   thinking dots). Idle agents are still.
 - Chat header is a floating pill with the agent's mascot and name. The empty
   state shows a 72 px mascot, the name and one line of description.
+- Under the last message, a status line shows what Hermes is doing: `Thinking`,
+  `Searching the web`, `Reading files`… It follows `tool.start` / `tool.progress`
+  (tool names are mapped with `statusForTool`), hides when the final answer
+  starts streaming (`message.delta`), and text sent between tool calls
+  (`message.interim`) becomes its own bubble.
 - Hermes chat status follows real gateway events and tool names. Demo agents
   run a short simulated work phase when you message them.
 - Static exports live in `public/agents/*.svg` with a manifest. The engine source

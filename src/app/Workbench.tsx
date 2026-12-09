@@ -14,7 +14,7 @@ import type { AppTab } from './AppRail'
 import { ChatsSidebar } from './ChatsSidebar'
 import { AgentsSidebar } from './AgentsSidebar'
 import { ChatEmpty, ChatView, FloatingToggle } from './ChatView'
-import { statusForTool } from './agentStatus'
+import { isWorking, statusForTool } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import { SettingsView } from './SettingsView'
 import type { ConnectionState } from './SettingsView'
@@ -70,6 +70,17 @@ function idleStatuses(): Record<string, AgentStatus> {
   return Object.fromEntries(
     AGENTS.map((agent) => [agent.id, 'idle' as AgentStatus]),
   )
+}
+
+/** Tool output often arrives as a JSON envelope; show the text inside it. */
+function readableToolResult(text: string): string {
+  try {
+    const parsed = JSON.parse(text) as { output?: unknown }
+    if (typeof parsed.output === 'string') return parsed.output
+  } catch {
+    /* plain text */
+  }
+  return text
 }
 
 function previewOf(
@@ -206,7 +217,7 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
       const block: MessageBlock = {
         kind: 'tool',
         name: message.tool_name || 'tool',
-        result: text.replace(/\s+/g, ' ').slice(0, 140),
+        result: readableToolResult(text).replace(/\s+/g, ' ').slice(0, 140),
         duration: '',
       }
       const last = result[result.length - 1]
@@ -390,6 +401,29 @@ export function Workbench() {
     }
   }
 
+  /** Moves the streamed text so far into a normal bubble; the status line stays below it. */
+  function commitStreamedText(stored: string) {
+    const text = streamTextRef.current.trim()
+    streamTextRef.current = ''
+    if (text) {
+      const message: ChatMessage = {
+        id: `live-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        role: 'assistant',
+        time: nowTime(),
+        blocks: [{ kind: 'text', text }],
+      }
+      setThreads((current) => ({
+        ...current,
+        [`chat:${stored}`]: [...(current[`chat:${stored}`] ?? []), message],
+      }))
+    }
+    setLiveAssistant({
+      sessionId: stored,
+      text: '',
+      tools: [...streamToolsRef.current],
+    })
+  }
+
   function handleGatewayEvent(raw: unknown) {
     const params = raw as {
       type?: string
@@ -455,15 +489,9 @@ export function Workbench() {
     }
     const stored = streamStoredRef.current
     if (!stored) return
-    const key = `chat:${stored}`
-
-    if (type === 'message.start') {
-      updateAgentStatus('hermes', 'thinking')
-      setLiveAssistant({ sessionId: stored, text: '', tools: [] })
-      return
-    }
 
     if (
+      type === 'message.start' ||
       type === 'thinking.delta' ||
       type === 'reasoning.delta' ||
       type === 'reasoning.available'
@@ -472,14 +500,25 @@ export function Workbench() {
       return
     }
 
-    if (type === 'tool.start') {
+    if (type === 'tool.start' || type === 'tool.progress') {
+      // Text written before a tool call is finished: it becomes its own bubble.
+      if (type === 'tool.start') commitStreamedText(stored)
       const name = typeof payload.name === 'string' ? payload.name : ''
       updateAgentStatus('hermes', name ? statusForTool(name) : 'working')
       return
     }
 
-    if (type === 'message.delta' || type === 'message.interim') {
-      if (type === 'message.interim' && payload.already_streamed) return
+    if (type === 'message.interim') {
+      // Commentary such as "I'll check the fresh emails now" is a normal bubble.
+      const text = typeof payload.text === 'string' ? payload.text : ''
+      if (!payload.already_streamed && text) streamTextRef.current = text
+      commitStreamedText(stored)
+      updateAgentStatus('hermes', 'thinking')
+      return
+    }
+
+    if (type === 'message.delta') {
+      // The final answer is streaming: the status line hides while this text is live.
       const delta = typeof payload.text === 'string' ? payload.text : ''
       if (!delta) return
       updateAgentStatus('hermes', 'composing')
@@ -507,18 +546,16 @@ export function Workbench() {
           : undefined
       streamToolsRef.current.push({
         name,
-        result: result.replace(/\s+/g, ' ').slice(0, 140),
+        result: readableToolResult(result)
+          .replace(/\s+/g, ' ')
+          .slice(0, 140),
         duration,
       })
-      setLiveAssistant((current) =>
-        current
-          ? {
-              sessionId: stored,
-              text: current.text,
-              tools: [...streamToolsRef.current],
-            }
-          : current,
-      )
+      setLiveAssistant({
+        sessionId: stored,
+        text: streamTextRef.current,
+        tools: [...streamToolsRef.current],
+      })
       return
     }
 
@@ -559,7 +596,7 @@ export function Workbench() {
         }
         setThreads((current) => ({
           ...current,
-          [key]: [...(current[key] ?? []), message],
+          [`chat:${stored}`]: [...(current[`chat:${stored}`] ?? []), message],
         }))
       }
 
@@ -1214,6 +1251,16 @@ export function Workbench() {
     activeChat &&
     liveAssistant.sessionId === activeChat.id
 
+  const streamingNow =
+    Boolean(liveAssistant?.text) && liveAssistant?.sessionId === activeChat?.id
+  const liveStatus = tab === 'agents' ? activeAgentStatus : chatAgentStatus
+  const activity: AgentStatus | null =
+    pendingKey === threadKey && !streamingNow
+      ? isWorking(liveStatus)
+        ? liveStatus
+        : 'thinking'
+      : null
+
   return (
     <div className="app-shell">
       <AppRail
@@ -1290,6 +1337,7 @@ export function Workbench() {
               title={draft ? 'New chat' : activeChat.title}
               agent={chatAgent}
               agentStatus={chatAgentStatus}
+              activity={activity}
               messages={messages}
               pending={pendingKey === threadKey}
               model={model}
@@ -1338,6 +1386,7 @@ export function Workbench() {
             title={activeAgent.name}
             agent={activeAgent}
             agentStatus={activeAgentStatus}
+            activity={activity}
             agentChat
             messages={messages}
             pending={pendingKey === threadKey}
