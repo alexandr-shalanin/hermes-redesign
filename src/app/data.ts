@@ -20,9 +20,10 @@ export interface Agent {
   id: string
   name: string
   role: string
-  greeting: string
+  tagline: string
   local?: boolean
-  initialStatus: AgentStatus
+  /** What the demo agent shows while it works on a reply. */
+  demoWork?: AgentStatus
   mascot: MascotLook
 }
 
@@ -148,56 +149,49 @@ export const AGENTS: Agent[] = [
     id: 'hermes',
     name: 'Hermes',
     role: 'Orchestrator',
-    initialStatus: 'idle',
+    tagline: 'Routes your requests through the local core.',
     mascot: mascot('cercle', '#2563eb', 'capsule', 'neutre'),
-    greeting:
-      "I'm the agent this client talks to by default. Ask about the workspace and I'll route the request through the local core.",
   },
   {
     id: 'ada',
     name: 'Ada',
     role: 'Code & diffs',
-    initialStatus: 'reading',
+    tagline: 'Reads files and diffs, then writes the short version.',
+    demoWork: 'reading',
     mascot: mascot('galet', '#2fbfa0', 'star', 'attentif'),
-    greeting:
-      'I read files and diffs, then write the short version. Point me at a folder and I will start there.',
   },
   {
     id: 'scout',
     name: 'Scout',
     role: 'Web & sources',
-    initialStatus: 'searching',
+    tagline: 'Searches the web and brings back sources.',
+    demoWork: 'searching',
     mascot: mascot('goutte', '#f0b429', 'sparkle', 'curieux'),
-    greeting:
-      'I search the web and the local archive, then bring back sources without the noise.',
   },
   {
     id: 'local',
     name: 'Local',
     role: 'On-device',
+    tagline: 'Runs on this machine. Nothing leaves the device.',
     local: true,
-    initialStatus: 'thinking',
+    demoWork: 'thinking',
     mascot: mascot('capsule', '#8b5cf6', 'round', 'concentre'),
-    greeting:
-      'This agent runs on your machine with the local model. Nothing leaves the device.',
   },
   {
     id: 'iris',
     name: 'Iris',
     role: 'Writing',
-    initialStatus: 'composing',
+    tagline: 'Turns notes into prose and keeps the voice even.',
+    demoWork: 'writing',
     mascot: mascot('fleur5', '#e152b0', 'flower6', 'reveur', true),
-    greeting:
-      'I turn notes into prose and keep the voice even. Give me an outline or a rough draft.',
   },
   {
     id: 'nova',
     name: 'Nova',
     role: 'Research',
-    initialStatus: 'idle',
+    tagline: 'Maps a question into threads, then chases the edges.',
+    demoWork: 'solving',
     mascot: mascot('etoile5', '#e8483f', 'star4', 'excite'),
-    greeting:
-      'I map a question into threads, then chase the edges. Ask me something broad.',
   },
 ]
 

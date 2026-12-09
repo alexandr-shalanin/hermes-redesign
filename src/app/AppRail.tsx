@@ -21,6 +21,7 @@ export function AppRail({
 
   return (
     <nav className="rail" aria-label="Primary">
+      <div className="rail-drag" data-tauri-drag-region aria-hidden="true" />
       <a className="rail-brand" href="/" aria-label="Hermes home">
         <BrandMark size={24} />
       </a>

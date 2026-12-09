@@ -6,26 +6,15 @@ import {
   GitBranch,
   MessageSquare,
   MoreHorizontal,
-  Palette,
   Pencil,
   PanelLeftClose,
   Plus,
   Search,
   Trash2,
 } from 'lucide-react'
+import { AccountRow } from './AccountRow'
 import { IconButton } from '../ui/IconButton'
 import type { Chat, Project } from './data'
-
-export function SidebarFooter() {
-  return (
-    <div className="side-foot">
-      <a className="side-link" href="/styleguide">
-        <Palette size={14} strokeWidth={1.5} />
-        Design system
-      </a>
-    </div>
-  )
-}
 
 interface ChatsSidebarProps {
   open: boolean
@@ -42,6 +31,7 @@ interface ChatsSidebarProps {
   onForkChat: (id: string) => void
   onRequestDelete: (id: string) => void
   onHide: () => void
+  onOpenSettings: () => void
 }
 
 interface MenuState {
@@ -65,6 +55,7 @@ export function ChatsSidebar({
   onForkChat,
   onRequestDelete,
   onHide,
+  onOpenSettings,
 }: ChatsSidebarProps) {
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -298,7 +289,7 @@ export function ChatsSidebar({
           </p>
         ) : null}
       </div>
-      <SidebarFooter />
+      <AccountRow onOpenSettings={onOpenSettings} />
 
       {menu ? (
         <div

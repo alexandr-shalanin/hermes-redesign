@@ -39,16 +39,17 @@ personas have their own silhouette, eyes, palette and expression:
 
 `Hermes`, `Ada`, `Scout`, `Local`, `Iris`, `Nova`.
 
-![Agents tab with the Scout mascot and a searching status](docs/agents.jpg)
+![Agents tab: sidebar with previews, floating header pill, empty state](docs/agents.jpg)
 
-- The header avatar and the Agents sidebar show the live mascot.
-- The hero card and the status strip under the header animate the current
-  activity using Maskot motion states (thinking dots, searching/working orbs,
-  composing, alert, wink).
-- Statuses include a readable label (`Searching the web`, `Reading files`,
-  `Running a command`, `Composing the answer`, `Done`, `Needs attention`) and a
-  live glyph. In a real Hermes chat the status is driven by socket events and
-  tool names; the other demo agents keep sample activity.
+- The sidebar shows 36 px mascots. Each row has the name and a grey line:
+  the last message preview, or the current status (`Searching the web`,
+  `Reading files`, `Composing the answer`…) only while the agent is working.
+- Working states animate the mascot with body motions (orbit, swirl, spinner,
+  thinking dots). Idle agents are still.
+- Chat header is a floating pill with the agent's mascot and name. The empty
+  state shows a 72 px mascot, the name and one line of description.
+- Hermes chat status follows real gateway events and tool names. Demo agents
+  run a short simulated work phase when you message them.
 - Static exports live in `public/agents/*.svg` with a manifest. The engine source
   and notices are in `src/mascot/`.
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MessageSquare, PanelLeft, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useTheme } from '../lib/useTheme'
 import {
   AGENTS,
@@ -13,14 +13,13 @@ import { AppRail } from './AppRail'
 import type { AppTab } from './AppRail'
 import { ChatsSidebar } from './ChatsSidebar'
 import { AgentsSidebar } from './AgentsSidebar'
-import { ChatView } from './ChatView'
+import { ChatEmpty, ChatView, FloatingToggle } from './ChatView'
 import { statusForTool } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import { SettingsView } from './SettingsView'
 import type { ConnectionState } from './SettingsView'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/Dialog'
-import { IconButton } from '../ui/IconButton'
 import {
   HermesGateway,
   basename,
@@ -67,6 +66,28 @@ function isNarrow() {
   return window.matchMedia(NARROW).matches
 }
 
+function idleStatuses(): Record<string, AgentStatus> {
+  return Object.fromEntries(
+    AGENTS.map((agent) => [agent.id, 'idle' as AgentStatus]),
+  )
+}
+
+function previewOf(
+  messages: ChatMessage[] | undefined,
+  fallback: string,
+): string {
+  for (let i = (messages?.length ?? 0) - 1; i >= 0; i--) {
+    const message = messages![i]
+    const text = message.blocks
+      .map((block) => (block.kind === 'text' ? block.text : ''))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (text) return text
+  }
+  return fallback
+}
+
 function readStoredConnection(): HermesEndpoint | null {
   try {
     const raw = localStorage.getItem(CONNECTION_KEY)
@@ -91,15 +112,6 @@ function makeInitialThreads(): Record<string, ChatMessage[]> {
   const initial: Record<string, ChatMessage[]> = {}
   for (const [id, messages] of Object.entries(THREADS)) {
     initial[`chat:${id}`] = messages
-  }
-  for (const agent of AGENTS) {
-    initial[`agent:${agent.id}`] = [
-      {
-        id: `greet-${agent.id}`,
-        role: 'assistant',
-        blocks: [{ kind: 'text', text: agent.greeting }],
-      },
-    ]
   }
   return initial
 }
@@ -238,9 +250,7 @@ export function Workbench() {
   const [pendingKey, setPendingKey] = useState<string | null>(null)
   const [agentStatuses, setAgentStatuses] = useState<
     Record<string, AgentStatus>
-  >(() =>
-    Object.fromEntries(AGENTS.map((agent) => [agent.id, agent.initialStatus])),
-  )
+  >(idleStatuses)
   const [chatModels, setChatModels] = useState<Record<string, string>>({})
   const [deleteTarget, setDeleteTarget] = useState<Chat | null>(null)
   const [threads, setThreads] = useState<Record<string, ChatMessage[]>>(
@@ -254,7 +264,6 @@ export function Workbench() {
   >({})
   const [liveModels, setLiveModels] = useState<HermesModelOptions | null>(null)
   const [liveAssistant, setLiveAssistant] = useState<LiveAssistant | null>(null)
-  const [agentDetail, setAgentDetail] = useState<string | null>(null)
 
   const [serverUrl, setServerUrl] = useState(
     () => readStoredConnection()?.url ?? DEFAULT_SERVER,
@@ -296,6 +305,10 @@ export function Workbench() {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape' && isNarrow()) setSidebarOpen(false)
+      if (event.key.toLowerCase() === 'b' && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault()
+        setSidebarOpen((open) => !open)
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -327,6 +340,16 @@ export function Workbench() {
   const chatAgent = AGENTS.find((agent) => agent.id === 'hermes') ?? AGENTS[0]
   const activeAgentStatus = agentStatuses[activeAgent.id] ?? 'idle'
   const chatAgentStatus = agentStatuses[chatAgent.id] ?? 'idle'
+  const agentPreviews = useMemo(
+    () =>
+      Object.fromEntries(
+        AGENTS.map((agent) => [
+          agent.id,
+          previewOf(threads[`agent:${agent.id}`], agent.tagline),
+        ]),
+      ) as Record<string, string>,
+    [threads],
+  )
   const threadKey =
     tab === 'agents'
       ? `agent:${activeAgent.id}`
@@ -397,7 +420,6 @@ export function Workbench() {
       setLiveAssistant(null)
       setPendingKey(null)
       updateAgentStatus('hermes', 'error')
-      setAgentDetail(null)
       setConnection((current) =>
         current.kind === 'checking'
           ? current
@@ -437,7 +459,6 @@ export function Workbench() {
 
     if (type === 'message.start') {
       updateAgentStatus('hermes', 'thinking')
-      setAgentDetail(null)
       setLiveAssistant({ sessionId: stored, text: '', tools: [] })
       return
     }
@@ -448,14 +469,12 @@ export function Workbench() {
       type === 'reasoning.available'
     ) {
       updateAgentStatus('hermes', 'thinking')
-      setAgentDetail(null)
       return
     }
 
     if (type === 'tool.start') {
       const name = typeof payload.name === 'string' ? payload.name : ''
       updateAgentStatus('hermes', name ? statusForTool(name) : 'working')
-      setAgentDetail(name || null)
       return
     }
 
@@ -464,7 +483,6 @@ export function Workbench() {
       const delta = typeof payload.text === 'string' ? payload.text : ''
       if (!delta) return
       updateAgentStatus('hermes', 'composing')
-      setAgentDetail(null)
       streamTextRef.current += delta
       setLiveAssistant({
         sessionId: stored,
@@ -476,7 +494,6 @@ export function Workbench() {
 
     if (type === 'tool.complete') {
       updateAgentStatus('hermes', 'thinking')
-      setAgentDetail(null)
       const name = typeof payload.name === 'string' ? payload.name : 'tool'
       const result =
         typeof payload.summary === 'string'
@@ -553,7 +570,6 @@ export function Workbench() {
       setLiveAssistant(null)
       setPendingKey(null)
       updateAgentStatus('hermes', failure ? 'error' : 'done')
-      setAgentDetail(null)
       void refreshRoster()
     }
   }
@@ -719,6 +735,13 @@ export function Workbench() {
     setSelectedAgentId(id)
     setTab('agents')
     closeSidebarIfNarrow()
+  }
+
+  function newAgentConversation() {
+    const key = `agent:${selectedAgentId}`
+    setThreads((current) => ({ ...current, [key]: [] }))
+    setPendingKey((current) => (current === key ? null : current))
+    setTab('agents')
   }
 
   function toggleProject(id: string) {
@@ -1000,7 +1023,6 @@ export function Workbench() {
       tools: [],
     })
     updateAgentStatus('hermes', 'thinking')
-    setAgentDetail(null)
     streamTextRef.current = ''
     streamToolsRef.current = []
 
@@ -1073,7 +1095,6 @@ export function Workbench() {
       streamTextRef.current = ''
       streamToolsRef.current = []
       updateAgentStatus('hermes', 'error')
-      setAgentDetail(null)
     }
   }
 
@@ -1098,12 +1119,15 @@ export function Workbench() {
     }))
     setPendingKey(key)
     updateAgentStatus(statusAgentId, 'thinking')
-    setAgentDetail(null)
 
-    const composingTimer = window.setTimeout(() => {
-      updateAgentStatus(statusAgentId, 'composing')
-    }, 450)
-    timers.current.push(composingTimer)
+    const work = tab === 'agents' ? activeAgent.demoWork : undefined
+    const schedule = (ms: number, run: () => void) => {
+      timers.current.push(window.setTimeout(run, ms))
+    }
+    if (work) schedule(400, () => updateAgentStatus(statusAgentId, work))
+    schedule(work ? 1100 : 400, () =>
+      updateAgentStatus(statusAgentId, 'composing'),
+    )
 
     const timer = window.setTimeout(() => {
       const reply: ChatMessage = {
@@ -1125,7 +1149,7 @@ export function Workbench() {
       }))
       setPendingKey((current) => (current === key ? null : current))
       updateAgentStatus(statusAgentId, 'done')
-    }, 900)
+    }, 1800)
     timers.current.push(timer)
   }
 
@@ -1165,16 +1189,11 @@ export function Workbench() {
     setConnection({ kind: 'idle' })
     setSavedAt(null)
     setPendingKey(null)
-    setAgentDetail(null)
     for (const timer of Object.values(statusTimers.current)) {
       window.clearTimeout(timer)
     }
     statusTimers.current = {}
-    setAgentStatuses(
-      Object.fromEntries(
-        AGENTS.map((agent) => [agent.id, agent.initialStatus]),
-      ),
-    )
+    setAgentStatuses(idleStatuses())
     setProjects(PROJECTS)
     setLooseChats(LOOSE_CHATS)
     setSelectedChatId('nav')
@@ -1189,16 +1208,7 @@ export function Workbench() {
     }
   }
 
-  const liveForChat = live && tab === 'chats'
-  const chatTag = liveForChat ? 'live' : undefined
   const draft = activeChat?.id === DRAFT_ID
-  const chatMeta = draft
-    ? 'New session · nothing sent yet'
-    : activeChat?.project
-      ? `${activeChat.project} · ${activeChat.time}`
-      : activeChat
-        ? `Direct chat · ${activeChat.time}`
-        : ''
   const streamingHere =
     liveAssistant &&
     activeChat &&
@@ -1230,6 +1240,7 @@ export function Workbench() {
           onRenameChat={renameChat}
           onForkChat={forkChat}
           onRequestDelete={requestDelete}
+          onOpenSettings={() => changeTab('settings')}
           onHide={() => setSidebarOpen(false)}
         />
       ) : tab === 'agents' ? (
@@ -1237,9 +1248,11 @@ export function Workbench() {
           open={sidebarOpen}
           agents={AGENTS}
           statuses={agentStatuses}
+          previews={agentPreviews}
           selectedAgentId={activeAgent.id}
           onSelectAgent={selectAgent}
-          onHide={() => setSidebarOpen(false)}
+          onNewConversation={newAgentConversation}
+          onOpenSettings={() => changeTab('settings')}
         />
       ) : null}
 
@@ -1275,15 +1288,12 @@ export function Workbench() {
             <ChatView
               key={threadKey}
               title={draft ? 'New chat' : activeChat.title}
-              meta={chatMeta}
-              tag={chatTag}
               agent={chatAgent}
               agentStatus={chatAgentStatus}
               messages={messages}
               pending={pendingKey === threadKey}
               model={model}
               modelGroups={live ? undefined : MODEL_GROUPS}
-              activityDetail={tab === 'chats' ? agentDetail ?? undefined : undefined}
               liveText={streamingHere ? liveAssistant.text : undefined}
               liveTools={streamingHere ? liveAssistant.tools : undefined}
               sidebarOpen={sidebarOpen}
@@ -1300,25 +1310,16 @@ export function Workbench() {
               onSend={send}
             />
           ) : (
-            <>
-              <header className="chat-head">
-                <IconButton
-                  small
-                  label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
-                  onClick={() => setSidebarOpen((open) => !open)}
-                >
-                  <PanelLeft size={18} strokeWidth={1.5} />
-                </IconButton>
-                <div className="chat-head-main">
-                  <h1 className="t-h2">No chat selected</h1>
-                  <div className="t-caption">Chats</div>
-                </div>
-              </header>
+            <section className="chat-view">
+              {sidebarOpen ? null : (
+                <FloatingToggle onClick={() => setSidebarOpen(true)} />
+              )}
               <div className="chat-scroll">
-                <div className="empty chat-empty">
-                  <MessageSquare size={32} strokeWidth={1.5} />
-                  <p className="t-body-2">Nothing here yet</p>
-                  <div className="t-caption">Create a chat to start writing.</div>
+                <ChatEmpty
+                  agent={chatAgent}
+                  title="No chat selected"
+                  line="Create a chat to start writing."
+                >
                   <Button
                     size="sm"
                     variant="secondary"
@@ -1327,19 +1328,17 @@ export function Workbench() {
                   >
                     New chat
                   </Button>
-                </div>
+                </ChatEmpty>
               </div>
-            </>
+            </section>
           )
         ) : (
           <ChatView
             key={threadKey}
             title={activeAgent.name}
-            meta={activeAgent.role}
             agent={activeAgent}
             agentStatus={activeAgentStatus}
             agentChat
-            tag={activeAgent.local ? 'local' : undefined}
             messages={messages}
             pending={pendingKey === threadKey}
             model={model}

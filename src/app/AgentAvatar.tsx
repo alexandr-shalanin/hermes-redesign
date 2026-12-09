@@ -8,66 +8,30 @@ interface AgentAvatarProps {
   status?: AgentStatus
   size?: number
   animated?: boolean
-  decorative?: boolean
   className?: string
 }
 
+/** Maskot avatar. Motion follows the status and runs only while the agent works. */
 export function AgentAvatar({
   agent,
   status = 'idle',
-  size = 28,
-  animated = false,
-  decorative = true,
+  size = 36,
+  animated,
   className,
 }: AgentAvatarProps) {
   const info = AGENT_STATUS[status]
-  const expression =
-    status === 'idle' ? agent.mascot.expression : info.expression
 
-  return (
-    <Mascot
-      look={agent.mascot}
-      motion="idle"
-      expression={expression}
-      size={size}
-      animated={animated}
-      decorative={decorative}
-      portrait
-      label={`${agent.name} mascot`}
-      className={`agent-avatar${info.active ? ' is-active' : ''}${
-        className ? ` ${className}` : ''
-      }`}
-    />
-  )
-}
-
-/** The same mascot as an inline status glyph (used next to status text). */
-export function AgentStatusOrb({
-  agent,
-  status,
-  size = 18,
-  animated = true,
-}: {
-  agent: Agent
-  status: AgentStatus
-  size?: number
-  animated?: boolean
-}) {
-  const info = AGENT_STATUS[status]
-  const isOrb = info.motion.startsWith('orb-')
   return (
     <Mascot
       look={agent.mascot}
       motion={info.motion}
       expression={info.expression}
       size={size}
-      animated={animated}
+      animated={animated ?? info.active}
       decorative
       portrait
-      minDotRadius={isOrb ? 4.5 : 0}
-      opacityScale={isOrb ? 2.2 : 1}
-      label={`${agent.name} status`}
-      className="agent-orb"
+      label={`${agent.name} mascot`}
+      className={className ? `agent-avatar ${className}` : 'agent-avatar'}
     />
   )
 }
