@@ -8,6 +8,7 @@ interface AgentAvatarProps {
   status?: AgentStatus
   size?: number
   animated?: boolean
+  lively?: boolean
   className?: string
 }
 
@@ -17,6 +18,7 @@ export function AgentAvatar({
   status = 'idle',
   size = 36,
   animated,
+  lively = false,
   className,
 }: AgentAvatarProps) {
   const info = AGENT_STATUS[status]
@@ -27,7 +29,8 @@ export function AgentAvatar({
       motion={info.motion}
       expression={info.expression}
       size={size}
-      animated={animated ?? info.active}
+      animated={animated ?? (info.active || lively)}
+      lively={lively}
       decorative
       portrait
       label={`${agent.name} mascot`}

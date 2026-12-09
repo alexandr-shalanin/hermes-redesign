@@ -91,7 +91,7 @@ export function AgentCreateDialog({
 
         <div className="agent-create-body">
           <div className="agent-create-preview">
-            <Mascot look={look} size={132} animated label="New agent" />
+            <Mascot look={look} size={132} animated lively label="New agent" />
           </div>
 
           <input

@@ -53,7 +53,14 @@ export function ChatEmpty({
 }) {
   return (
     <div className="chat-empty-hero">
-      {agent ? <AgentAvatar agent={agent} status={status} size={72} /> : null}
+      {agent ? (
+        <AgentAvatar
+          agent={agent}
+          status={status}
+          size={72}
+          lively={status === 'idle'}
+        />
+      ) : null}
       <div className="chat-empty-name">{title}</div>
       <p className="chat-empty-line">{line}</p>
       {children}
@@ -130,7 +137,12 @@ export function ChatView({
     <section className="chat-view">
       <div className="chat-pill">
         {agent ? (
-          <AgentAvatar agent={agent} status={agentStatus} size={20} />
+          <AgentAvatar
+            agent={agent}
+            status={agentStatus}
+            size={20}
+            lively={agentStatus === 'idle'}
+          />
         ) : null}
         <span className="chat-pill-name">{title}</span>
       </div>

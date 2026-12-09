@@ -58,7 +58,11 @@ capsule eyes:
   starts streaming (`message.delta`), and text sent between tool calls
   (`message.interim`) becomes its own bubble.
 - Working states animate the mascot with body motions (orbit, swirl, spinner,
-  thinking dots). Idle agents are still.
+  thinking dots). Idle mascots blink and every ~8–14 s shift to a random
+  expression for a few seconds (the first one arrives after 3–6 s).
+- The player samples on every animation frame (no artificial fps cap) and
+  status/expression/shape changes morph in place instead of recreating the
+  engine. Messages and the status line fade and slide in.
 - Static exports live in `public/agents/*.svg` with a manifest. The engine source
   and notices are in `src/mascot/`.
 
