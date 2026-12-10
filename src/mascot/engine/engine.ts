@@ -10,6 +10,7 @@ import type {
   Pose,
   StateId,
   StateDef,
+  Easing,
 } from "./bot-types";
 import { arcRender } from "./decor";
 import { blendExpression } from "./expressions";
@@ -20,7 +21,13 @@ import { blend, closedPath, radiusAtAngle, toPoints } from "./shape";
 import { blendEyeStyles, eyeShapePath, type EyeStyleMix } from "./eye-shape";
 import { DEFAULT_EYE_GEOMETRY, validateEyeGeometry } from "./eye-geometry";
 import { STATE_BY_ID } from "./states";
-const NO_LOOK: Look = { yaw: 0, pitch: 0, mix: 0, spin: 0, wander: 1 };
+const NO_LOOK: Look = {
+  yaw: 0,
+  pitch: 0,
+  mix: 0,
+  spin: 0,
+  wander: 1,
+};
 const lerpLook = (a: Look, b: Look, t: number): Look => ({
   yaw: lerp(a.yaw, b.yaw, t),
   pitch: lerp(a.pitch, b.pitch, t),
@@ -100,7 +107,16 @@ export class BotEngine {
   private lookPrev: Look = NO_LOOK;
   private lookAt = -10;
 
+  /**
+   * While the eyes track a pointer the body must stay perfectly still: no
+   * blinking, wandering or floating, only the gaze moves.
+   */
+  private still = false;
+  /** Reduced motion keeps blinking but drops wandering and floating. */
+  private reduced = false;
+
   private lookMorph = 0.24;
+  private lookEase: Easing = easings.easeOutQuint;
   private eyeStyle: EyeStyle = "capsule";
   private eyeFrom: EyeStyle | EyeStyleMix = "capsule";
   private eyeAt = -10;
@@ -218,7 +234,20 @@ export class BotEngine {
     return to.map((r, i) => lerp(from[i] ?? r, r, t));
   }
 
-  setLook(look: Look | null, now: number, morph = BotEngine.LOOK_MORPH) {
+  setStill(still: boolean) {
+    this.still = still;
+  }
+
+  setReducedMotion(reduced: boolean) {
+    this.reduced = reduced;
+  }
+
+  setLook(
+    look: Look | null,
+    now: number,
+    morph = BotEngine.LOOK_MORPH,
+    ease: Easing = easings.easeOutQuint,
+  ) {
     /*
      * Une cible non finie est refusee. Le moteur GARDE la derniere : un `NaN`
      * pose une seule fois se propagerait a chaque image et le bot ne se
@@ -230,7 +259,11 @@ export class BotEngine {
     if (
       look &&
       !Number.isFinite(
-        look.yaw + look.pitch + look.mix + look.spin + look.wander,
+        look.yaw +
+          look.pitch +
+          look.mix +
+          look.spin +
+          look.wander,
       )
     ) {
       return;
@@ -239,12 +272,14 @@ export class BotEngine {
     this.look = look ?? NO_LOOK;
     this.lookAt = now;
     this.lookMorph = morph;
+    this.lookEase = ease;
   }
 
   private lookAtTime(now: number): Look {
-    const k = (now - this.lookAt) / this.lookMorph;
+    // A zero morph means "jump to the target"; dividing by it would produce NaN.
+    const k = this.lookMorph > 0 ? (now - this.lookAt) / this.lookMorph : 1;
     if (k >= 1) return this.look;
-    return lerpLook(this.lookPrev, this.look, easings.easeOutQuint(clamp(k)));
+    return lerpLook(this.lookPrev, this.look, this.lookEase(clamp(k)));
   }
   private posed(
     def: StateDef,
@@ -425,8 +460,9 @@ export class BotEngine {
     const alive = pose.eyeAlpha > 0.01;
     const look = this.lookAtTime(now);
     const life = liveliness(now, {
-      wander: alive ? look.wander : 0,
-      blink: alive,
+      wander: alive && !this.still && !this.reduced ? look.wander : 0,
+      blink: alive && !this.still,
+      float: !this.still && !this.reduced,
     });
     const gaze = {
       // Les deux visees REMPLACENT celles de la pose au lieu de s'y ajouter (voir

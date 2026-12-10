@@ -22,6 +22,10 @@ export interface Agent {
   role: string
   tagline: string
   local?: boolean
+  /** Hidden bots are tucked under a collapsed section in the sidebar. */
+  hidden?: boolean
+  /** Optional uploaded photo; the mascot is used when absent. */
+  avatar?: string
   /** What the demo agent shows while it works on a reply. */
   demoWork?: AgentStatus
   mascot: MascotLook

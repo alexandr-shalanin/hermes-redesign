@@ -51,6 +51,15 @@ capsule eyes:
   this preview.
 - Chat header is a floating pill with the agent's mascot and name. The empty
   state shows a 72 px mascot, the name and one line of description.
+- The pill gently widens on hover and opens the agent inspector on click. The
+  inspector is a right-hand panel with inline editing for the name and
+  description, plus Activity / Library tabs.
+- Hovering the large avatar reveals **Edit avatar**; clicking it opens the
+  compact studio (15 silhouettes, the Maskot palette, Generate / Upload /
+  Reset). Every change applies immediately — there are no confirm buttons.
+- Right-clicking an agent row opens **Edit agent / Hide agent / Delete agent**.
+  There is no hover `⋯` button. Hidden agents collect in a collapsed
+  **Hidden agents** section, where the same menu offers **Show agent**.
 - Hermes chat status follows real gateway events and tool names. Under the last
   message, a status line shows what Hermes is doing: `Thinking`,
   `Searching the web`, `Reading files`… It follows `tool.start` / `tool.progress`
@@ -128,9 +137,10 @@ that work is not in this repo yet.
 ## What is still mock or missing
 
 - **Agents tab** starts with three demo agents (`Hermes`, `Ada`, `Scout`);
-  created agents live only for the session. Agent management (profiles, SOUL, model,
-  create/delete) is the next workstream. The mascots, expressions and animated
-  statuses are real UI; the roster itself is not backed by Hermes profiles yet.
+  created agents live only for the session. The profile UI now supports name,
+  description and avatar editing, plus hide/show and delete, but the roster
+  itself is not backed by Hermes profiles yet. The mascots, expressions and
+  animated statuses are real UI.
   In live chat, statuses are driven by the Hermes gateway; the other agents keep
   sample activity so the states remain visible.
 - **Model picker** shows the live server's model but cannot switch it: the

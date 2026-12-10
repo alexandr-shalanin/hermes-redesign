@@ -15,6 +15,7 @@ import { ChatsSidebar } from './ChatsSidebar'
 import { AgentsSidebar } from './AgentsSidebar'
 import { AgentCreateDialog } from './AgentCreateDialog'
 import type { CreateAgentInput } from './AgentCreateDialog'
+import { AgentInspector } from './AgentInspector'
 import { ChatEmpty, ChatView, FloatingToggle } from './ChatView'
 import { isWorking, statusForTool } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
@@ -262,6 +263,8 @@ export function Workbench() {
   const [agents, setAgents] = useState<Agent[]>(AGENTS)
   const [creatingAgent, setCreatingAgent] = useState(false)
   const [selectedAgentId, setSelectedAgentId] = useState(AGENTS[0].id)
+  const [inspectorAgentId, setInspectorAgentId] = useState<string | null>(null)
+  const [deleteAgentTarget, setDeleteAgentTarget] = useState<Agent | null>(null)
   const [pendingKey, setPendingKey] = useState<string | null>(null)
   const [agentStatuses, setAgentStatuses] = useState<
     Record<string, AgentStatus>
@@ -299,6 +302,7 @@ export function Workbench() {
   const activeRuntimeRef = useRef<string | null>(null)
   const streamStoredRef = useRef<string | null>(null)
   const streamTextRef = useRef('')
+  const streamFlushRef = useRef(0)
   const streamToolsRef = useRef<
     { name: string; result?: string; duration?: string }[]
   >([])
@@ -313,6 +317,7 @@ export function Workbench() {
       for (const timer of Object.values(pendingStatusTimers)) {
         window.clearTimeout(timer)
       }
+      if (streamFlushRef.current) window.clearTimeout(streamFlushRef.current)
       gatewayRef.current?.close()
     }
   }, [])
@@ -352,6 +357,10 @@ export function Workbench() {
 
   const activeAgent =
     agents.find((agent) => agent.id === selectedAgentId) ?? agents[0]
+  const inspectedAgent =
+    (inspectorAgentId &&
+      agents.find((agent) => agent.id === inspectorAgentId)) ||
+    null
   const chatAgent = agents.find((agent) => agent.id === 'hermes') ?? agents[0]
   const activeAgentStatus = agentStatuses[activeAgent.id] ?? 'idle'
   const chatAgentStatus = agentStatuses[chatAgent.id] ?? 'idle'
@@ -405,8 +414,35 @@ export function Workbench() {
     }
   }
 
+  /** Cancels a pending chunk flush so it cannot revive a finished turn. */
+  function clearStreamFlush() {
+    if (streamFlushRef.current) {
+      window.clearTimeout(streamFlushRef.current)
+      streamFlushRef.current = 0
+    }
+  }
+
+  /**
+   * Stream deltas arrive per token. Publishing them on a short timer keeps the
+   * answer arriving in readable chunks instead of letter by letter.
+   */
+  function scheduleStreamFlush() {
+    if (streamFlushRef.current) return
+    streamFlushRef.current = window.setTimeout(() => {
+      streamFlushRef.current = 0
+      const id = streamStoredRef.current
+      if (!id) return
+      setLiveAssistant({
+        sessionId: id,
+        text: streamTextRef.current,
+        tools: [...streamToolsRef.current],
+      })
+    }, 60)
+  }
+
   /** Moves the streamed text so far into a normal bubble; the status line stays below it. */
   function commitStreamedText(stored: string) {
+    clearStreamFlush()
     const text = streamTextRef.current.trim()
     streamTextRef.current = ''
     if (text) {
@@ -451,6 +487,7 @@ export function Workbench() {
           ],
         }))
       }
+      clearStreamFlush()
       activeRuntimeRef.current = null
       streamStoredRef.current = null
       streamTextRef.current = ''
@@ -527,11 +564,7 @@ export function Workbench() {
       if (!delta) return
       updateAgentStatus('hermes', 'composing')
       streamTextRef.current += delta
-      setLiveAssistant({
-        sessionId: stored,
-        text: streamTextRef.current,
-        tools: [...streamToolsRef.current],
-      })
+      scheduleStreamFlush()
       return
     }
 
@@ -604,6 +637,7 @@ export function Workbench() {
         }))
       }
 
+      clearStreamFlush()
       activeRuntimeRef.current = null
       streamStoredRef.current = null
       streamTextRef.current = ''
@@ -760,6 +794,7 @@ export function Workbench() {
   function changeTab(next: AppTab) {
     setTab(next)
     if (next === 'settings') {
+      setInspectorAgentId(null)
       if (isNarrow()) setSidebarOpen(false)
       return
     }
@@ -775,7 +810,86 @@ export function Workbench() {
   function selectAgent(id: string) {
     setSelectedAgentId(id)
     setTab('agents')
+    setInspectorAgentId((current) => (current ? id : null))
     closeSidebarIfNarrow()
+  }
+
+  function openAgentEditor(id: string) {
+    setInspectorAgentId(id)
+  }
+
+  function editAgentFromSidebar(id: string) {
+    setSelectedAgentId(id)
+    setTab('agents')
+    setInspectorAgentId(id)
+    closeSidebarIfNarrow()
+  }
+
+  function updateAgent(id: string, patch: Partial<Agent>) {
+    setAgents((current) =>
+      current.map((agent) =>
+        agent.id === id ? { ...agent, ...patch } : agent,
+      ),
+    )
+  }
+
+  function toggleAgentHidden(id: string) {
+    const target = agents.find((agent) => agent.id === id)
+    if (!target) return
+
+    if (target.hidden) {
+      setAgents((current) =>
+        current.map((agent) =>
+          agent.id === id ? { ...agent, hidden: false } : agent,
+        ),
+      )
+      return
+    }
+
+    // Never leave the sidebar without a visible agent.
+    if (agents.filter((agent) => !agent.hidden).length <= 1) return
+
+    setAgents((current) =>
+      current.map((agent) =>
+        agent.id === id ? { ...agent, hidden: true } : agent,
+      ),
+    )
+    if (inspectorAgentId === id) setInspectorAgentId(null)
+    if (selectedAgentId === id) {
+      const next = agents.find((agent) => agent.id !== id && !agent.hidden)
+      if (next) setSelectedAgentId(next.id)
+    }
+  }
+
+  function deleteAgent(id: string) {
+    const remaining = agents.filter((agent) => agent.id !== id)
+    if (remaining.length === 0) {
+      setDeleteAgentTarget(null)
+      return
+    }
+
+    // If the last visible agent goes away, bring a hidden one back out.
+    const nextAgents = remaining.some((agent) => !agent.hidden)
+      ? remaining
+      : remaining.map((agent) => ({ ...agent, hidden: false }))
+
+    setAgents(nextAgents)
+    setAgentStatuses((current) => {
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
+    setThreads((current) => {
+      const next = { ...current }
+      delete next[`agent:${id}`]
+      return next
+    })
+    if (selectedAgentId === id) {
+      const next = nextAgents.find((agent) => !agent.hidden) ?? nextAgents[0]
+      setSelectedAgentId(next.id)
+    }
+    if (inspectorAgentId === id) setInspectorAgentId(null)
+    setDeleteAgentTarget(null)
   }
 
   function createAgent(input: CreateAgentInput) {
@@ -792,6 +906,7 @@ export function Workbench() {
     setSelectedAgentId(id)
     setCreatingAgent(false)
     setTab('agents')
+    setInspectorAgentId(id)
   }
 
   function toggleProject(id: string) {
@@ -1073,6 +1188,7 @@ export function Workbench() {
       tools: [],
     })
     updateAgentStatus('hermes', 'thinking')
+    clearStreamFlush()
     streamTextRef.current = ''
     streamToolsRef.current = []
 
@@ -1140,6 +1256,7 @@ export function Workbench() {
       }))
       setPendingKey(null)
       setLiveAssistant(null)
+      clearStreamFlush()
       activeRuntimeRef.current = null
       streamStoredRef.current = null
       streamTextRef.current = ''
@@ -1227,6 +1344,7 @@ export function Workbench() {
     gatewayRef.current = null
     runtimeRef.current.clear()
     historyLoadedRef.current.clear()
+    clearStreamFlush()
     activeRuntimeRef.current = null
     streamStoredRef.current = null
     streamTextRef.current = ''
@@ -1245,6 +1363,8 @@ export function Workbench() {
     statusTimers.current = {}
     setAgentStatuses(idleStatuses())
     setAgents(AGENTS)
+    setInspectorAgentId(null)
+    setDeleteAgentTarget(null)
     setProjects(PROJECTS)
     setLooseChats(LOOSE_CHATS)
     setSelectedChatId('nav')
@@ -1312,6 +1432,9 @@ export function Workbench() {
           previews={agentPreviews}
           selectedAgentId={activeAgent.id}
           onSelectAgent={selectAgent}
+          onEditAgent={editAgentFromSidebar}
+          onToggleHidden={toggleAgentHidden}
+          onRequestDeleteAgent={setDeleteAgentTarget}
           onCreateAgent={() => setCreatingAgent(true)}
           onOpenSettings={() => changeTab('settings')}
         />
@@ -1324,7 +1447,9 @@ export function Workbench() {
         aria-hidden="true"
       />
 
-      <main className="app-main">
+      <main
+        className={`app-main${inspectedAgent && tab !== 'settings' ? ' is-inspecting' : ''}`}
+      >
         {tab === 'settings' ? (
           <SettingsView
             pref={pref}
@@ -1360,6 +1485,7 @@ export function Workbench() {
               liveTools={streamingHere ? liveAssistant.tools : undefined}
               sidebarOpen={sidebarOpen}
               onToggleSidebar={() => setSidebarOpen((open) => !open)}
+              onOpenAgent={() => openAgentEditor(chatAgent.id)}
               onModelChange={
                 live
                   ? undefined
@@ -1408,12 +1534,27 @@ export function Workbench() {
             modelGroups={MODEL_GROUPS}
             sidebarOpen={sidebarOpen}
             onToggleSidebar={() => setSidebarOpen((open) => !open)}
+            onOpenAgent={() => openAgentEditor(activeAgent.id)}
             onModelChange={(id) =>
               setChatModels((current) => ({ ...current, [threadKey]: id }))
             }
             onSend={send}
           />
         )}
+
+        {inspectedAgent && tab !== 'settings' ? (
+          <AgentInspector
+            key={inspectedAgent.id}
+            agent={inspectedAgent}
+            status={agentStatuses[inspectedAgent.id] ?? 'idle'}
+            onUpdate={updateAgent}
+            onClose={() => setInspectorAgentId(null)}
+            onOpenSettings={() => {
+              setInspectorAgentId(null)
+              changeTab('settings')
+            }}
+          />
+        ) : null}
       </main>
 
       {creatingAgent ? (
@@ -1432,6 +1573,18 @@ export function Workbench() {
         >
           “{deleteTarget.title}” will be removed from this preview. The
           transcript stays on the server until purged.
+        </ConfirmDialog>
+      ) : null}
+
+      {deleteAgentTarget ? (
+        <ConfirmDialog
+          title="Delete this agent?"
+          confirmLabel="Delete"
+          onConfirm={() => deleteAgent(deleteAgentTarget.id)}
+          onCancel={() => setDeleteAgentTarget(null)}
+        >
+          “{deleteAgentTarget.name}” and this preview’s local conversation
+          will be removed. Hide the agent instead to keep it around.
         </ConfirmDialog>
       ) : null}
     </div>

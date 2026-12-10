@@ -20,6 +20,7 @@ const mixPath = (from: string, to: string, t: number) => {
 };
 const zeroDot: DotRender = { x: 0, y: 0, r: 0, opacity: 0 };
 
+
 // The original face engine remains unchanged. Symbols and vendored orb geometry
 // share its clock, deterministic seeking and 64-cubic silhouette transitions.
 export class StudioEngine extends BotEngine {

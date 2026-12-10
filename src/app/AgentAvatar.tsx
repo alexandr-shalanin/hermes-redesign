@@ -9,6 +9,8 @@ interface AgentAvatarProps {
   size?: number
   animated?: boolean
   lively?: boolean
+  /** Follow the pointer with the eyes; `row` activates over the whole list row. */
+  followCursor?: 'self' | 'row'
   className?: string
 }
 
@@ -19,8 +21,24 @@ export function AgentAvatar({
   size = 36,
   animated,
   lively = false,
+  followCursor,
   className,
 }: AgentAvatarProps) {
+  if (agent.avatar) {
+    return (
+      <span
+        className={`agent-avatar agent-avatar-photo${className ? ` ${className}` : ''}`}
+        style={{ width: size, height: size }}
+      >
+        <img
+          src={agent.avatar}
+          alt=""
+          draggable={false}
+        />
+      </span>
+    )
+  }
+
   const info = AGENT_STATUS[status]
 
   return (
@@ -29,8 +47,10 @@ export function AgentAvatar({
       motion={info.motion}
       expression={info.expression}
       size={size}
-      animated={animated ?? (info.active || lively)}
+      animated={animated ?? info.active}
       lively={lively}
+      followCursor={Boolean(followCursor)}
+      followZone={followCursor === 'row' ? '.agent-item' : undefined}
       decorative
       portrait
       label={`${agent.name} mascot`}

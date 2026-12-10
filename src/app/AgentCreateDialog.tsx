@@ -3,27 +3,15 @@ import { X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Mascot } from '../mascot/Mascot'
 import { DEFAULT_EYE_GEOMETRY } from '../mascot/engine/eye-geometry'
-import { PALETTE, SHAPE_LABELS } from '../mascot/mascot-catalog'
+import { SHAPE_LABELS } from '../mascot/mascot-catalog'
 import type { ShapeId } from '../mascot/engine/bot-types'
 import type { MascotLook } from '../mascot/mascot-types'
-
-const SHAPES: ShapeId[] = [
-  'cercle',
-  'galet',
-  'squircle',
-  'capsule',
-  'triangle',
-  'hexagone',
-  'nuage',
-  'goutte',
-  'ovale',
-  'oeuf',
-  'coussin',
-  'coeur',
-  'etoile5',
-  'fleur5',
-  'fantome',
-]
+import {
+  AGENT_COLORS,
+  AGENT_SHAPES,
+  agentColorLabel,
+} from './agentLook'
+import { AutoSizeInput } from './AutoSizeInput'
 
 export interface CreateAgentInput {
   name: string
@@ -94,11 +82,14 @@ export function AgentCreateDialog({
             <Mascot look={look} size={132} animated lively label="New agent" />
           </div>
 
-          <input
-            className="field agent-create-name"
+          <AutoSizeInput
+            className="agent-create-name"
             placeholder="Name your agent"
             aria-label="Agent name"
             autoFocus
+            minWidth={96}
+            maxWidth={300}
+            padding={36}
             value={name}
             onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => {
@@ -113,7 +104,7 @@ export function AgentCreateDialog({
             role="group"
             aria-label="Silhouette"
           >
-            {SHAPES.map((option) => (
+            {AGENT_SHAPES.map((option) => (
               <button
                 key={option}
                 type="button"
@@ -125,7 +116,7 @@ export function AgentCreateDialog({
               >
                 <Mascot
                   look={{ ...look, shape: option }}
-                  size={30}
+                  size={52}
                 />
               </button>
             ))}
@@ -136,13 +127,13 @@ export function AgentCreateDialog({
             role="group"
             aria-label="Color"
           >
-            {PALETTE.map((option) => (
+            {AGENT_COLORS.map((option) => (
               <button
                 key={option}
                 type="button"
                 className={`agent-color${color === option ? ' is-selected' : ''}`}
                 style={{ background: option }}
-                aria-label={`Color ${option}`}
+                aria-label={`Color ${agentColorLabel(option)}`}
                 aria-pressed={color === option}
                 onClick={() => setColor(option)}
               />

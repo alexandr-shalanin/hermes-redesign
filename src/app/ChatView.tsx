@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react'
-import { PanelLeft } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ChevronRight, PanelLeft } from 'lucide-react'
 import {
   AssistantMessage,
   CodeBlock,
@@ -54,12 +54,7 @@ export function ChatEmpty({
   return (
     <div className="chat-empty-hero">
       {agent ? (
-        <AgentAvatar
-          agent={agent}
-          status={status}
-          size={72}
-          lively={status === 'idle'}
-        />
+        <AgentAvatar agent={agent} status={status} size={72} animated={false} />
       ) : null}
       <div className="chat-empty-name">{title}</div>
       <p className="chat-empty-line">{line}</p>
@@ -68,14 +63,66 @@ export function ChatEmpty({
   )
 }
 
-/** One line under the last message: a 20 px mascot and what the agent is doing. */
-function StatusLine({ agent, status }: { agent?: Agent; status: AgentStatus }) {
+const STATUS_MIN_DWELL = 700
+const STATUS_FADE = 180
+
+/**
+ * One line under the last message: a 20 px mascot and what the agent is doing.
+ * Labels are held for at least 700 ms and cross-fade so quick tool calls do not
+ * flash past; the line fades out when streaming starts.
+ */
+function StatusLine({
+  agent,
+  status,
+}: {
+  agent?: Agent
+  status: AgentStatus | null
+}) {
+  const [shown, setShown] = useState<AgentStatus | null>(status)
+  const [leaving, setLeaving] = useState(false)
+  const shownAt = useRef(performance.now())
+
+  useEffect(() => {
+    if (status) {
+      setLeaving(false)
+      if (shown === status) return
+      if (!shown) {
+        setShown(status)
+        shownAt.current = performance.now()
+        return
+      }
+      const wait = Math.max(
+        0,
+        STATUS_MIN_DWELL - (performance.now() - shownAt.current),
+      )
+      const timer = window.setTimeout(() => {
+        setShown(status)
+        shownAt.current = performance.now()
+      }, wait)
+      return () => window.clearTimeout(timer)
+    }
+
+    if (!shown) return
+    setLeaving(true)
+    const timer = window.setTimeout(() => {
+      setShown(null)
+      setLeaving(false)
+    }, STATUS_FADE)
+    return () => window.clearTimeout(timer)
+  }, [status, shown])
+
+  if (!shown) return null
+  const label = AGENT_STATUS[shown].label
+
   return (
-    <div className="agent-status-line" role="status">
-      {agent ? (
-        <AgentAvatar agent={agent} status={status} size={20} animated />
-      ) : null}
-      <span className="agent-status-text">{AGENT_STATUS[status].label}</span>
+    <div
+      className={`agent-status-line${leaving ? ' is-leaving' : ''}`}
+      role="status"
+    >
+      {agent ? <AgentAvatar agent={agent} status={shown} size={20} /> : null}
+      <span key={label} className="agent-status-text">
+        {label}
+      </span>
     </div>
   )
 }
@@ -102,6 +149,7 @@ interface ChatViewProps {
   liveTools?: LiveTool[]
   sidebarOpen: boolean
   onToggleSidebar: () => void
+  onOpenAgent?: () => void
   onModelChange?: (model: string) => void
   onSend: (text: string) => void
 }
@@ -120,6 +168,7 @@ export function ChatView({
   liveTools,
   sidebarOpen,
   onToggleSidebar,
+  onOpenAgent,
   onModelChange,
   onSend,
 }: ChatViewProps) {
@@ -135,17 +184,43 @@ export function ChatView({
 
   return (
     <section className="chat-view">
-      <div className="chat-pill">
-        {agent ? (
-          <AgentAvatar
-            agent={agent}
-            status={agentStatus}
-            size={20}
-            lively={agentStatus === 'idle'}
+      {onOpenAgent ? (
+        <button
+          type="button"
+          className="chat-pill chat-pill-button"
+          aria-label={`Edit ${agent?.name ?? title}`}
+          aria-haspopup="dialog"
+          onClick={onOpenAgent}
+        >
+          {agent ? (
+            <AgentAvatar
+              agent={agent}
+              status={agentStatus}
+              size={20}
+              animated={false}
+            />
+          ) : null}
+          <span className="chat-pill-name">{title}</span>
+          <ChevronRight
+            className="chat-pill-chevron"
+            size={16}
+            strokeWidth={1.75}
+            aria-hidden="true"
           />
-        ) : null}
-        <span className="chat-pill-name">{title}</span>
-      </div>
+        </button>
+      ) : (
+        <div className="chat-pill">
+          {agent ? (
+            <AgentAvatar
+              agent={agent}
+              status={agentStatus}
+              size={20}
+              animated={false}
+            />
+          ) : null}
+          <span className="chat-pill-name">{title}</span>
+        </div>
+      )}
       {sidebarOpen ? null : <FloatingToggle onClick={onToggleSidebar} />}
 
       <div className="chat-scroll" ref={scrollRef}>
@@ -221,9 +296,7 @@ export function ChatView({
               </AssistantMessage>
             ) : null}
 
-            {activity ? (
-              <StatusLine agent={agent} status={activity} />
-            ) : null}
+            <StatusLine agent={agent} status={activity} />
           </div>
         )}
       </div>

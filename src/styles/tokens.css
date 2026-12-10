@@ -37,6 +37,10 @@
   --warning: #d9a441;
   --success: #4cc38a;
 
+  /* Mascots: the mono body flips with the theme, eyes take the opposite side */
+  --agent-mono: #f5f5f7;
+  --mascot-eye: #0a0a0c;
+
   /* Type */
   --font-sans: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont,
     system-ui, sans-serif;
@@ -80,6 +84,9 @@
 
   --focus-ring: rgba(0, 0, 0, 0.35);
   --focus-halo: rgba(0, 0, 0, 0.08);
+
+  --agent-mono: #0a0a0c;
+  --mascot-eye: #ffffff;
 }
 
 /* ------------------------------------------------------------------ *
