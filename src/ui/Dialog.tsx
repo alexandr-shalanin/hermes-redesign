@@ -6,6 +6,7 @@ interface ConfirmDialogProps {
   title: string
   children: ReactNode
   confirmLabel: string
+  confirmVariant?: 'danger' | 'primary'
   cancelLabel?: string
   onConfirm: () => void
   onCancel: () => void
@@ -15,6 +16,7 @@ export function ConfirmDialog({
   title,
   children,
   confirmLabel,
+  confirmVariant = 'danger',
   cancelLabel = 'Cancel',
   onConfirm,
   onCancel,
@@ -52,7 +54,7 @@ export function ConfirmDialog({
           <Button size="sm" variant="ghost" autoFocus onClick={onCancel}>
             {cancelLabel}
           </Button>
-          <Button size="sm" variant="danger" onClick={onConfirm}>
+          <Button size="sm" variant={confirmVariant} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </div>

@@ -20,8 +20,13 @@ export interface Agent {
   id: string
   name: string
   role: string
+  /** Short line shown under the name in the agent sidebar. */
   tagline: string
+  /** Longer intro shown in the agent chat hero. */
+  greeting: string
   local?: boolean
+  /** Starting activity for the preview. */
+  initialStatus: AgentStatus
   /** Hidden bots are tucked under a collapsed section in the sidebar. */
   hidden?: boolean
   /** Optional uploaded photo; the mascot is used when absent. */
@@ -39,7 +44,38 @@ export interface ModelOption {
 
 export interface ModelGroup {
   provider: string
+  providerId?: string
   models: ModelOption[]
+}
+
+export interface ChatModel {
+  id: string
+  label?: string
+  provider?: string
+}
+
+export const ORCHESTRATOR_PROVIDER = 'moa'
+
+export type ChatRunStage =
+  | 'Preparing'
+  | 'Uploading files'
+  | 'Thinking'
+  | 'Consulting models'
+  | 'Combining responses'
+  | 'Using tool'
+  | 'Writing'
+  | 'Stopping'
+
+export interface ChatRun {
+  startedAt: number
+  stage: ChatRunStage
+  tool?: string
+  references?: { done: number; total: number }
+}
+
+export interface ChatRunResult {
+  durationMs: number
+  status: 'Completed' | 'Stopped' | 'Failed'
 }
 
 /** Mock of the `/api/model/options` shape: providers holding models. */
@@ -95,6 +131,9 @@ export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   time?: string
+  error?: boolean
+  attachments?: string[]
+  run?: ChatRunResult
   blocks: MessageBlock[]
 }
 
@@ -154,6 +193,9 @@ export const AGENTS: Agent[] = [
     name: 'Hermes',
     role: 'Orchestrator',
     tagline: 'Routes your requests through the local core.',
+    greeting:
+      "I'm the agent this client talks to by default. Ask about the workspace and I'll route the request through the local core.",
+    initialStatus: 'idle',
     mascot: mascot('cercle', '#2563eb', 'capsule', 'neutre'),
   },
   {
@@ -161,16 +203,55 @@ export const AGENTS: Agent[] = [
     name: 'Ada',
     role: 'Code & diffs',
     tagline: 'Reads files and diffs, then writes the short version.',
+    greeting:
+      'I read files and diffs, then write the short version. Point me at a folder and I will start there.',
+    initialStatus: 'reading',
     demoWork: 'reading',
-    mascot: mascot('galet', '#2fbfa0', 'capsule', 'attentif'),
+    mascot: mascot('galet', '#2fbfa0', 'star', 'attentif'),
   },
   {
     id: 'scout',
     name: 'Scout',
     role: 'Web & sources',
     tagline: 'Searches the web and brings back sources.',
+    greeting:
+      'I search the web and the local archive, then bring back sources without the noise.',
+    initialStatus: 'searching',
     demoWork: 'searching',
-    mascot: mascot('goutte', '#f0b429', 'capsule', 'curieux'),
+    mascot: mascot('goutte', '#f0b429', 'sparkle', 'curieux'),
+  },
+  {
+    id: 'local',
+    name: 'Local',
+    role: 'On-device',
+    tagline: 'Runs the local model on this machine.',
+    greeting:
+      'This agent runs on your machine with the local model. Nothing leaves the device.',
+    local: true,
+    initialStatus: 'thinking',
+    demoWork: 'thinking',
+    mascot: mascot('capsule', '#8b5cf6', 'round', 'concentre'),
+  },
+  {
+    id: 'iris',
+    name: 'Iris',
+    role: 'Writing',
+    tagline: 'Turns notes into prose and keeps the voice even.',
+    greeting:
+      'I turn notes into prose and keep the voice even. Give me an outline or a rough draft.',
+    initialStatus: 'composing',
+    demoWork: 'composing',
+    mascot: mascot('fleur5', '#e152b0', 'flower6', 'reveur', true),
+  },
+  {
+    id: 'nova',
+    name: 'Nova',
+    role: 'Research',
+    tagline: 'Maps a question into threads, then chases the edges.',
+    greeting:
+      'I map a question into threads, then chase the edges. Ask me something broad.',
+    initialStatus: 'idle',
+    mascot: mascot('etoile5', '#e8483f', 'star4', 'excite'),
   },
 ]
 

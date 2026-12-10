@@ -1,0 +1,95 @@
+.app-navigation {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.app-navigation-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 36px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-1);
+  font-size: 21px;
+  font-weight: var(--weight-heading);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  white-space: nowrap;
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.app-navigation-trigger:hover,
+.app-navigation-trigger[aria-expanded="true"] {
+  background: var(--surface-2);
+}
+
+.app-navigation-trigger svg {
+  color: var(--text-2);
+  transition: transform var(--dur-2) var(--ease);
+}
+
+.app-navigation-trigger[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.app-navigation-menu {
+  position: fixed;
+  inset: auto;
+  top: var(--app-nav-menu-top);
+  min-inline-size: 0;
+  inline-size: min(216px, calc(100vw - 24px));
+  max-block-size: calc(100dvh - var(--app-nav-menu-top) - 8px);
+  margin: 0;
+  overflow: auto;
+  color: var(--text-1);
+  border-radius: var(--r-md);
+}
+
+.app-navigation-menu:popover-open {
+  animation: app-navigation-open var(--dur-2) var(--ease);
+}
+
+.app-navigation-menu .menu-item:focus-visible {
+  outline-offset: -2px;
+}
+
+.app-navigation-mode {
+  justify-content: space-between;
+  min-block-size: 36px;
+}
+
+.app-navigation-mode[aria-checked="true"] {
+  background: var(--surface-1);
+  font-weight: var(--weight-label);
+}
+
+.app-navigation-mode[aria-checked="true"] svg {
+  color: var(--text-1);
+}
+
+@keyframes app-navigation-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-navigation-menu:popover-open {
+    animation: none;
+  }
+
+  .app-navigation-trigger,
+  .app-navigation-trigger svg {
+    transition: none;
+  }
+}

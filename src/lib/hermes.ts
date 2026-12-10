@@ -27,7 +27,9 @@ export interface HermesSessionPreview {
   last_active?: number
   message_count?: number
   model?: string | null
+  provider?: string | null
   source?: string
+  cwd?: string | null
 }
 
 export interface HermesProject {
@@ -50,6 +52,7 @@ export interface HermesHistoryMessage {
   role: string
   content?: unknown
   tool_name?: string | null
+  tool_call_id?: string | null
   tool_calls?: unknown
   timestamp?: number
   reasoning?: string | null
@@ -78,6 +81,26 @@ export interface HermesTestResult {
   sessions: number
   gatewayRunning: boolean
   discoveredToken: string | null
+}
+
+export interface ContextUsage {
+  used: number
+  limit: number
+  estimated: boolean
+}
+
+export function readContextUsage(value: unknown): ContextUsage | undefined {
+  if (!value || typeof value !== 'object') return
+  const usage = value as Record<string, unknown>
+  const limit = usage.context_max ?? usage.context_length
+  const used = usage.context_used ?? usage.context_tokens
+  if (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit <= 0) return
+  if (typeof used !== 'number' || !Number.isSafeInteger(used) || used < 0) return
+  return {
+    used: Math.min(used, limit),
+    limit,
+    estimated: usage.context_estimated === true || usage.context_source === 'local_estimate',
+  }
 }
 
 export class HermesRequestError extends Error {
@@ -275,10 +298,103 @@ export async function fetchHistory(
   )
 }
 
+export async function readWorkspaceFile(endpoint: HermesEndpoint, path: string, signal: AbortSignal) {
+  const file = await request<{ data_url?: string; size?: number }>(
+    endpoint, `/api/files/read?${new URLSearchParams({ path })}`, { signal },
+  )
+  const encoded = file.data_url?.match(/^data:[^,]*;base64,(.*)$/s)?.[1]
+  if (encoded === undefined) throw new Error('The gateway did not return this file.')
+  if ((file.size ?? 0) > 512_000 || encoded.length > 684_000) throw new Error('This file is too large for the text preview.')
+  const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0))
+  if (bytes.includes(0)) throw new Error('This file cannot be shown as text.')
+  return new TextDecoder().decode(bytes)
+}
+
+export async function hostTerminalUrl(
+  endpoint: HermesEndpoint, parameters: Record<string, string>, signal?: AbortSignal,
+) {
+  let ticket: string | undefined
+  try {
+    const result = await request<{ ticket?: string }>(
+      endpoint, '/api/webapp/socket-ticket?socket=host-terminal', { method: 'POST', signal },
+    )
+    ticket = result.ticket
+  } catch (error) {
+    if (error instanceof HermesRequestError && error.status === 404) {
+      throw new Error('This gateway does not offer a host terminal. Connect to Hermes Webapp to use it.')
+    }
+    throw error
+  }
+  if (!ticket) throw new Error('Hermes did not return a terminal ticket.')
+
+  const url = new URL(`${endpointFor(endpoint)}/api/host-terminal`)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  url.search = new URLSearchParams({ ...parameters, ticket }).toString()
+  return url.toString()
+}
+
 export async function fetchModelOptions(
   endpoint: HermesEndpoint,
 ): Promise<HermesModelOptions> {
   return request<HermesModelOptions>(endpoint, '/api/model/options')
+}
+
+export function readDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read the file.'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+export async function transcribeAudio(
+  endpoint: HermesEndpoint,
+  recording: Blob,
+  signal: AbortSignal,
+): Promise<string> {
+  const dataUrl = await readDataUrl(recording)
+  const result = await request<{ transcript?: string }>(endpoint, '/api/audio/transcribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data_url: dataUrl, mime_type: recording.type }),
+    signal,
+  })
+  return result.transcript?.trim() ?? ''
+}
+
+export async function stageChatAttachment(
+  gateway: HermesGateway,
+  sessionId: string,
+  file: File,
+): Promise<{ imagePath?: string; reference?: string }> {
+  try {
+    const dataUrl = await readDataUrl(file)
+    if (isChatImage(file)) {
+      const { attached, path } = await gateway.request<{ attached: boolean; path?: string }>('image.attach_bytes', {
+        session_id: sessionId,
+        content_base64: dataUrl.slice(dataUrl.indexOf(',') + 1),
+        filename: file.name,
+      })
+      if (!attached || !path) throw new Error('The image was not accepted.')
+      return { imagePath: path }
+    }
+
+    const { attached, ref_text } = await gateway.request<{ attached: boolean; ref_text?: string }>('file.attach', {
+      session_id: sessionId,
+      data_url: dataUrl,
+      name: file.name,
+    })
+    if (!attached || !ref_text) throw new Error('The file was not accepted.')
+    return { reference: ref_text }
+  } catch (error) {
+    throw new Error(`${file.name}: ${describeHermesError(error)}`)
+  }
+}
+
+export function isChatImage(file: File): boolean {
+  return /^image\/(png|jpeg|gif|webp)$/i.test(file.type)
+    || /\.(png|jpe?g|gif|webp)$/i.test(file.name)
 }
 
 /* ------------------------------------------------------------------ *

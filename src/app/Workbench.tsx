@@ -1,28 +1,37 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Plus } from 'lucide-react'
+import type { CSSProperties } from 'react'
+import { PanelLeft, Search } from 'lucide-react'
 import { useTheme } from '../lib/useTheme'
 import {
   AGENTS,
   LOOSE_CHATS,
   MODEL_GROUPS,
+  ORCHESTRATOR_PROVIDER,
   PROJECTS,
   THREADS,
 } from './data'
-import type { Agent, Chat, ChatMessage, MessageBlock, Project } from './data'
-import { AppRail } from './AppRail'
+import type { Agent, Chat, ChatMessage, ChatModel, ChatRun, ChatRunResult, MessageBlock, ModelGroup, Project } from './data'
+import { AppNavigation } from './AppRail'
 import type { AppTab } from './AppRail'
 import { ChatsSidebar } from './ChatsSidebar'
 import { AgentsSidebar } from './AgentsSidebar'
+import { AgentInspector } from './AgentInspector'
 import { AgentCreateDialog } from './AgentCreateDialog'
 import type { CreateAgentInput } from './AgentCreateDialog'
-import { AgentInspector } from './AgentInspector'
-import { ChatEmpty, ChatView, FloatingToggle } from './ChatView'
-import { isWorking, statusForTool } from './agentStatus'
+import { ChatView } from './ChatView'
+import { ChatsView } from './ChatsView'
+import { ChatWorkspace, workspaceUrl } from './ChatWorkspace'
+import { DEMO_CHAT_MODELS, demoReply } from './chatDemo'
+import { RenameChatDialog } from './ChatActions'
+import { statusForTool } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import { SettingsView } from './SettingsView'
+import { SidebarResizeHandle, useSidebarWidth } from './SidebarResizeHandle'
 import type { ConnectionState } from './SettingsView'
-import { Button } from '../ui/Button'
+import { filesFromHistory, filesFromTool, mergeWorkspaceFiles } from './workspaceFiles'
+import type { WorkspaceFile } from './workspaceFiles'
 import { ConfirmDialog } from '../ui/Dialog'
+import { IconButton } from '../ui/IconButton'
 import {
   HermesGateway,
   basename,
@@ -34,10 +43,14 @@ import {
   formatSessionTime,
   isLoopbackUrl,
   normalizeUrl,
+  readContextUsage,
+  stageChatAttachment,
   testConnection as testHermesConnection,
   textFromContent,
+  transcribeAudio,
 } from '../lib/hermes'
 import type {
+  ContextUsage,
   HermesEndpoint,
   HermesHistoryMessage,
   HermesModelOptions,
@@ -50,11 +63,24 @@ const CONNECTION_KEY = 'hermes-connection'
 const LEGACY_SERVER_KEY = 'hermes-server'
 const DEFAULT_SERVER = 'http://127.0.0.1:9119'
 const DRAFT_ID = '__draft__'
+const DRAFT_CHAT: Chat = { id: DRAFT_ID, title: 'New chat', time: '' }
 
-interface LiveAssistant {
-  sessionId: string
+interface ChatTurn extends ChatRun {
+  chatId: string
+  userMessage: ChatMessage
+  files: File[]
+  orchestrating: boolean
   text: string
-  tools: { name: string; result?: string; duration?: string }[]
+  tools: Extract<MessageBlock, { kind: 'tool' }>[]
+  runtime?: string
+  dispatched: boolean
+  timer?: number
+}
+
+interface ModelConfirmation {
+  chatId: string
+  model: ChatModel
+  message: string
 }
 
 function nowTime() {
@@ -67,23 +93,6 @@ function nowTime() {
 
 function isNarrow() {
   return window.matchMedia(NARROW).matches
-}
-
-function idleStatuses(): Record<string, AgentStatus> {
-  return Object.fromEntries(
-    AGENTS.map((agent) => [agent.id, 'idle' as AgentStatus]),
-  )
-}
-
-/** Tool output often arrives as a JSON envelope; show the text inside it. */
-function readableToolResult(text: string): string {
-  try {
-    const parsed = JSON.parse(text) as { output?: unknown }
-    if (typeof parsed.output === 'string') return parsed.output
-  } catch {
-    /* plain text */
-  }
-  return text
 }
 
 function previewOf(
@@ -100,6 +109,10 @@ function previewOf(
     if (text) return text
   }
   return fallback
+}
+
+function opensDemo() {
+  return new URLSearchParams(window.location.search).get('demo') === '1'
 }
 
 function readStoredConnection(): HermesEndpoint | null {
@@ -127,6 +140,15 @@ function makeInitialThreads(): Record<string, ChatMessage[]> {
   for (const [id, messages] of Object.entries(THREADS)) {
     initial[`chat:${id}`] = messages
   }
+  for (const agent of AGENTS) {
+    initial[`agent:${agent.id}`] = [
+      {
+        id: `greet-${agent.id}`,
+        role: 'assistant',
+        blocks: [{ kind: 'text', text: agent.greeting }],
+      },
+    ]
+  }
   return initial
 }
 
@@ -153,7 +175,7 @@ function mapRoster(tree: HermesProjectTree) {
       )
 
     const chats: Chat[] = sessions.map((session) => {
-      meta[session.id] = session
+      meta[session.id] = { ...session, cwd: session.cwd ?? (project.isNoProject || project.id === '__no_project__' ? undefined : project.path) }
       return {
         id: session.id,
         title: sessionTitle(session),
@@ -220,7 +242,7 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
       const block: MessageBlock = {
         kind: 'tool',
         name: message.tool_name || 'tool',
-        result: readableToolResult(text).replace(/\s+/g, ' ').slice(0, 140),
+        result: text.replace(/\s+/g, ' ').slice(0, 140),
         duration: '',
       }
       const last = result[result.length - 1]
@@ -240,37 +262,40 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
   return result
 }
 
-function errorMessage(text: string): ChatMessage {
-  return {
-    id: `error-${Date.now()}`,
-    role: 'assistant',
-    time: nowTime(),
-    blocks: [{ kind: 'text', text }],
-  }
-}
-
 export function Workbench() {
   const { pref, resolved, setPref } = useTheme()
   const [tab, setTab] = useState<AppTab>('chats')
   const [sidebarOpen, setSidebarOpen] = useState(() => !isNarrow())
-  const [query, setQuery] = useState('')
+  const [workspaceOpen, setWorkspaceOpen] = useState(false)
+  const sidebar = useSidebarWidth(tab === 'chats' && workspaceOpen)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     desktop: true,
   })
   const [projects, setProjects] = useState<Project[]>(PROJECTS)
   const [looseChats, setLooseChats] = useState<Chat[]>(LOOSE_CHATS)
-  const [selectedChatId, setSelectedChatId] = useState<string | null>('nav')
+  const [selectedChatId, setSelectedChatId] = useState<string | null>(() => opensDemo() ? null : 'nav')
   const [agents, setAgents] = useState<Agent[]>(AGENTS)
-  const [creatingAgent, setCreatingAgent] = useState(false)
   const [selectedAgentId, setSelectedAgentId] = useState(AGENTS[0].id)
+  const [creatingAgent, setCreatingAgent] = useState(false)
   const [inspectorAgentId, setInspectorAgentId] = useState<string | null>(null)
   const [deleteAgentTarget, setDeleteAgentTarget] = useState<Agent | null>(null)
   const [pendingKey, setPendingKey] = useState<string | null>(null)
   const [agentStatuses, setAgentStatuses] = useState<
     Record<string, AgentStatus>
-  >(idleStatuses)
+  >(() =>
+    Object.fromEntries(AGENTS.map((agent) => [agent.id, agent.initialStatus])),
+  )
   const [chatModels, setChatModels] = useState<Record<string, string>>({})
+  const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({})
+  const [chatFiles, setChatFiles] = useState<Record<string, File[]>>({})
+  const [chatModelPicks, setChatModelPicks] = useState<Record<string, ChatModel>>({})
+  const [changingModel, setChangingModel] = useState<string | null>(null)
+  const [refreshingModels, setRefreshingModels] = useState(false)
+  const [modelConfirmation, setModelConfirmation] = useState<ModelConfirmation | null>(null)
+  const [renameTarget, setRenameTarget] = useState<Chat | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Chat | null>(null)
+  const [chatActionError, setChatActionError] = useState('')
   const [threads, setThreads] = useState<Record<string, ChatMessage[]>>(
     makeInitialThreads,
   )
@@ -281,7 +306,13 @@ export function Workbench() {
     Record<string, HermesSessionPreview>
   >({})
   const [liveModels, setLiveModels] = useState<HermesModelOptions | null>(null)
-  const [liveAssistant, setLiveAssistant] = useState<LiveAssistant | null>(null)
+  const [contextByChat, setContextByChat] = useState<Record<string, ContextUsage>>({})
+  const [workspaceFiles, setWorkspaceFiles] = useState<Record<string, WorkspaceFile[]>>({})
+  const [workspacePreviews, setWorkspacePreviews] = useState<Record<string, string>>({})
+  const [chatTurn, setChatTurn] = useState<ChatTurn | null>(null)
+  const [agentDetail, setAgentDetail] = useState<string | null>(null)
+  const [historyError, setHistoryError] = useState<{ id: string; message: string } | null>(null)
+  const [historyAttempt, setHistoryAttempt] = useState(0)
 
   const [serverUrl, setServerUrl] = useState(
     () => readStoredConnection()?.url ?? DEFAULT_SERVER,
@@ -298,14 +329,11 @@ export function Workbench() {
   const statusTimers = useRef<Record<string, number>>({})
   const gatewayRef = useRef<HermesGateway | null>(null)
   const runtimeRef = useRef<Map<string, string>>(new Map())
+  const contextReads = useRef(new Map<string, symbol>())
+  const unpublishedChatIds = useRef(new Set<string>())
+  const rosterRequest = useRef(0)
   const historyLoadedRef = useRef<Set<string>>(new Set())
-  const activeRuntimeRef = useRef<string | null>(null)
-  const streamStoredRef = useRef<string | null>(null)
-  const streamTextRef = useRef('')
-  const streamFlushRef = useRef(0)
-  const streamToolsRef = useRef<
-    { name: string; result?: string; duration?: string }[]
-  >([])
+  const turnRef = useRef<ChatTurn | null>(null)
   const eventHandlerRef = useRef<(params: unknown) => void>(() => {})
   const bootedRef = useRef(false)
 
@@ -314,25 +342,21 @@ export function Workbench() {
     const pendingStatusTimers = statusTimers.current
     return () => {
       for (const timer of pendingTimers) window.clearTimeout(timer)
+      window.clearTimeout(turnRef.current?.timer)
       for (const timer of Object.values(pendingStatusTimers)) {
         window.clearTimeout(timer)
       }
-      if (streamFlushRef.current) window.clearTimeout(streamFlushRef.current)
       gatewayRef.current?.close()
     }
   }, [])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && isNarrow()) setSidebarOpen(false)
-      if (event.key.toLowerCase() === 'b' && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault()
-        setSidebarOpen((open) => !open)
-      }
+      if (event.key === 'Escape' && !event.defaultPrevented && !searchOpen && isNarrow()) setSidebarOpen(false)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [searchOpen])
 
   const allChats = useMemo<(Chat & { project?: string })[]>(
     () => [
@@ -344,16 +368,10 @@ export function Workbench() {
     [projects, looseChats],
   )
 
-  const draftChat: Chat = { id: DRAFT_ID, title: 'New chat', time: 'now' }
-  const activeChat = useMemo<(Chat & { project?: string }) | null>(() => {
-    if (selectedChatId) {
-      const found = allChats.find((chat) => chat.id === selectedChatId)
-      if (found) return found
-      if (live) return allChats[0] ?? draftChat
-    }
-    if (live) return draftChat
-    return allChats[0] ?? null
-  }, [selectedChatId, allChats, live])
+  const activeChat: Chat & { project?: string } = selectedChatId
+    ? allChats.find((chat) => chat.id === selectedChatId) ?? allChats[0] ?? DRAFT_CHAT
+    : DRAFT_CHAT
+  const historyId = live && activeChat.id !== DRAFT_ID ? activeChat.id : null
 
   const activeAgent =
     agents.find((agent) => agent.id === selectedAgentId) ?? agents[0]
@@ -363,7 +381,6 @@ export function Workbench() {
     null
   const chatAgent = agents.find((agent) => agent.id === 'hermes') ?? agents[0]
   const activeAgentStatus = agentStatuses[activeAgent.id] ?? 'idle'
-  const chatAgentStatus = agentStatuses[chatAgent.id] ?? 'idle'
   const agentPreviews = useMemo(
     () =>
       Object.fromEntries(
@@ -377,18 +394,130 @@ export function Workbench() {
   const threadKey =
     tab === 'agents'
       ? `agent:${activeAgent.id}`
-      : activeChat
-        ? `chat:${activeChat.id}`
-        : 'chat:none'
+      : `chat:${activeChat.id}`
   const messages = threads[threadKey] ?? []
   const model = live
-    ? (activeChat && liveMeta[activeChat.id]?.model) ||
+    ? liveMeta[activeChat.id]?.model ||
       liveModels?.model ||
       'hermes-agent'
     : chatModels[threadKey] ??
       (tab === 'agents' && activeAgent.local
         ? 'local/qwen3-8b'
         : 'hermes-agent')
+  const modelGroups = useMemo<ModelGroup[]>(() => {
+    if (!live) return DEMO_CHAT_MODELS
+    return (liveModels?.providers ?? []).flatMap((provider) => {
+      if (!provider.models?.length) return []
+      return [{
+        provider: provider.slug === ORCHESTRATOR_PROVIDER ? 'Orchestrator' : provider.name || provider.slug,
+        providerId: provider.slug,
+        models: [...new Set(provider.models)].map((id) => ({
+          id, label: id === 'hermes-agent' ? 'Default model' : id, note: '',
+        })),
+      }]
+    })
+  }, [live, liveModels])
+  const storedProvider = liveMeta[activeChat.id]?.provider
+    ?? (liveMeta[activeChat.id]?.model ? undefined : liveModels?.provider)
+  const matchingGroups = storedProvider ? [] : modelGroups.filter((group) => group.models.some((option) => option.id === model))
+  const selectedModel = chatModelPicks[activeChat.id] ?? {
+    id: model,
+    provider: live ? storedProvider ?? (matchingGroups.length === 1 ? matchingGroups[0].providerId : undefined) : undefined,
+    label: model === 'hermes-agent' ? 'Default model' : undefined,
+  }
+
+  function saveContext(chatId: string, usage: ContextUsage) {
+    setContextByChat((current) => {
+      const previous = current[chatId]
+      if (previous?.used === usage.used && previous.limit === usage.limit && previous.estimated === usage.estimated) return current
+      return { ...current, [chatId]: usage }
+    })
+  }
+
+  function clearContext(chatId: string) {
+    contextReads.current.delete(chatId)
+    setContextByChat((current) => {
+      if (!(chatId in current)) return current
+      const next = { ...current }
+      delete next[chatId]
+      return next
+    })
+  }
+
+  async function inspectContext(chatId: string) {
+    if (!endpoint || contextByChat[chatId] || contextReads.current.has(chatId)) return
+    const gateway = ensureGateway()
+    const request = Symbol()
+    contextReads.current.set(chatId, request)
+    try {
+      const runtime = runtimeRef.current.get(chatId) ?? chatId
+      const result = await gateway.request<unknown>('session.context_breakdown', { session_id: runtime }, 4_000)
+      const usage = readContextUsage(result)
+      if (usage && gatewayRef.current === gateway && contextReads.current.get(chatId) === request) {
+        setContextByChat((current) => current[chatId] ? current : { ...current, [chatId]: usage })
+      }
+    } catch {
+      // Some gateways only expose context for attached sessions. Usage events can fill it in later.
+    } finally {
+      if (contextReads.current.get(chatId) === request) contextReads.current.delete(chatId)
+    }
+  }
+
+  function publishTurn(turn: ChatTurn) {
+    if (turnRef.current === turn) setChatTurn({ ...turn })
+  }
+
+  function finishTurn(
+    turn: ChatTurn,
+    status: ChatRunResult['status'],
+    options: { error?: string; restoreDraft?: boolean } = {},
+  ) {
+    if (turnRef.current !== turn) return
+    window.clearTimeout(turn.timer)
+    const chatId = turn.chatId
+    const key = 'chat:' + chatId
+    const blocks: MessageBlock[] = []
+    if (turn.text.trim()) blocks.push({ kind: 'text', text: turn.text })
+    blocks.push(...turn.tools)
+    if (options.error) blocks.push({ kind: 'text', text: options.error })
+
+    const { restoreDraft } = options
+    if (restoreDraft) {
+      const firstBlock = turn.userMessage.blocks[0]
+      if (firstBlock?.kind === 'text') {
+        setChatDrafts((current) => ({
+          ...current,
+          [chatId]: [firstBlock.text, current[chatId]].filter(Boolean).join('\n\n'),
+        }))
+      }
+      if (turn.files.length) {
+        setChatFiles((current) => ({
+          ...current,
+          [chatId]: [...turn.files, ...(current[chatId] ?? [])],
+        }))
+      }
+    }
+
+    const reply: ChatMessage = {
+      id: turn.userMessage.id + '-reply',
+      role: 'assistant',
+      time: nowTime(),
+      blocks,
+      error: Boolean(options.error && !turn.text && !turn.tools.length),
+      run: { status, durationMs: performance.now() - turn.startedAt },
+    }
+    setThreads((current) => {
+      const thread = current[key] ?? []
+      const kept = restoreDraft ? thread.filter((message) => message.id !== turn.userMessage.id) : thread
+      return { ...current, [key]: [...kept, reply] }
+    })
+    turnRef.current = null
+    setChatTurn(null)
+    if (live) {
+      updateAgentStatus(chatAgent.id, status === 'Failed' ? 'error' : status === 'Completed' ? 'done' : 'idle')
+      setAgentDetail(null)
+    }
+  }
 
   function updateAgentStatus(
     agentId: string,
@@ -414,87 +543,25 @@ export function Workbench() {
     }
   }
 
-  /** Cancels a pending chunk flush so it cannot revive a finished turn. */
-  function clearStreamFlush() {
-    if (streamFlushRef.current) {
-      window.clearTimeout(streamFlushRef.current)
-      streamFlushRef.current = 0
-    }
-  }
-
-  /**
-   * Stream deltas arrive per token. Publishing them on a short timer keeps the
-   * answer arriving in readable chunks instead of letter by letter.
-   */
-  function scheduleStreamFlush() {
-    if (streamFlushRef.current) return
-    streamFlushRef.current = window.setTimeout(() => {
-      streamFlushRef.current = 0
-      const id = streamStoredRef.current
-      if (!id) return
-      setLiveAssistant({
-        sessionId: id,
-        text: streamTextRef.current,
-        tools: [...streamToolsRef.current],
-      })
-    }, 60)
-  }
-
-  /** Moves the streamed text so far into a normal bubble; the status line stays below it. */
-  function commitStreamedText(stored: string) {
-    clearStreamFlush()
-    const text = streamTextRef.current.trim()
-    streamTextRef.current = ''
-    if (text) {
-      const message: ChatMessage = {
-        id: `live-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        role: 'assistant',
-        time: nowTime(),
-        blocks: [{ kind: 'text', text }],
-      }
-      setThreads((current) => ({
-        ...current,
-        [`chat:${stored}`]: [...(current[`chat:${stored}`] ?? []), message],
-      }))
-    }
-    setLiveAssistant({
-      sessionId: stored,
-      text: '',
-      tools: [...streamToolsRef.current],
-    })
-  }
-
   function handleGatewayEvent(raw: unknown) {
-    const params = raw as {
+    const { type, payload = {}, session_id: sessionId } = raw as {
       type?: string
       payload?: Record<string, unknown>
       session_id?: string
     }
-    const type = params.type
-    const payload = params.payload ?? {}
-    const sessionId = params.session_id
+    const turn = turnRef.current
 
     if (type === 'gateway.closed') {
-      const stored = streamStoredRef.current
-      if (stored) {
-        setThreads((current) => ({
-          ...current,
-          [`chat:${stored}`]: [
-            ...(current[`chat:${stored}`] ?? []),
-            errorMessage(
-              'The gateway socket closed before the turn finished. Reconnect and try again.',
-            ),
-          ],
-        }))
+      runtimeRef.current.clear()
+      if (turn && live) {
+        finishTurn(turn, 'Failed', {
+          error: 'The gateway disconnected before the response finished.',
+          restoreDraft: !turn.dispatched,
+        })
+      } else {
+        updateAgentStatus(chatAgent.id, 'error')
+        setAgentDetail(null)
       }
-      clearStreamFlush()
-      activeRuntimeRef.current = null
-      streamStoredRef.current = null
-      streamTextRef.current = ''
-      streamToolsRef.current = []
-      setLiveAssistant(null)
-      setPendingKey(null)
-      updateAgentStatus('hermes', 'error')
       setConnection((current) =>
         current.kind === 'checking'
           ? current
@@ -504,150 +571,112 @@ export function Workbench() {
     }
 
     if (type === 'session.title') {
-      const stored =
-        typeof payload.session_id === 'string' ? payload.session_id : null
-      const title = typeof payload.title === 'string' ? payload.title : ''
-      if (stored && title) {
-        setProjects((current) =>
-          current.map((project) => ({
-            ...project,
-            chats: project.chats.map((chat) =>
-              chat.id === stored ? { ...chat, title } : chat,
-            ),
-          })),
-        )
-        setLooseChats((current) =>
-          current.map((chat) =>
-            chat.id === stored ? { ...chat, title } : chat,
-          ),
-        )
+      if (typeof payload.session_id === 'string' && typeof payload.title === 'string' && payload.title) {
+        applyTitle(payload.session_id, payload.title)
       }
       return
     }
 
-    if (!activeRuntimeRef.current || sessionId !== activeRuntimeRef.current) {
-      return
-    }
-    const stored = streamStoredRef.current
-    if (!stored) return
+    const chatId = sessionId
+      ? turn?.runtime === sessionId ? turn.chatId : [...runtimeRef.current].find(([, runtime]) => runtime === sessionId)?.[0]
+      : undefined
 
-    if (
-      type === 'message.start' ||
-      type === 'thinking.delta' ||
-      type === 'reasoning.delta' ||
-      type === 'reasoning.available'
-    ) {
-      updateAgentStatus('hermes', 'thinking')
-      return
+    if (chatId && (type === 'session.usage' || type === 'session.info' || type === 'message.complete')) {
+      const usage = readContextUsage(payload.usage) ?? readContextUsage(payload)
+      if (usage) saveContext(chatId, usage)
     }
 
-    if (type === 'tool.start' || type === 'tool.progress') {
-      // Text written before a tool call is finished: it becomes its own bubble.
-      if (type === 'tool.start') commitStreamedText(stored)
-      const name = typeof payload.name === 'string' ? payload.name : ''
-      updateAgentStatus('hermes', name ? statusForTool(name) : 'working')
-      return
+    if (chatId && type === 'tool.complete') {
+      const changes = filesFromTool(payload)
+      if (changes.length) setWorkspaceFiles((current) => ({
+        ...current, [chatId]: mergeWorkspaceFiles(current[chatId] ?? [], changes),
+      }))
     }
 
-    if (type === 'message.interim') {
-      // Commentary such as "I'll check the fresh emails now" is a normal bubble.
-      const text = typeof payload.text === 'string' ? payload.text : ''
-      if (!payload.already_streamed && text) streamTextRef.current = text
-      commitStreamedText(stored)
-      updateAgentStatus('hermes', 'thinking')
+    if (type === 'preview.open' && typeof payload.url === 'string') {
+      const owner = chatId ?? (!sessionId ? turn?.chatId : undefined)
+      const url = /^https?:\/\//i.test(payload.url.trim()) ? workspaceUrl(payload.url) : undefined
+      if (owner && url) setWorkspacePreviews((current) => ({ ...current, [owner]: url }))
       return
     }
 
-    if (type === 'message.delta') {
-      // The final answer is streaming: the status line hides while this text is live.
+    if (!turn?.dispatched || !turn.runtime || turn.runtime !== sessionId) return
+
+    if (type === 'message.start' && turn.stage !== 'Stopping') {
+      turn.stage = turn.orchestrating ? 'Consulting models' : 'Thinking'
+      updateAgentStatus(chatAgent.id, 'thinking')
+      setAgentDetail(null)
+    } else if (type === 'thinking.delta' || type === 'reasoning.delta' || type === 'reasoning.available') {
+      if (turn.stage !== 'Stopping') {
+        updateAgentStatus(chatAgent.id, 'thinking')
+        setAgentDetail(null)
+      }
+      return
+    } else if (type === 'moa.progress' && turn.stage !== 'Stopping') {
+      turn.orchestrating = true
+      turn.stage = 'Consulting models'
+      const { refs_done: done, refs_total: total } = payload
+      if (typeof done === 'number' && typeof total === 'number' && total > 0 && done >= 0 && done <= total) {
+        turn.references = { done, total }
+      }
+    } else if ((type === 'moa.aggregating' || (type === 'moa.phase' && payload.phase === 'aggregator')) && turn.stage !== 'Stopping') {
+      turn.orchestrating = true
+      turn.stage = 'Combining responses'
+    } else if (type === 'message.delta' || type === 'message.interim') {
+      if (type === 'message.interim' && payload.already_streamed) return
       const delta = typeof payload.text === 'string' ? payload.text : ''
       if (!delta) return
-      updateAgentStatus('hermes', 'composing')
-      streamTextRef.current += delta
-      scheduleStreamFlush()
-      return
-    }
-
-    if (type === 'tool.complete') {
-      updateAgentStatus('hermes', 'thinking')
-      const name = typeof payload.name === 'string' ? payload.name : 'tool'
+      turn.text += delta
+      if (turn.stage !== 'Stopping') {
+        turn.stage = 'Writing'
+        updateAgentStatus(chatAgent.id, 'composing')
+        setAgentDetail(null)
+      }
+    } else if ((type === 'tool.start' || type === 'tool.progress') && turn.stage !== 'Stopping') {
+      turn.stage = 'Using tool'
+      turn.tool = typeof payload.name === 'string' ? payload.name : undefined
+      updateAgentStatus(chatAgent.id, turn.tool ? statusForTool(turn.tool) : 'working')
+      setAgentDetail(turn.tool ?? null)
+    } else if (type === 'tool.complete') {
       const result =
         typeof payload.summary === 'string'
           ? payload.summary
           : typeof payload.result_text === 'string'
             ? payload.result_text
             : ''
-      const duration =
-        typeof payload.duration_s === 'number'
-          ? `${payload.duration_s.toFixed(1)}s`
-          : undefined
-      streamToolsRef.current.push({
-        name,
-        result: readableToolResult(result)
-          .replace(/\s+/g, ' ')
-          .slice(0, 140),
-        duration,
-      })
-      setLiveAssistant({
-        sessionId: stored,
-        text: streamTextRef.current,
-        tools: [...streamToolsRef.current],
+      turn.tools = [...turn.tools, {
+        kind: 'tool',
+        name: typeof payload.name === 'string' ? payload.name : 'tool',
+        result: result.replace(/\s+/g, ' ').slice(0, 140),
+        duration: typeof payload.duration_s === 'number' ? payload.duration_s.toFixed(1) + 's' : '',
+      }]
+      if (turn.stage !== 'Stopping') {
+        turn.stage = turn.text ? 'Writing' : 'Thinking'
+        updateAgentStatus(chatAgent.id, turn.text ? 'composing' : 'thinking')
+        setAgentDetail(null)
+      }
+    } else if (type === 'message.complete') {
+      const text = textFromContent(payload.text)
+      if (text.trim()) turn.text = text
+      const stopped = payload.status === 'interrupted' || (!payload.status && turn.stage === 'Stopping')
+      const error = typeof payload.failure_reason === 'string' ? payload.failure_reason :
+        typeof payload.error === 'string' ? payload.error : undefined
+      const status = stopped ? 'Stopped' : error || payload.status === 'error' ? 'Failed' : 'Completed'
+      finishTurn(turn, status, status === 'Failed' && (!turn.text || error) ? { error: error || 'The response failed.' } : {})
+      void refreshRoster()
+      return
+    } else if (type === 'error') {
+      const stopped = turn.stage === 'Stopping'
+      finishTurn(turn, stopped ? 'Stopped' : 'Failed', stopped ? {} : {
+        error: typeof payload.message === 'string' ? payload.message : 'The response failed.',
       })
       return
+    } else {
+      return
     }
-
-    if (type === 'message.complete') {
-      const finalText =
-        typeof payload.text === 'string' && payload.text.trim()
-          ? payload.text
-          : streamTextRef.current
-      const failure =
-        typeof payload.error === 'string'
-          ? payload.error
-          : typeof payload.failure_reason === 'string'
-            ? payload.failure_reason
-            : ''
-
-      const blocks: MessageBlock[] = []
-      if (finalText.trim()) {
-        blocks.push({ kind: 'text', text: finalText })
-      }
-      for (const tool of streamToolsRef.current) {
-        blocks.push({
-          kind: 'tool',
-          name: tool.name,
-          result: tool.result ?? '',
-          duration: tool.duration ?? '',
-        })
-      }
-      if (failure && !finalText.trim()) {
-        blocks.push({ kind: 'text', text: `Run failed: ${failure}` })
-      }
-
-      if (blocks.length > 0) {
-        const message: ChatMessage = {
-          id: `live-${Date.now()}`,
-          role: 'assistant',
-          time: nowTime(),
-          blocks,
-        }
-        setThreads((current) => ({
-          ...current,
-          [`chat:${stored}`]: [...(current[`chat:${stored}`] ?? []), message],
-        }))
-      }
-
-      clearStreamFlush()
-      activeRuntimeRef.current = null
-      streamStoredRef.current = null
-      streamTextRef.current = ''
-      streamToolsRef.current = []
-      setLiveAssistant(null)
-      setPendingKey(null)
-      updateAgentStatus('hermes', failure ? 'error' : 'done')
-      void refreshRoster()
-    }
+    publishTurn(turn)
   }
+
 
   useEffect(() => {
     eventHandlerRef.current = handleGatewayEvent
@@ -665,12 +694,15 @@ export function Workbench() {
 
   function applyRoster(tree: HermesProjectTree, selectFirst: boolean) {
     const { projects: nextProjects, loose, meta } = mapRoster(tree)
+    // A turn can finish before its newly created session appears in the REST tree.
+    for (const id of Object.keys(meta)) unpublishedChatIds.current.delete(id)
+    const unpublished = new Set(unpublishedChatIds.current)
     setProjects(nextProjects)
-    setLooseChats(loose)
+    setLooseChats((current) => [...current.filter((chat) => unpublished.has(chat.id)), ...loose])
     setLiveMeta(meta)
     setExpanded((current) => {
       const next = { ...current }
-      for (const project of nextProjects) next[project.id] = true
+      for (const project of nextProjects) next[project.id] ??= true
       return next
     })
     if (selectFirst) {
@@ -680,9 +712,11 @@ export function Workbench() {
 
   async function refreshRoster() {
     if (!endpoint) return
+    const gateway = gatewayRef.current
+    const requestId = ++rosterRequest.current
     try {
       const tree = await fetchProjectTree(endpoint)
-      applyRoster(tree, false)
+      if (gatewayRef.current === gateway && rosterRequest.current === requestId) applyRoster(tree, false)
     } catch {
       /* keep the current sidebar */
     }
@@ -713,7 +747,19 @@ export function Workbench() {
       gateway.onEvent((params) => eventHandlerRef.current(params))
       gatewayRef.current = gateway
       runtimeRef.current = new Map()
+      contextReads.current.clear()
+      unpublishedChatIds.current.clear()
       historyLoadedRef.current = new Set()
+      window.clearTimeout(turnRef.current?.timer)
+      turnRef.current = null
+      setChatTurn(null)
+      setChatModelPicks({})
+      setContextByChat({})
+      setWorkspaceFiles({})
+      setWorkspacePreviews({})
+      setChangingModel(null)
+      setRefreshingModels(false)
+      setModelConfirmation(null)
 
       setEndpoint(next)
       setServerUrl(url)
@@ -745,7 +791,7 @@ export function Workbench() {
   }
 
   useEffect(() => {
-    if (bootedRef.current) return
+    if (bootedRef.current || opensDemo()) return
     bootedRef.current = true
     const saved = readStoredConnection()
     if (saved) {
@@ -755,46 +801,57 @@ export function Workbench() {
   }, [])
 
   useEffect(() => {
-    if (!live || !endpoint || !selectedChatId) return
-    if (selectedChatId === DRAFT_ID) return
-    if (historyLoadedRef.current.has(selectedChatId)) return
-
-    historyLoadedRef.current.add(selectedChatId)
+    if (!endpoint || !historyId || historyLoadedRef.current.has(historyId)) return
     let cancelled = false
+    setHistoryError(null)
 
-    fetchHistory(endpoint, selectedChatId)
+    fetchHistory(endpoint, historyId)
       .then((history) => {
         if (cancelled) return
+        historyLoadedRef.current.add(historyId)
+        const files = filesFromHistory(history.messages)
+        if (files.length) setWorkspaceFiles((current) => ({
+          ...current, [historyId]: mergeWorkspaceFiles(files, current[historyId] ?? []),
+        }))
         setThreads((current) => ({
           ...current,
-          [`chat:${selectedChatId}`]: mapHistory(history.messages),
+          [`chat:${historyId}`]: mapHistory(history.messages),
         }))
       })
       .catch((error) => {
         if (cancelled) return
-        historyLoadedRef.current.delete(selectedChatId)
-        setThreads((current) => ({
-          ...current,
-          [`chat:${selectedChatId}`]: [
-            ...(current[`chat:${selectedChatId}`] ?? []),
-            errorMessage(describeHermesError(error)),
-          ],
-        }))
+        setHistoryError({ id: historyId, message: describeHermesError(error) })
       })
 
     return () => {
       cancelled = true
     }
-  }, [live, endpoint, selectedChatId])
+  }, [endpoint, historyId, historyAttempt])
+
+  useEffect(() => {
+    if (tab !== 'chats' || renameTarget || deleteTarget || modelConfirmation) return
+
+    function focusSearch(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'k') return
+      event.preventDefault()
+      setSearchOpen(true)
+      document.getElementById('chat-search-input')?.focus()
+    }
+
+    window.addEventListener('keydown', focusSearch)
+    return () => window.removeEventListener('keydown', focusSearch)
+  }, [tab, renameTarget, deleteTarget, modelConfirmation])
 
   function closeSidebarIfNarrow() {
     if (isNarrow()) setSidebarOpen(false)
   }
 
   function changeTab(next: AppTab) {
+    setSearchOpen(false)
+    if (next !== 'chats') setWorkspaceOpen(false)
+    if (next !== 'agents') setInspectorAgentId(null)
     setTab(next)
     if (next === 'settings') {
-      setInspectorAgentId(null)
       if (isNarrow()) setSidebarOpen(false)
       return
     }
@@ -802,8 +859,11 @@ export function Workbench() {
   }
 
   function selectChat(id: string) {
+    const project = projects.find((entry) => entry.chats.some((chat) => chat.id === id))
+    if (project) setExpanded((current) => ({ ...current, [project.id]: true }))
     setSelectedChatId(id)
     setTab('chats')
+    setSearchOpen(false)
     closeSidebarIfNarrow()
   }
 
@@ -846,7 +906,6 @@ export function Workbench() {
       return
     }
 
-    // Never leave the sidebar without a visible agent.
     if (agents.filter((agent) => !agent.hidden).length <= 1) return
 
     setAgents((current) =>
@@ -868,7 +927,6 @@ export function Workbench() {
       return
     }
 
-    // If the last visible agent goes away, bring a hidden one back out.
     const nextAgents = remaining.some((agent) => !agent.hidden)
       ? remaining
       : remaining.map((agent) => ({ ...agent, hidden: false }))
@@ -899,6 +957,8 @@ export function Workbench() {
       name: input.name,
       role: 'Custom agent',
       tagline: 'A fresh agent, ready for a task.',
+      greeting: 'A fresh agent, ready for a task.',
+      initialStatus: 'idle',
       mascot: input.mascot,
     }
     setAgents((current) => [...current, agent])
@@ -914,23 +974,115 @@ export function Workbench() {
   }
 
   function newChat() {
-    if (live) {
-      setSelectedChatId(null)
-      setTab('chats')
-      setQuery('')
-      closeSidebarIfNarrow()
+    setSelectedChatId(null)
+    setTab('chats')
+    setSearchOpen(false)
+    closeSidebarIfNarrow()
+    window.requestAnimationFrame(() => {
+      document.querySelector<HTMLTextAreaElement>('.chats-main .composer-input')?.focus()
+    })
+  }
+
+  function setChatDraft(id: string, value: string) {
+    setChatDrafts((current) => {
+      if (value) return { ...current, [id]: value }
+      if (!(id in current)) return current
+      const { [id]: removed, ...remaining } = current
+      return remaining
+    })
+  }
+
+  function setChatAttachments(id: string, files: File[]) {
+    setChatFiles((current) => {
+      if (files.length) return { ...current, [id]: files }
+      if (!(id in current)) return current
+      const { [id]: removed, ...remaining } = current
+      return remaining
+    })
+  }
+
+  function appendDictation(id: string, text: string) {
+    setChatDrafts((current) => {
+      const draft = current[id] ?? ''
+      const joiner = draft && !/\s$/.test(draft) ? ' ' : ''
+      return { ...current, [id]: draft + joiner + text }
+    })
+  }
+
+  async function getChatRuntime(gateway: HermesGateway, chatId: string): Promise<string> {
+    const cached = runtimeRef.current.get(chatId)
+    if (cached) return cached
+    const result = await gateway.request<{ session_id: string; info?: { usage?: unknown } }>('session.resume', {
+      session_id: chatId, source: 'desktop', omit_messages: true,
+    })
+    if (gatewayRef.current !== gateway) throw new Error('The active gateway changed.')
+    runtimeRef.current.set(chatId, result.session_id)
+    const usage = readContextUsage(result.info?.usage)
+    if (usage) saveContext(chatId, usage)
+    return result.session_id
+  }
+
+  async function refreshModelCatalog() {
+    if (!endpoint || refreshingModels) return
+    const gateway = gatewayRef.current
+    setChatActionError('')
+    setRefreshingModels(true)
+    try {
+      const models = await fetchModelOptions(endpoint)
+      if (gatewayRef.current === gateway) setLiveModels(models)
+    } catch (error) {
+      if (gatewayRef.current === gateway) setChatActionError(`Couldn’t load presets. ${describeHermesError(error)}`)
+    } finally {
+      if (gatewayRef.current === gateway) setRefreshingModels(false)
+    }
+  }
+
+  async function pickChatModel(chatId: string, choice: ChatModel, confirmed = false) {
+    if (changingModel || turnRef.current?.chatId === chatId) return
+    setChatActionError('')
+    if (!live || chatId === DRAFT_ID) {
+      setChatModelPicks((current) => ({ ...current, [chatId]: choice }))
       return
     }
 
-    const id = `draft-${Date.now()}`
-    setLooseChats((current) => [
-      { id, title: 'Untitled chat', time: 'now' },
-      ...current,
-    ])
-    setSelectedChatId(id)
-    setTab('chats')
-    setQuery('')
-    closeSidebarIfNarrow()
+    setChangingModel(chatId)
+    try {
+      if (/(^|\s)--|[\u2012-\u2015]/u.test(choice.id) || !choice.provider || /\s/u.test(choice.provider)) {
+        throw new Error('The gateway returned an invalid model or provider identifier.')
+      }
+      const gateway = ensureGateway()
+      const runtime = await getChatRuntime(gateway, chatId)
+      const switched = await gateway.request<{
+        value?: string
+        confirm_required?: boolean
+        confirm_message?: string
+        scope?: string
+      }>('config.set', {
+        session_id: runtime,
+        key: 'model',
+        value: `${choice.id} --provider ${choice.provider} --session`,
+        ...(confirmed ? { confirm_expensive_model: true } : {}),
+      })
+      if (gatewayRef.current !== gateway) return
+      if (switched.confirm_required) {
+        if (confirmed) throw new Error(switched.confirm_message || 'The gateway refused to switch models.')
+        setModelConfirmation({
+          chatId,
+          model: choice,
+          message: switched.confirm_message || `Switch to ${choice.label || choice.id}?`,
+        })
+        return
+      }
+      const applied = switched.value && switched.value !== choice.id
+        ? { id: switched.value, provider: choice.provider }
+        : choice
+      setChatModelPicks((current) => ({ ...current, [chatId]: applied }))
+      clearContext(chatId)
+    } catch (error) {
+      setChatActionError(`Couldn’t switch models. ${describeHermesError(error)}`)
+    } finally {
+      setChangingModel((current) => current === chatId ? null : current)
+    }
   }
 
   function applyTitle(id: string, title: string) {
@@ -966,6 +1118,7 @@ export function Workbench() {
         session_id: runtime,
         title,
       })
+      applyTitle(id, title)
       if (resumed) {
         await gateway
           .request('session.close', { session_id: runtime })
@@ -973,14 +1126,18 @@ export function Workbench() {
         runtimeRef.current.delete(id)
       }
       void refreshRoster()
-    } catch {
-      void refreshRoster()
+    } catch (error) {
+      setChatActionError(`Couldn’t rename chat. ${describeHermesError(error)}`)
     }
   }
 
   function renameChat(id: string, title: string) {
-    applyTitle(id, title)
-    if (live) void renameLive(id, title)
+    setChatActionError('')
+    if (live) {
+      void renameLive(id, title)
+    } else {
+      applyTitle(id, title)
+    }
   }
 
   async function forkLive(id: string) {
@@ -1007,23 +1164,25 @@ export function Workbench() {
         name: `${source.title} (fork)`,
       })
       runtimeRef.current.set(branch.stored_session_id, branch.session_id)
+      unpublishedChatIds.current.add(branch.stored_session_id)
       setLooseChats((current) => [
         {
           id: branch.stored_session_id,
           title: branch.title || `${source.title} (fork)`,
-          time: 'now',
+          time: '',
         },
         ...current,
       ])
       setSelectedChatId(branch.stored_session_id)
       setTab('chats')
       void refreshRoster()
-    } catch {
-      void refreshRoster()
+    } catch (error) {
+      setChatActionError(`Couldn’t fork chat. ${describeHermesError(error)}`)
     }
   }
 
   function forkChat(id: string) {
+    setChatActionError('')
     if (live) {
       void forkLive(id)
       return
@@ -1035,7 +1194,7 @@ export function Workbench() {
     const fork: Chat = {
       id: `fork-${Date.now()}`,
       title: `${source.title} (fork)`,
-      time: 'now',
+      time: '',
     }
     const parent = projects.find((project) =>
       project.chats.some((chat) => chat.id === id),
@@ -1076,10 +1235,7 @@ export function Workbench() {
         }),
       ),
     }))
-    setChatModels((current) => ({
-      ...current,
-      [`chat:${fork.id}`]: current[`chat:${id}`] ?? 'hermes-agent',
-    }))
+    setChatModelPicks((current) => current[id] ? { ...current, [fork.id]: current[id] } : current)
     setSelectedChatId(fork.id)
     setTab('chats')
   }
@@ -1087,6 +1243,11 @@ export function Workbench() {
   function requestDelete(id: string) {
     const chat = allChats.find((entry) => entry.id === id)
     if (chat) setDeleteTarget(chat)
+  }
+
+  function requestRename(id: string) {
+    const chat = allChats.find((entry) => entry.id === id)
+    if (chat) setRenameTarget(chat)
   }
 
   async function deleteLive(id: string) {
@@ -1101,12 +1262,18 @@ export function Workbench() {
         runtimeRef.current.delete(id)
       }
       await gateway.request('session.delete', { session_id: id })
-    } catch {
-      void refreshRoster()
+    } catch (error) {
+      setChatActionError(`Couldn’t delete chat. ${describeHermesError(error)}`)
       return
     }
 
     historyLoadedRef.current.delete(id)
+    unpublishedChatIds.current.delete(id)
+    clearContext(id)
+    setWorkspaceFiles(({ [id]: removed, ...remaining }) => remaining)
+    setWorkspacePreviews(({ [id]: removed, ...remaining }) => remaining)
+    setChatDraft(id, '')
+    setChatAttachments(id, [])
     setProjects((current) =>
       current.map((project) => ({
         ...project,
@@ -1119,17 +1286,20 @@ export function Workbench() {
       delete nextThreads[`chat:${id}`]
       return nextThreads
     })
-    if (selectedChatId === id) setSelectedChatId(next?.id ?? null)
+    setSelectedChatId((current) => current === id ? next?.id ?? null : current)
     void refreshRoster()
   }
 
   function deleteChat(id: string) {
+    setChatActionError('')
     if (live) {
       setDeleteTarget(null)
       void deleteLive(id)
       return
     }
 
+    setChatDraft(id, '')
+    setChatAttachments(id, [])
     setProjects((current) =>
       current.map((project) => ({
         ...project,
@@ -1142,13 +1312,11 @@ export function Workbench() {
       delete next[`chat:${id}`]
       return next
     })
-    setChatModels((current) => {
+    setChatModelPicks((current) => {
       const next = { ...current }
-      delete next[`chat:${id}`]
+      delete next[id]
       return next
     })
-    setPendingKey((current) => (current === `chat:${id}` ? null : current))
-
     if (selectedChatId === id) {
       const next = allChats.find((chat) => chat.id !== id)
       if (next) {
@@ -1166,116 +1334,219 @@ export function Workbench() {
     setDeleteTarget(null)
   }
 
-  async function sendLive(text: string) {
-    if (!endpoint || !activeChat) return
-    const existingId =
-      activeChat.id === DRAFT_ID ? null : activeChat.id
-    const optimisticKey = `chat:${existingId ?? DRAFT_ID}`
-    const userMessage: ChatMessage = {
-      id: `local-${Date.now()}`,
-      role: 'user',
-      blocks: [{ kind: 'text', text }],
-    }
-
-    setThreads((current) => ({
-      ...current,
-      [optimisticKey]: [...(current[optimisticKey] ?? []), userMessage],
-    }))
-    setPendingKey(optimisticKey)
-    setLiveAssistant({
-      sessionId: existingId ?? DRAFT_ID,
+  function beginTurn(chatId: string, text: string, files: File[]): ChatTurn {
+    const turn: ChatTurn = {
+      chatId,
+      userMessage: {
+        id: 'local-' + Date.now(),
+        role: 'user',
+        blocks: text ? [{ kind: 'text', text }] : [],
+        attachments: files.map((file) => file.name),
+      },
+      files,
+      orchestrating: selectedModel.provider === ORCHESTRATOR_PROVIDER,
       text: '',
       tools: [],
-    })
-    updateAgentStatus('hermes', 'thinking')
-    clearStreamFlush()
-    streamTextRef.current = ''
-    streamToolsRef.current = []
+      startedAt: performance.now(),
+      stage: 'Preparing',
+      dispatched: false,
+    }
+    setChatDraft(chatId, '')
+    setChatAttachments(chatId, [])
+    const key = 'chat:' + chatId
+    setThreads((current) => ({ ...current, [key]: [...(current[key] ?? []), turn.userMessage] }))
+    turnRef.current = turn
+    publishTurn(turn)
+    return turn
+  }
 
-    let stored = existingId
+  function moveDraftThread(chatId: string) {
+    setSelectedChatId((current) => current === null ? chatId : current)
+    setThreads((current) => {
+      const draftKey = 'chat:' + DRAFT_ID
+      const nextKey = 'chat:' + chatId
+      const next = {
+        ...current,
+        [nextKey]: [...(current[nextKey] ?? []), ...(current[draftKey] ?? [])],
+      }
+      delete next[draftKey]
+      return next
+    })
+  }
+
+  async function sendLiveTurn(turn: ChatTurn, text: string, modelChoice?: ChatModel) {
+    const gateway = ensureGateway()
+    updateAgentStatus(chatAgent.id, 'thinking')
+    setAgentDetail(null)
+    const stagedImages: string[] = []
+    function checkTurn() {
+      if (turnRef.current !== turn || turn.stage === 'Stopping') throw new Error('Send stopped.')
+    }
 
     try {
-      const gateway = ensureGateway()
-
-      if (!stored) {
+      if (turn.chatId === DRAFT_ID) {
         const created = await gateway.request<{
           session_id: string
           stored_session_id: string
-        }>('session.create', { source: 'desktop' })
-        stored = created.stored_session_id
-        runtimeRef.current.set(stored, created.session_id)
-        historyLoadedRef.current.add(stored)
-
-        setSelectedChatId(stored)
-        setLooseChats((current) => [
-          { id: stored!, title: 'New chat', time: 'now' },
-          ...current,
-        ])
-        setThreads((current) => {
-          const optimistic = current[optimisticKey] ?? []
-          const next = {
-            ...current,
-            [`chat:${stored}`]: [
-              ...(current[`chat:${stored}`] ?? []),
-              ...optimistic,
-            ],
-          }
-          delete next[optimisticKey]
-          return next
+          info?: { usage?: unknown }
+        }>('session.create', {
+          source: 'desktop',
+          ...(modelChoice ? { model: modelChoice.id, provider: modelChoice.provider } : {}),
         })
-        setPendingKey(`chat:${stored}`)
+        if (turnRef.current !== turn || gatewayRef.current !== gateway) return
+        if (turn.stage === 'Stopping') {
+          await gateway.request('session.close', { session_id: created.session_id }, 8000).catch(() => undefined)
+          finishTurn(turn, 'Stopped', { restoreDraft: true })
+          return
+        }
+        const newId = created.stored_session_id
+        turn.chatId = newId
+        turn.runtime = created.session_id
+        runtimeRef.current.set(newId, created.session_id)
+        const usage = readContextUsage(created.info?.usage)
+        if (usage) saveContext(newId, usage)
+        historyLoadedRef.current.add(newId)
+        unpublishedChatIds.current.add(newId)
+        setLooseChats((current) => [{ id: newId, title: 'New chat', time: '' }, ...current])
+        moveDraftThread(newId)
+        if (modelChoice) setChatModelPicks((current) => ({ ...current, [newId]: modelChoice }))
+        publishTurn(turn)
+      } else {
+        turn.runtime = await getChatRuntime(gateway, turn.chatId)
+      }
+      checkTurn()
+      const runtime = turn.runtime
+      const references: string[] = []
+      if (turn.files.length) {
+        turn.stage = 'Uploading files'
+        publishTurn(turn)
+        for (const file of turn.files) {
+          const { imagePath, reference } = await stageChatAttachment(gateway, runtime, file)
+          if (imagePath) stagedImages.push(imagePath)
+          if (reference) references.push(reference)
+          checkTurn()
+        }
       }
 
-      if (!stored) throw new Error('Could not create a session.')
-
-      let runtime = runtimeRef.current.get(stored)
-      if (!runtime) {
-        const resumed = await gateway.request<{ session_id: string }>(
-          'session.resume',
-          { session_id: stored, source: 'desktop', omit_messages: true },
-        )
-        runtime = resumed.session_id
-        runtimeRef.current.set(stored, runtime)
-      }
-
-      activeRuntimeRef.current = runtime
-      streamStoredRef.current = stored
-      setLiveAssistant({ sessionId: stored, text: '', tools: [] })
-      setPendingKey(`chat:${stored}`)
-
-      await gateway.request('prompt.submit', {
+      turn.stage = turn.orchestrating ? 'Consulting models' : 'Thinking'
+      turn.dispatched = true
+      publishTurn(turn)
+      const prompt = [text || 'Please review the attached files.', ...references].join('\n\n')
+      const result = await gateway.request<{ voice_stopped?: boolean }>('prompt.submit', {
         session_id: runtime,
-        text,
+        text: prompt,
       })
+      if (result?.voice_stopped) finishTurn(turn, 'Stopped')
     } catch (error) {
+      if (turnRef.current !== turn) return
       const message = describeHermesError(error)
-      const key = stored ? `chat:${stored}` : optimisticKey
-      setThreads((current) => ({
-        ...current,
-        [key]: [...(current[key] ?? []), errorMessage(message)],
-      }))
-      setPendingKey(null)
-      setLiveAssistant(null)
-      clearStreamFlush()
-      activeRuntimeRef.current = null
-      streamStoredRef.current = null
-      streamTextRef.current = ''
-      streamToolsRef.current = []
-      updateAgentStatus('hermes', 'error')
+      const unknownDelivery = turn.dispatched && /did not answer|socket closed/i.test(message)
+      if (!unknownDelivery && turn.runtime) {
+        await Promise.allSettled(stagedImages.map((path) =>
+          gateway.request('image.detach', { session_id: turn.runtime, path }, 8000),
+        ))
+      }
+      const stopped = turn.stage === 'Stopping' && !turn.dispatched
+      finishTurn(turn, stopped ? 'Stopped' : 'Failed', {
+        error: stopped ? undefined : message,
+        restoreDraft: !unknownDelivery,
+      })
     }
   }
 
-  function send(text: string) {
-    if (live && tab === 'chats') {
-      void sendLive(text)
-      return
+  function playPreviewTurn(turn: ChatTurn) {
+    const preview = demoReply(selectedModel, turn.files.length)
+    const words = preview.text.match(/\S+\s*/g) ?? []
+    let index = 0
+
+    function write() {
+      if (turnRef.current !== turn) return
+      turn.stage = 'Writing'
+      turn.text += words.slice(index, index + 2).join('')
+      index += 2
+      publishTurn(turn)
+      if (index >= words.length) {
+        turn.timer = window.setTimeout(() => finishTurn(turn, 'Completed'), 280)
+      } else {
+        turn.timer = window.setTimeout(write, preview.interval)
+      }
     }
 
+    if (turn.orchestrating) {
+      const total = 2
+      let done = 0
+      function collectReview() {
+        if (turnRef.current !== turn) return
+        done += 1
+        turn.references = { done, total }
+        if (done === total) turn.stage = 'Combining responses'
+        publishTurn(turn)
+        turn.timer = window.setTimeout(done === total ? write : collectReview, 460)
+      }
+      turn.stage = 'Consulting models'
+      turn.references = { done, total }
+      publishTurn(turn)
+      turn.timer = window.setTimeout(collectReview, 460)
+    } else {
+      turn.stage = 'Thinking'
+      publishTurn(turn)
+      turn.timer = window.setTimeout(write, 400)
+    }
+  }
+
+  function sendChat(text: string, files: File[]) {
+    if (turnRef.current || changingModel === activeChat.id || (!text && !files.length)) return
+    setChatActionError('')
+    const turn = beginTurn(activeChat.id, text, files)
+    if (live) {
+      void sendLiveTurn(turn, text, chatModelPicks[activeChat.id])
+      return
+    }
+    if (activeChat.id === DRAFT_ID) {
+      const id = 'chat-' + Date.now()
+      const title = (text.split('\n')[0] || files[0]?.name || 'New chat').slice(0, 72)
+      setLooseChats((current) => [{ id, title, time: '' }, ...current])
+      setChatModelPicks((current) => ({ ...current, [id]: selectedModel }))
+      turn.chatId = id
+      moveDraftThread(id)
+    }
+    playPreviewTurn(turn)
+  }
+
+  async function stopChat() {
+    const turn = turnRef.current
+    if (!turn || turn.stage === 'Stopping') return
+    if (!live) {
+      finishTurn(turn, 'Stopped')
+      return
+    }
+    const stageBeforeStop = turn.stage
+    turn.stage = 'Stopping'
+    publishTurn(turn)
+    if (!turn.dispatched || !turn.runtime) return
+
+    try {
+      await ensureGateway().request('session.interrupt', { session_id: turn.runtime }, 12000)
+      if (turnRef.current !== turn) return
+      turn.timer = window.setTimeout(() => {
+        if (turnRef.current !== turn) return
+        turn.stage = turn.text ? 'Writing' : stageBeforeStop
+        publishTurn(turn)
+        setChatActionError('The gateway has not confirmed that the response stopped.')
+      }, 12000)
+    } catch (error) {
+      if (turnRef.current !== turn) return
+      turn.stage = turn.text ? 'Writing' : stageBeforeStop
+      publishTurn(turn)
+      setChatActionError('Couldn’t stop the response. ' + describeHermesError(error))
+    }
+  }
+
+  function sendAgent(text: string) {
     const key = threadKey
-    const replyName = tab === 'agents' ? activeAgent.name : 'Hermes'
-    const statusAgentId = tab === 'agents' ? activeAgent.id : 'hermes'
+    const { id: statusAgentId, name: replyName } = activeAgent
     const userMessage: ChatMessage = {
-      id: `${key}-u-${Date.now()}`,
+      id: key + '-u-' + Date.now(),
       role: 'user',
       blocks: [{ kind: 'text', text }],
     }
@@ -1287,18 +1558,14 @@ export function Workbench() {
     setPendingKey(key)
     updateAgentStatus(statusAgentId, 'thinking')
 
-    const work = tab === 'agents' ? activeAgent.demoWork : undefined
-    const schedule = (ms: number, run: () => void) => {
-      timers.current.push(window.setTimeout(run, ms))
-    }
-    if (work) schedule(400, () => updateAgentStatus(statusAgentId, work))
-    schedule(work ? 1100 : 400, () =>
-      updateAgentStatus(statusAgentId, 'composing'),
-    )
+    const composingTimer = window.setTimeout(() => {
+      updateAgentStatus(statusAgentId, 'composing')
+    }, 450)
+    timers.current.push(composingTimer)
 
     const timer = window.setTimeout(() => {
       const reply: ChatMessage = {
-        id: `${key}-a-${Date.now()}`,
+        id: key + '-a-' + Date.now(),
         role: 'assistant',
         time: nowTime(),
         blocks: [
@@ -1310,15 +1577,15 @@ export function Workbench() {
           },
         ],
       }
-      setThreads((current) => ({
-        ...current,
-        [key]: [...(current[key] ?? []), reply],
-      }))
+      setThreads((current) => current[key]
+        ? { ...current, [key]: [...current[key], reply] }
+        : current)
       setPendingKey((current) => (current === key ? null : current))
       updateAgentStatus(statusAgentId, 'done')
-    }, 1800)
+    }, 900)
     timers.current.push(timer)
   }
+
 
   function testLiveConnection() {
     void connectLive({ url: serverUrl, token })
@@ -1343,32 +1610,47 @@ export function Workbench() {
     gatewayRef.current?.close()
     gatewayRef.current = null
     runtimeRef.current.clear()
+    contextReads.current.clear()
+    unpublishedChatIds.current.clear()
     historyLoadedRef.current.clear()
-    clearStreamFlush()
-    activeRuntimeRef.current = null
-    streamStoredRef.current = null
-    streamTextRef.current = ''
-    streamToolsRef.current = []
+    window.clearTimeout(turnRef.current?.timer)
+    turnRef.current = null
+    setChatTurn(null)
     setEndpoint(null)
     setLive(false)
     setLiveModels(null)
     setLiveMeta({})
-    setLiveAssistant(null)
+    setContextByChat({})
+    setWorkspaceFiles({})
+    setWorkspacePreviews({})
     setConnection({ kind: 'idle' })
     setSavedAt(null)
     setPendingKey(null)
+    setAgentDetail(null)
     for (const timer of Object.values(statusTimers.current)) {
       window.clearTimeout(timer)
     }
     statusTimers.current = {}
-    setAgentStatuses(idleStatuses())
     setAgents(AGENTS)
     setInspectorAgentId(null)
     setDeleteAgentTarget(null)
+    setAgentStatuses(
+      Object.fromEntries(
+        AGENTS.map((agent) => [agent.id, agent.initialStatus]),
+      ),
+    )
     setProjects(PROJECTS)
     setLooseChats(LOOSE_CHATS)
     setSelectedChatId('nav')
     setThreads(makeInitialThreads())
+    setChatDrafts({})
+    setChatFiles({})
+    setChatModelPicks({})
+    setChangingModel(null)
+    setRefreshingModels(false)
+    setModelConfirmation(null)
+    setChatActionError('')
+    setHistoryError(null)
     setExpanded({ desktop: true })
     setTab('chats')
     try {
@@ -1379,54 +1661,80 @@ export function Workbench() {
     }
   }
 
-  const draft = activeChat?.id === DRAFT_ID
-  const streamingHere =
-    liveAssistant &&
-    activeChat &&
-    liveAssistant.sessionId === activeChat.id
-
-  const streamingNow =
-    Boolean(liveAssistant?.text) && liveAssistant?.sessionId === activeChat?.id
-  const liveStatus = tab === 'agents' ? activeAgentStatus : chatAgentStatus
-  const activity: AgentStatus | null =
-    pendingKey === threadKey && !streamingNow
-      ? isWorking(liveStatus)
-        ? liveStatus
-        : 'thinking'
-      : null
+  const isNewChat = activeChat.id === DRAFT_ID
+  const activeChatTurn = chatTurn?.chatId === activeChat.id ? chatTurn : undefined
+  const activeHistoryError = historyError?.id === historyId ? historyError.message : undefined
+  const loadingHistory = Boolean(historyId && !historyLoadedRef.current.has(historyId) && !activeHistoryError)
+  const hasSidebar = tab !== 'settings'
+  const sidebarVisible = hasSidebar && sidebarOpen
+  const toggleSidebarLabel = tab === 'agents'
+    ? sidebarVisible ? 'Hide sidebar' : 'Show sidebar'
+    : sidebarVisible ? 'Hide chat list' : 'Show chat list'
+  const sidebarId = tab === 'agents' ? 'agents-sidebar' : 'chats-sidebar'
 
   return (
-    <div className="app-shell">
-      <AppRail
-        tab={tab}
-        resolved={resolved}
-        onTabChange={changeTab}
-        onToggleTheme={() =>
-          setPref(resolved === 'dark' ? 'light' : 'dark')
-        }
-      />
+    <div
+      className={`app-shell ${tab}-shell`}
+      data-sidebar-open={sidebarVisible}
+      style={{ '--chats-sidebar-preferred-width': `${sidebar.width}px` } as CSSProperties}
+    >
+      <div className="app-left-toolbar">
+        <AppNavigation
+          tab={tab}
+          resolved={resolved}
+          onTabChange={changeTab}
+          onToggleTheme={() => setPref(resolved === 'dark' ? 'light' : 'dark')}
+        />
+        {hasSidebar ? (
+          <div className="app-left-toolbar-actions">
+            <IconButton
+              small
+              id={tab === 'chats' ? 'chats-sidebar-toggle' : 'agents-sidebar-toggle'}
+              label={toggleSidebarLabel}
+              title={toggleSidebarLabel}
+              aria-expanded={sidebarVisible}
+              aria-controls={sidebarId}
+              onClick={() => setSidebarOpen((open) => !open)}
+            >
+              <PanelLeft size={18} strokeWidth={1.5} />
+            </IconButton>
+            {tab === 'chats' ? (
+              <IconButton
+                small
+                label="Search chats"
+                title="Search chats (Ctrl / ⌘ K)"
+                aria-haspopup="dialog"
+                aria-expanded={searchOpen}
+                aria-controls="chat-search-dialog"
+                aria-keyshortcuts="Control+K Meta+K"
+                onClick={() => setSearchOpen(true)}
+              >
+                <Search size={17} strokeWidth={1.65} />
+              </IconButton>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
 
       {tab === 'chats' ? (
         <ChatsSidebar
-          open={sidebarOpen}
+          open={sidebarVisible}
+          newChatActive={isNewChat}
           projects={projects}
           looseChats={looseChats}
-          selectedChatId={activeChat?.id ?? ''}
+          selectedChatId={activeChat.id}
+          busyChatId={chatTurn?.chatId ?? changingModel ?? undefined}
           expanded={expanded}
-          query={query}
-          onQueryChange={setQuery}
           onToggleProject={toggleProject}
           onSelectChat={selectChat}
           onNewChat={newChat}
-          onRenameChat={renameChat}
+          onRequestRename={requestRename}
           onForkChat={forkChat}
           onRequestDelete={requestDelete}
-          onOpenSettings={() => changeTab('settings')}
-          onHide={() => setSidebarOpen(false)}
         />
       ) : tab === 'agents' ? (
         <AgentsSidebar
-          open={sidebarOpen}
+          open={sidebarVisible}
           agents={agents}
           statuses={agentStatuses}
           previews={agentPreviews}
@@ -1436,19 +1744,24 @@ export function Workbench() {
           onToggleHidden={toggleAgentHidden}
           onRequestDeleteAgent={setDeleteAgentTarget}
           onCreateAgent={() => setCreatingAgent(true)}
-          onOpenSettings={() => changeTab('settings')}
         />
+      ) : null}
+
+      {sidebarVisible ? (
+        <SidebarResizeHandle width={sidebar.width} minWidth={sidebar.minWidth} maxWidth={sidebar.maxWidth} onResize={sidebar.setWidth} controls={sidebarId} />
       ) : null}
 
       <div
         className="app-scrim"
-        data-open={sidebarOpen}
+        data-open={sidebarVisible}
         onClick={() => setSidebarOpen(false)}
         aria-hidden="true"
       />
 
       <main
-        className={`app-main${inspectedAgent && tab !== 'settings' ? ' is-inspecting' : ''}`}
+        className={`app-main${tab === 'chats' ? ' chats-main' : ''}${
+          inspectedAgent && tab === 'agents' ? ' is-inspecting' : ''
+        }`}
       >
         {tab === 'settings' ? (
           <SettingsView
@@ -1470,97 +1783,118 @@ export function Workbench() {
             onDisconnect={disconnect}
           />
         ) : tab === 'chats' ? (
-          activeChat ? (
-            <ChatView
-              key={threadKey}
-              title={draft ? 'New chat' : activeChat.title}
-              agent={chatAgent}
-              agentStatus={chatAgentStatus}
-              activity={activity}
-              messages={messages}
-              pending={pendingKey === threadKey}
-              model={model}
-              modelGroups={live ? undefined : MODEL_GROUPS}
-              liveText={streamingHere ? liveAssistant.text : undefined}
-              liveTools={streamingHere ? liveAssistant.tools : undefined}
-              sidebarOpen={sidebarOpen}
-              onToggleSidebar={() => setSidebarOpen((open) => !open)}
-              onOpenAgent={() => openAgentEditor(chatAgent.id)}
-              onModelChange={
-                live
-                  ? undefined
-                  : (id) =>
-                      setChatModels((current) => ({
-                        ...current,
-                        [threadKey]: id,
-                      }))
-              }
-              onSend={send}
-            />
-          ) : (
-            <section className="chat-view">
-              {sidebarOpen ? null : (
-                <FloatingToggle onClick={() => setSidebarOpen(true)} />
-              )}
-              <div className="chat-scroll">
-                <ChatEmpty
-                  agent={chatAgent}
-                  title="No chat selected"
-                  line="Create a chat to start writing."
-                >
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon={Plus}
-                    onClick={newChat}
-                  >
-                    New chat
-                  </Button>
-                </ChatEmpty>
-              </div>
-            </section>
-          )
-        ) : (
-          <ChatView
+          <ChatsView
             key={threadKey}
-            title={activeAgent.name}
-            agent={activeAgent}
-            agentStatus={activeAgentStatus}
-            activity={activity}
-            agentChat
+            title={activeChat.title}
+            isNew={isNewChat}
+            preview={!live}
             messages={messages}
-            pending={pendingKey === threadKey}
-            model={model}
-            modelGroups={MODEL_GROUPS}
-            sidebarOpen={sidebarOpen}
-            onToggleSidebar={() => setSidebarOpen((open) => !open)}
-            onOpenAgent={() => openAgentEditor(activeAgent.id)}
-            onModelChange={(id) =>
-              setChatModels((current) => ({ ...current, [threadKey]: id }))
-            }
-            onSend={send}
-          />
-        )}
-
-        {inspectedAgent && tab !== 'settings' ? (
-          <AgentInspector
-            key={inspectedAgent.id}
-            agent={inspectedAgent}
-            status={agentStatuses[inspectedAgent.id] ?? 'idle'}
-            onUpdate={updateAgent}
-            onClose={() => setInspectorAgentId(null)}
-            onOpenSettings={() => {
-              setInspectorAgentId(null)
-              changeTab('settings')
+            run={activeChatTurn}
+            busyElsewhere={Boolean(chatTurn && !activeChatTurn)}
+            loadingHistory={loadingHistory}
+            historyError={activeHistoryError}
+            actionError={chatActionError}
+            model={selectedModel}
+            modelGroups={modelGroups}
+            changingModel={changingModel === activeChat.id}
+            refreshingModels={refreshingModels}
+            liveText={activeChatTurn?.text}
+            liveTools={activeChatTurn?.tools}
+            sidebarOpen={sidebarVisible}
+            workspaceOpen={workspaceOpen}
+            searchOpen={searchOpen}
+            chats={allChats}
+            context={contextByChat[activeChat.id]}
+            draft={chatDrafts[activeChat.id] ?? ''}
+            attachments={chatFiles[activeChat.id] ?? []}
+            onDraftChange={(value) => setChatDraft(activeChat.id, value)}
+            onFilesChange={(files) => setChatAttachments(activeChat.id, files)}
+            onDictation={(text) => appendDictation(activeChat.id, text)}
+            transcribe={live && endpoint ? (recording, signal) => transcribeAudio(endpoint, recording, signal) : undefined}
+            onCloseSearch={() => setSearchOpen(false)}
+            onToggleWorkspace={() => setWorkspaceOpen((current) => !current)}
+            onSelectChat={selectChat}
+            onInspectContext={endpoint && historyId ? () => inspectContext(historyId) : undefined}
+            onNewChat={newChat}
+            onRename={() => requestRename(activeChat.id)}
+            onFork={() => forkChat(activeChat.id)}
+            onDelete={() => requestDelete(activeChat.id)}
+            onDismissError={() => setChatActionError('')}
+            onRetryHistory={() => {
+              setHistoryError(null)
+              setHistoryAttempt((current) => current + 1)
             }}
+            onModelChange={(choice) => void pickChatModel(activeChat.id, choice)}
+            onRefreshModels={live ? () => void refreshModelCatalog() : undefined}
+            onSend={(text) => sendChat(text, chatFiles[activeChat.id] ?? [])}
+            onStop={() => void stopChat()}
           />
-        ) : null}
+        ) : (
+          <div className="agent-screen">
+            <div className="agent-screen-chat">
+              <ChatView
+                key={threadKey}
+                title={activeAgent.name}
+                meta={activeAgent.role}
+                agent={activeAgent}
+                agentStatus={activeAgentStatus}
+                activityDetail={activeAgent.id === chatAgent.id ? agentDetail ?? undefined : undefined}
+                agentChat
+                tag={activeAgent.local ? 'local' : undefined}
+                messages={messages}
+                pending={pendingKey === threadKey}
+                model={model}
+                modelGroups={MODEL_GROUPS}
+                onOpenAgent={() => openAgentEditor(activeAgent.id)}
+                onModelChange={(id) =>
+                  setChatModels((current) => ({ ...current, [threadKey]: id }))
+                }
+                onSend={sendAgent}
+              />
+            </div>
+
+            {inspectedAgent ? (
+              <AgentInspector
+                key={inspectedAgent.id}
+                agent={inspectedAgent}
+                status={agentStatuses[inspectedAgent.id] ?? 'idle'}
+                onUpdate={updateAgent}
+                onClose={() => setInspectorAgentId(null)}
+                onOpenSettings={() => {
+                  setInspectorAgentId(null)
+                  changeTab('settings')
+                }}
+              />
+            ) : null}
+          </div>
+        )}
       </main>
 
-      {creatingAgent ? (
-        <AgentCreateDialog
-          onClose={() => setCreatingAgent(false)}
-          onCreate={createAgent}
+      {tab === 'chats' ? (
+        <ChatWorkspace
+          open={workspaceOpen}
+          chatId={activeChat.id}
+          cwd={liveMeta[activeChat.id]?.cwd ?? undefined}
+          files={workspaceFiles[activeChat.id] ?? []}
+          agentUrl={workspacePreviews[activeChat.id]}
+          endpoint={endpoint}
+          light={resolved === 'light'}
+          onClose={() => {
+            setWorkspaceOpen(false)
+            document.getElementById('chat-workspace-toggle')?.focus()
+          }}
+        />
+      ) : null}
+
+      {renameTarget ? (
+        <RenameChatDialog
+          key={renameTarget.id}
+          title={renameTarget.title}
+          onCancel={() => setRenameTarget(null)}
+          onRename={(title) => {
+            renameChat(renameTarget.id, title)
+            setRenameTarget(null)
+          }}
         />
       ) : null}
 
@@ -1571,9 +1905,33 @@ export function Workbench() {
           onConfirm={() => deleteChat(deleteTarget.id)}
           onCancel={() => setDeleteTarget(null)}
         >
-          “{deleteTarget.title}” will be removed from this preview. The
-          transcript stays on the server until purged.
+          {live
+            ? `“${deleteTarget.title}” and its history will be deleted from the gateway.`
+            : `“${deleteTarget.title}” will be removed from this preview.`}
         </ConfirmDialog>
+      ) : null}
+
+      {modelConfirmation ? (
+        <ConfirmDialog
+          title="Switch model?"
+          confirmLabel="Switch model"
+          confirmVariant="primary"
+          onCancel={() => setModelConfirmation(null)}
+          onConfirm={() => {
+            const { chatId, model } = modelConfirmation
+            setModelConfirmation(null)
+            void pickChatModel(chatId, model, true)
+          }}
+        >
+          {modelConfirmation.message}
+        </ConfirmDialog>
+      ) : null}
+
+      {creatingAgent ? (
+        <AgentCreateDialog
+          onClose={() => setCreatingAgent(false)}
+          onCreate={createAgent}
+        />
       ) : null}
 
       {deleteAgentTarget ? (
@@ -1583,8 +1941,8 @@ export function Workbench() {
           onConfirm={() => deleteAgent(deleteAgentTarget.id)}
           onCancel={() => setDeleteAgentTarget(null)}
         >
-          “{deleteAgentTarget.name}” and this preview’s local conversation
-          will be removed. Hide the agent instead to keep it around.
+          “{deleteAgentTarget.name}” and this preview's local conversation will
+          be removed. Hide the agent instead to keep it around.
         </ConfirmDialog>
       ) : null}
     </div>

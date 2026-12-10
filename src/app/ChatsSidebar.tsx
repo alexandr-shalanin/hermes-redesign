@@ -1,342 +1,180 @@
-import { useEffect, useRef, useState } from 'react'
-import type { MouseEvent as ReactMouseEvent } from 'react'
+import { useEffect, useRef } from 'react'
 import {
   ChevronDown,
-  Folder,
-  GitBranch,
-  MessageSquare,
-  MoreHorizontal,
-  Pencil,
-  PanelLeftClose,
+  Palette,
   Plus,
-  Search,
-  Trash2,
 } from 'lucide-react'
-import { AccountRow } from './AccountRow'
-import { IconButton } from '../ui/IconButton'
+import { ChatActionsMenu } from './ChatActions'
 import type { Chat, Project } from './data'
+
+export function SidebarFooter() {
+  return (
+    <div className="side-foot">
+      <a className="side-link" href="/styleguide">
+        <Palette size={14} strokeWidth={1.5} />
+        Design system
+      </a>
+    </div>
+  )
+}
 
 interface ChatsSidebarProps {
   open: boolean
+  newChatActive: boolean
   projects: Project[]
   looseChats: Chat[]
   selectedChatId: string
+  busyChatId?: string
   expanded: Record<string, boolean>
-  query: string
-  onQueryChange: (value: string) => void
   onToggleProject: (id: string) => void
   onSelectChat: (id: string) => void
   onNewChat: () => void
-  onRenameChat: (id: string, title: string) => void
+  onRequestRename: (id: string) => void
   onForkChat: (id: string) => void
   onRequestDelete: (id: string) => void
-  onHide: () => void
-  onOpenSettings: () => void
-}
-
-interface MenuState {
-  chat: Chat
-  top: number
-  left: number
 }
 
 export function ChatsSidebar({
   open,
+  newChatActive,
   projects,
   looseChats,
   selectedChatId,
+  busyChatId,
   expanded,
-  query,
-  onQueryChange,
   onToggleProject,
   onSelectChat,
   onNewChat,
-  onRenameChat,
+  onRequestRename,
   onForkChat,
   onRequestDelete,
-  onHide,
-  onOpenSettings,
 }: ChatsSidebarProps) {
-  const [menu, setMenu] = useState<MenuState | null>(null)
-  const [renamingId, setRenamingId] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
-  const cancelled = useRef(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const menuChatId = useRef<string | null>(null)
 
   useEffect(() => {
+    if (!open) menuRef.current?.hidePopover()
+  }, [open])
+
+  function showChatMenu(id: string, trigger: HTMLButtonElement, x: number, y: number) {
+    const menu = menuRef.current
     if (!menu) return
+    if (menu.matches(':popover-open')) menu.hidePopover()
+    if (id === busyChatId) return
 
-    function onPointerDown(event: MouseEvent) {
-      const target = event.target as HTMLElement
-      if (!target.closest('.chat-menu') && !target.closest('.row-menu-btn')) {
-        setMenu(null)
-      }
-    }
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setMenu(null)
-    }
-
-    function onMove() {
-      setMenu(null)
-    }
-
-    document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    window.addEventListener('scroll', onMove, true)
-    window.addEventListener('resize', onMove)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('scroll', onMove, true)
-      window.removeEventListener('resize', onMove)
-    }
-  }, [menu])
-
-  const q = query.trim().toLowerCase()
-  const matchedProjects = projects
-    .map((project) => {
-      const nameMatch = project.name.toLowerCase().includes(q)
-      const chats = q
-        ? project.chats.filter((chat) =>
-            chat.title.toLowerCase().includes(q),
-          )
-        : project.chats
-      return { project, chats: nameMatch ? project.chats : chats }
-    })
-    .filter((entry) => !q || entry.chats.length > 0)
-  const matchedLoose = q
-    ? looseChats.filter((chat) => chat.title.toLowerCase().includes(q))
-    : looseChats
-  const empty = matchedProjects.length === 0 && matchedLoose.length === 0
-
-  function openMenu(
-    event: ReactMouseEvent<HTMLButtonElement>,
-    chat: Chat,
-  ) {
-    event.stopPropagation()
-    const rect = event.currentTarget.getBoundingClientRect()
-    const width = 216
-    const left = Math.max(
-      8,
-      Math.min(rect.right - width, window.innerWidth - width - 8),
-    )
-    const top = Math.max(
-      8,
-      Math.min(rect.bottom + 4, window.innerHeight - 196),
-    )
-    setMenu((current) =>
-      current?.chat.id === chat.id ? null : { chat, top, left },
-    )
+    trigger.focus({ preventScroll: true })
+    menuChatId.current = id
+    menu.showPopover()
+    const { width, height } = menu.getBoundingClientRect()
+    menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - width - 8))}px`
+    menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - height - 8))}px`
+    menu.querySelector('button')?.focus({ preventScroll: true })
   }
 
-  function startRename(chat: Chat) {
-    setMenu(null)
-    setDraft(chat.title)
-    setRenamingId(chat.id)
-  }
-
-  function finishRename(id: string) {
-    const title = draft.trim()
-    if (title) onRenameChat(id, title)
-    setRenamingId(null)
+  function runChatAction(action: (id: string) => void) {
+    const id = menuChatId.current
+    if (id && id !== busyChatId) action(id)
   }
 
   function renderChat(chat: Chat) {
     const selected = selectedChatId === chat.id
-    if (renamingId === chat.id) {
-      return (
-        <div className="chat-row">
-          <input
-            className="tree-rename"
-            value={draft}
-            aria-label={`Rename ${chat.title}`}
-            autoFocus
-            onChange={(event) => setDraft(event.target.value)}
-            onFocus={(event) => event.currentTarget.select()}
-            onBlur={() => {
-              if (cancelled.current) {
-                cancelled.current = false
-                return
-              }
-              finishRename(chat.id)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                finishRename(chat.id)
-              }
-              if (event.key === 'Escape') {
-                event.preventDefault()
-                cancelled.current = true
-                setRenamingId(null)
-              }
-            }}
-          />
-        </div>
-      )
-    }
-
     return (
-      <div className="chat-row">
+      <li key={chat.id}>
         <button
           type="button"
           className={`tree-item chat-item${selected ? ' is-selected' : ''}`}
           aria-current={selected ? 'page' : undefined}
-          onClick={() => {
-            setMenu(null)
-            onSelectChat(chat.id)
+          aria-keyshortcuts="Shift+F10 ContextMenu"
+          title={chat.title}
+          onClick={() => onSelectChat(chat.id)}
+          onContextMenu={(event) => {
+            event.preventDefault()
+            showChatMenu(chat.id, event.currentTarget, event.clientX, event.clientY)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+              event.preventDefault()
+              const { left, bottom } = event.currentTarget.getBoundingClientRect()
+              showChatMenu(chat.id, event.currentTarget, left, bottom)
+            }
           }}
         >
-          <MessageSquare size={15} strokeWidth={1.5} />
           <span className="tree-label">{chat.title}</span>
           <span className="tree-time tnum">{chat.time}</span>
         </button>
-        <button
-          type="button"
-          className="row-menu-btn"
-          aria-label={`Actions for ${chat.title}`}
-          aria-haspopup="menu"
-          aria-expanded={menu?.chat.id === chat.id}
-          onClick={(event) => openMenu(event, chat)}
-        >
-          <MoreHorizontal size={15} strokeWidth={1.5} />
-        </button>
-      </div>
+      </li>
     )
   }
 
   return (
     <aside
-      className={`sidebar app-sidebar${open ? ' is-open' : ' is-collapsed'}`}
+      id="chats-sidebar"
+      className={`sidebar app-sidebar chats-sidebar${open ? ' is-open' : ' is-collapsed'}`}
       aria-label="Chats"
+      inert={!open}
     >
-      <div className="sidebar-head">
-        <span className="t-h3">Chats</span>
-        <div className="sidebar-actions">
-          <IconButton small label="New chat" onClick={onNewChat}>
-            <Plus size={16} strokeWidth={1.5} />
-          </IconButton>
-          <IconButton small label="Hide sidebar" onClick={onHide}>
-            <PanelLeftClose size={16} strokeWidth={1.5} />
-          </IconButton>
-        </div>
+      <div className="sidebar-head" aria-hidden="true" />
+      <div className="chats-sidebar-controls">
+        <button
+          type="button"
+          className={`chats-new${newChatActive ? ' is-active' : ''}`}
+          onClick={onNewChat}
+        >
+          <Plus size={17} strokeWidth={1.6} />
+          New chat
+        </button>
       </div>
-      <div className="sidebar-body">
-        <div className="field-wrap side-search">
-          <Search size={15} strokeWidth={1.5} />
-          <input
-            className="field field-sm"
-            placeholder="Search chats"
-            aria-label="Search chats"
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-          />
-        </div>
 
-        {matchedProjects.length > 0 ? (
-          <div className="side-section">
-            <div className="t-eyebrow side-label">Projects</div>
+      <div className="sidebar-body">
+        {projects.length > 0 ? (
+          <section className="side-section" aria-label="Projects">
+            <h3 className="t-eyebrow side-label">Projects</h3>
             <ul className="tree">
-              {matchedProjects.map(({ project, chats }) => {
-                const isOpen = q ? true : Boolean(expanded[project.id])
+              {projects.map((project) => {
+                const isOpen = Boolean(expanded[project.id])
                 return (
                   <li key={project.id}>
                     <button
                       type="button"
-                      className="tree-item"
+                      className="tree-item chats-project"
                       aria-expanded={isOpen}
+                      title={project.name}
                       onClick={() => onToggleProject(project.id)}
                     >
+                      <span className="tree-label">{project.name}</span>
                       <ChevronDown
                         size={14}
                         strokeWidth={1.75}
                         className={`tree-chevron${isOpen ? '' : ' is-closed'}`}
                       />
-                      <Folder size={15} strokeWidth={1.5} />
-                      <span className="tree-label">{project.name}</span>
-                      <span className="tree-count tnum">
-                        {project.chats.length}
-                      </span>
                     </button>
-                    {isOpen ? (
-                      <ul className="tree-children">
-                        {chats.map((chat) => (
-                          <li key={chat.id}>{renderChat(chat)}</li>
-                        ))}
-                      </ul>
-                    ) : null}
+                    {isOpen ? <ul className="chats-project-chats">{project.chats.map(renderChat)}</ul> : null}
                   </li>
                 )
               })}
             </ul>
-          </div>
+          </section>
         ) : null}
 
-        {matchedLoose.length > 0 ? (
-          <div className="side-section">
-            <div className="t-eyebrow side-label">Chats</div>
-            <ul className="tree">
-              {matchedLoose.map((chat) => (
-                <li key={chat.id}>{renderChat(chat)}</li>
-              ))}
-            </ul>
-          </div>
+        {looseChats.length > 0 ? (
+          <section className="side-section" aria-label="Recent chats">
+            <h3 className="t-eyebrow side-label">Recent</h3>
+            <ul className="tree">{looseChats.map(renderChat)}</ul>
+          </section>
         ) : null}
 
-        {empty ? (
-          <p className="t-caption side-empty">
-            Nothing matches “{query.trim()}”.
+        {!projects.length && !looseChats.length ? (
+          <p className="side-empty" role="status">
+            No chats yet.
           </p>
         ) : null}
       </div>
-      <AccountRow onOpenSettings={onOpenSettings} />
-
-      {menu ? (
-        <div
-          className="glass menu chat-menu"
-          role="menu"
-          aria-label="Chat actions"
-          style={{ left: menu.left, top: menu.top }}
-        >
-          <div className="t-eyebrow menu-label chat-menu-title">
-            {menu.chat.title}
-          </div>
-          <button
-            type="button"
-            className="menu-item"
-            role="menuitem"
-            onClick={() => startRename(menu.chat)}
-          >
-            <Pencil size={15} strokeWidth={1.5} />
-            Rename
-          </button>
-          <button
-            type="button"
-            className="menu-item"
-            role="menuitem"
-            onClick={() => {
-              onForkChat(menu.chat.id)
-              setMenu(null)
-            }}
-          >
-            <GitBranch size={15} strokeWidth={1.5} />
-            Fork chat
-          </button>
-          <div className="menu-sep" />
-          <button
-            type="button"
-            className="menu-item is-danger"
-            role="menuitem"
-            onClick={() => {
-              onRequestDelete(menu.chat.id)
-              setMenu(null)
-            }}
-          >
-            <Trash2 size={15} strokeWidth={1.5} />
-            Delete
-          </button>
-        </div>
-      ) : null}
+      <ChatActionsMenu
+        menuRef={menuRef}
+        onRename={() => runChatAction(onRequestRename)}
+        onFork={() => runChatAction(onForkChat)}
+        onDelete={() => runChatAction(onRequestDelete)}
+      />
     </aside>
   )
 }

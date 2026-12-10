@@ -21,7 +21,7 @@ const MAX_HEIGHT = 132
  * composer grows a second row with the model pill under the text.
  */
 export function Composer({
-  placeholder = 'Message Hermes…',
+  placeholder = 'Ask anything…',
   initialValue = '',
   model = 'hermes-agent',
   modelGroups,

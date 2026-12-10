@@ -7,24 +7,26 @@ export function AssistantMessage({
   time,
   children,
 }: {
-  name?: string
+  name?: string | null
   time?: string
   children: ReactNode
 }) {
   return (
-    <div className="msg-assistant">
-      <div className="msg-meta">
-        <span className="t-h3">{name}</span>
-        {time ? <span className="t-caption tnum">{time}</span> : null}
-      </div>
+    <div className="msg-assistant" role={name ? undefined : 'group'} aria-label={name ? undefined : 'Assistant reply'}>
+      {name || time ? (
+        <div className="msg-meta">
+          {name ? <span className="t-h3">{name}</span> : null}
+          {time ? <span className="t-caption tnum">{time}</span> : null}
+        </div>
+      ) : null}
       <div className="t-body msg-blocks">{children}</div>
     </div>
   )
 }
 
-export function UserMessage({ children }: { children: ReactNode }) {
+export function UserMessage({ children, id }: { children: ReactNode; id?: string }) {
   return (
-    <div className="msg-user">
+    <div className="msg-user" id={id}>
       <div className="t-body">{children}</div>
     </div>
   )
@@ -71,9 +73,11 @@ export function InlineCode({ children }: { children: ReactNode }) {
 export function CodeBlock({
   language,
   code,
+  reveal = false,
 }: {
   language: string
   code: string
+  reveal?: boolean
 }) {
   const [copied, setCopied] = useState(false)
 
@@ -111,9 +115,11 @@ export function CodeBlock({
           {lines.map((line, index) => (
             <span
               key={index}
-              className={
-                line.trimStart().startsWith('//') ? 'c-dim' : undefined
-              }
+              className={[
+                reveal ? 'reveal-line' : '',
+                line.trimStart().startsWith('//') ? 'c-dim' : '',
+              ].filter(Boolean).join(' ') || undefined}
+              style={reveal ? { animationDelay: `${Math.min(index, 6) * 10}ms` } : undefined}
             >
               {line}
               {index < lines.length - 1 ? '\n' : ''}

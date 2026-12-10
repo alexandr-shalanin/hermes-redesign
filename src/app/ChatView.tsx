@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
-import { ChevronRight, PanelLeft } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { MessageSquare } from 'lucide-react'
 import {
   AssistantMessage,
   CodeBlock,
   InlineCode,
+  Streaming,
   ToolRow,
   UserMessage,
 } from '../ui/Chat'
 import { Composer } from '../ui/Composer'
-import { IconButton } from '../ui/IconButton'
-import { AgentAvatar } from './AgentAvatar'
+import { MonoTag } from '../ui/Badge'
+import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
 import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import type { Agent, ChatMessage, ModelGroup } from './data'
@@ -30,125 +31,20 @@ function RichText({ text }: { text: string }) {
   )
 }
 
-export function FloatingToggle({ onClick }: { onClick: () => void }) {
-  return (
-    <IconButton label="Show sidebar" className="float-toggle" onClick={onClick}>
-      <PanelLeft size={18} strokeWidth={1.5} />
-    </IconButton>
-  )
-}
-
-export function ChatEmpty({
-  agent,
-  status = 'idle',
-  title,
-  line,
-  children,
-}: {
-  agent?: Agent
-  status?: AgentStatus
-  title: string
-  line: string
-  children?: React.ReactNode
-}) {
-  return (
-    <div className="chat-empty-hero">
-      {agent ? (
-        <AgentAvatar agent={agent} status={status} size={72} animated={false} />
-      ) : null}
-      <div className="chat-empty-name">{title}</div>
-      <p className="chat-empty-line">{line}</p>
-      {children}
-    </div>
-  )
-}
-
-const STATUS_MIN_DWELL = 700
-const STATUS_FADE = 180
-
-/**
- * One line under the last message: a 20 px mascot and what the agent is doing.
- * Labels are held for at least 700 ms and cross-fade so quick tool calls do not
- * flash past; the line fades out when streaming starts.
- */
-function StatusLine({
-  agent,
-  status,
-}: {
-  agent?: Agent
-  status: AgentStatus | null
-}) {
-  const [shown, setShown] = useState<AgentStatus | null>(status)
-  const [leaving, setLeaving] = useState(false)
-  const shownAt = useRef(performance.now())
-
-  useEffect(() => {
-    if (status) {
-      setLeaving(false)
-      if (shown === status) return
-      if (!shown) {
-        setShown(status)
-        shownAt.current = performance.now()
-        return
-      }
-      const wait = Math.max(
-        0,
-        STATUS_MIN_DWELL - (performance.now() - shownAt.current),
-      )
-      const timer = window.setTimeout(() => {
-        setShown(status)
-        shownAt.current = performance.now()
-      }, wait)
-      return () => window.clearTimeout(timer)
-    }
-
-    if (!shown) return
-    setLeaving(true)
-    const timer = window.setTimeout(() => {
-      setShown(null)
-      setLeaving(false)
-    }, STATUS_FADE)
-    return () => window.clearTimeout(timer)
-  }, [status, shown])
-
-  if (!shown) return null
-  const label = AGENT_STATUS[shown].label
-
-  return (
-    <div
-      className={`agent-status-line${leaving ? ' is-leaving' : ''}`}
-      role="status"
-    >
-      {agent ? <AgentAvatar agent={agent} status={shown} size={20} /> : null}
-      <span key={label} className="agent-status-text">
-        {label}
-      </span>
-    </div>
-  )
-}
-
-interface LiveTool {
-  name: string
-  result?: string
-  duration?: string
-}
-
 interface ChatViewProps {
   title: string
+  meta: string
   agent?: Agent
   agentStatus?: AgentStatus
-  /** Status line under the thread; null hides it. */
-  activity?: AgentStatus | null
-  /** True on the Agents tab: the empty state shows the agent's tagline. */
   agentChat?: boolean
+  tag?: string
   messages: ChatMessage[]
   pending: boolean
   model: string
+  activityDetail?: string
   modelGroups?: ModelGroup[]
   liveText?: string
-  liveTools?: LiveTool[]
-  sidebarOpen: boolean
-  onToggleSidebar: () => void
+  liveTools?: { name: string; result?: string; duration?: string }[]
   onOpenAgent?: () => void
   onModelChange?: (model: string) => void
   onSend: (text: string) => void
@@ -156,149 +52,199 @@ interface ChatViewProps {
 
 export function ChatView({
   title,
+  meta,
   agent,
   agentStatus = 'idle',
-  activity = null,
   agentChat = false,
+  tag,
   messages,
   pending,
   model,
+  activityDetail,
   modelGroups,
   liveText,
   liveTools,
-  sidebarOpen,
-  onToggleSidebar,
   onOpenAgent,
   onModelChange,
   onSend,
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const assistantName = agent?.name ?? 'Hermes'
-  const empty =
-    messages.length === 0 && !pending && !liveText && !liveTools?.length
+  const showHero =
+    agentChat &&
+    Boolean(agent) &&
+    !messages.some((message) => message.role === 'user') &&
+    !pending &&
+    !liveText
 
   useEffect(() => {
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [messages.length, activity, liveText, liveTools?.length])
+  }, [messages.length, pending, liveText, liveTools?.length])
 
   return (
-    <section className="chat-view">
-      {onOpenAgent ? (
-        <button
-          type="button"
-          className="chat-pill chat-pill-button"
-          aria-label={`Edit ${agent?.name ?? title}`}
-          aria-haspopup="dialog"
-          onClick={onOpenAgent}
-        >
-          {agent ? (
-            <AgentAvatar
-              agent={agent}
-              status={agentStatus}
-              size={20}
-              animated={false}
-            />
+    <>
+      <header className="chat-head">
+        {(() => {
+          const head = (
+            <>
+              {agent ? (
+                <span className="chat-head-avatar">
+                  <AgentAvatar
+                    agent={agent}
+                    status={agentStatus}
+                    size={34}
+                    animated
+                  />
+                </span>
+              ) : null}
+              <div className="chat-head-main">
+                <h1 className="t-h2">{title}</h1>
+                <div className="t-caption">{meta}</div>
+              </div>
+            </>
+          )
+          return agent && onOpenAgent ? (
+            <button
+              type="button"
+              className="chat-head-agent"
+              aria-label={`Edit ${agent.name}`}
+              aria-haspopup="dialog"
+              onClick={onOpenAgent}
+            >
+              {head}
+            </button>
+          ) : (
+            head
+          )
+        })()}
+        {tag ? <MonoTag>{tag}</MonoTag> : null}
+      </header>
+
+      {agent &&
+      (AGENT_STATUS[agentStatus].active ||
+        agentStatus === 'done' ||
+        agentStatus === 'error') ? (
+        <div className="agent-activity" role="status" aria-live="polite">
+          <span className="agent-activity-glyph">
+            <AgentStatusOrb agent={agent} status={agentStatus} size={34} />
+          </span>
+          <span className="agent-activity-label">
+            {AGENT_STATUS[agentStatus].label}
+          </span>
+          {activityDetail ? (
+            <span className="agent-activity-detail">{activityDetail}</span>
           ) : null}
-          <span className="chat-pill-name">{title}</span>
-          <ChevronRight
-            className="chat-pill-chevron"
-            size={16}
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-        </button>
-      ) : (
-        <div className="chat-pill">
-          {agent ? (
-            <AgentAvatar
-              agent={agent}
-              status={agentStatus}
-              size={20}
-              animated={false}
-            />
-          ) : null}
-          <span className="chat-pill-name">{title}</span>
         </div>
-      )}
-      {sidebarOpen ? null : <FloatingToggle onClick={onToggleSidebar} />}
+      ) : null}
 
       <div className="chat-scroll" ref={scrollRef}>
-        {empty ? (
-          <ChatEmpty
-            agent={agent}
-            status={agentStatus}
-            title={title}
-            line={
-              agentChat && agent ? agent.tagline : 'Write the first one below.'
-            }
-          />
-        ) : (
-          <div className="chat-thread">
-            {messages.map((message) =>
-              message.role === 'user' ? (
-                <UserMessage key={message.id}>
-                  {message.blocks
-                    .map((block) => (block.kind === 'text' ? block.text : ''))
-                    .join('\n')}
-                </UserMessage>
-              ) : (
-                <AssistantMessage
-                  key={message.id}
-                  name={assistantName}
-                  time={message.time}
-                >
-                  {message.blocks.map((block, index) => {
-                    if (block.kind === 'text') {
-                      return (
-                        <p key={index}>
-                          <RichText text={block.text} />
-                        </p>
+        <div className="chat-thread" aria-live="polite">
+          {showHero && agent ? (
+            <div className="agent-hero">
+              <span className="agent-hero-glyph">
+                <AgentStatusOrb
+                  agent={agent}
+                  status={agentStatus}
+                  size={88}
+                />
+              </span>
+              <div className="agent-hero-main">
+                <div className="t-h2">{agent.name}</div>
+                <div className="t-caption">{agent.role}</div>
+                <div className="agent-hero-status">
+                  <span
+                    className={`agent-activity-dot${
+                      agentStatus === 'error'
+                        ? ' is-error'
+                        : agentStatus === 'done'
+                          ? ' is-done'
+                          : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {AGENT_STATUS[agentStatus].label}
+                </div>
+                <p className="t-body agent-hero-copy">{agent.greeting}</p>
+              </div>
+            </div>
+          ) : (
+            <>
+              {messages.length === 0 ? (
+                <div className="empty chat-empty">
+                  <MessageSquare size={32} strokeWidth={1.5} />
+                  <div className="t-body">No messages yet</div>
+                  <div className="t-caption">Write the first one below.</div>
+                </div>
+              ) : null}
+
+              {messages.map((message) =>
+                message.role === 'user' ? (
+                  <UserMessage key={message.id}>
+                    {message.blocks
+                      .map((block) =>
+                        block.kind === 'text' ? block.text : '',
                       )
-                    }
-                    if (block.kind === 'tool') {
+                      .join('\n')}
+                  </UserMessage>
+                ) : (
+                  <AssistantMessage
+                    key={message.id}
+                    name={assistantName}
+                    time={message.time}
+                  >
+                    {message.blocks.map((block, index) => {
+                      if (block.kind === 'text') {
+                        return (
+                          <p key={index}>
+                            <RichText text={block.text} />
+                          </p>
+                        )
+                      }
+                      if (block.kind === 'tool') {
+                        return (
+                          <ToolRow
+                            key={index}
+                            name={block.name}
+                            result={block.result}
+                            duration={block.duration}
+                          />
+                        )
+                      }
                       return (
-                        <ToolRow
+                        <CodeBlock
                           key={index}
-                          name={block.name}
-                          result={block.result}
-                          duration={block.duration}
+                          language={block.language}
+                          code={block.code}
                         />
                       )
-                    }
-                    return (
-                      <CodeBlock
-                        key={index}
-                        language={block.language}
-                        code={block.code}
-                      />
-                    )
-                  })}
-                </AssistantMessage>
-              ),
-            )}
+                    })}
+                  </AssistantMessage>
+                ),
+              )}
+            </>
+          )}
 
-            {liveText || liveTools?.length ? (
-              <AssistantMessage name={assistantName}>
-                {liveText ? (
-                  <p>
-                    <RichText text={liveText} />
-                  </p>
-                ) : null}
-                {liveTools?.map((tool, index) => (
-                  <ToolRow
-                    key={index}
-                    name={tool.name}
-                    result={tool.result}
-                    duration={tool.duration}
-                  />
-                ))}
-              </AssistantMessage>
-            ) : null}
+          {liveText || liveTools?.length ? (
+            <AssistantMessage name={assistantName}>
+              {liveText ? (
+                <p>
+                  <RichText text={liveText} />
+                </p>
+              ) : null}
+              {liveTools?.map((tool, index) => (
+                <ToolRow
+                  key={index}
+                  name={tool.name}
+                  result={tool.result}
+                  duration={tool.duration}
+                />
+              ))}
+            </AssistantMessage>
+          ) : null}
 
-            <StatusLine agent={agent} status={activity} />
-          </div>
-        )}
+          {pending ? <Streaming /> : null}
+        </div>
       </div>
 
       <div className="chat-foot">
@@ -311,8 +257,11 @@ export function ChatView({
             onModelChange={onModelChange}
             onSend={onSend}
           />
+          <div className="chat-hint">
+            Enter sends · Shift + Enter adds a line
+          </div>
         </div>
       </div>
-    </section>
+    </>
   )
 }

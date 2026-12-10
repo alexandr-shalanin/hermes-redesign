@@ -58,3 +58,34 @@ export function AgentAvatar({
     />
   )
 }
+
+/** The same mascot as an inline status glyph (used next to status text). */
+export function AgentStatusOrb({
+  agent,
+  status,
+  size = 18,
+  animated = true,
+}: {
+  agent: Agent
+  status: AgentStatus
+  size?: number
+  animated?: boolean
+}) {
+  const info = AGENT_STATUS[status]
+  const isOrb = info.motion.startsWith('orb-')
+  return (
+    <Mascot
+      look={agent.mascot}
+      motion={info.motion}
+      expression={info.expression}
+      size={size}
+      animated={animated}
+      decorative
+      portrait
+      minDotRadius={isOrb ? 4.5 : 0}
+      opacityScale={isOrb ? 2.2 : 1}
+      label={`${agent.name} status`}
+      className="agent-orb"
+    />
+  )
+}

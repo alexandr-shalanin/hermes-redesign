@@ -9,7 +9,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
-import { AccountRow } from './AccountRow'
+import { SidebarFooter } from './ChatsSidebar'
 import { AgentAvatar } from './AgentAvatar'
 import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
@@ -26,7 +26,6 @@ interface AgentsSidebarProps {
   onToggleHidden: (id: string) => void
   onRequestDeleteAgent: (agent: Agent) => void
   onCreateAgent: () => void
-  onOpenSettings: () => void
 }
 
 interface MenuState {
@@ -48,7 +47,6 @@ export function AgentsSidebar({
   onToggleHidden,
   onRequestDeleteAgent,
   onCreateAgent,
-  onOpenSettings,
 }: AgentsSidebarProps) {
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState<MenuState | null>(null)
@@ -124,7 +122,7 @@ export function AgentsSidebar({
         <button
           type="button"
           className={`agent-item${selected ? ' is-selected' : ''}${agent.hidden ? ' is-hidden-agent' : ''}`}
-          aria-current={selected ? 'true' : undefined}
+          aria-current={selected ? 'page' : undefined}
           onClick={() => {
             setMenu(null)
             onSelectAgent(agent.id)
@@ -150,10 +148,13 @@ export function AgentsSidebar({
 
   return (
     <aside
+      id="agents-sidebar"
       className={`sidebar app-sidebar${open ? ' is-open' : ' is-collapsed'}`}
       aria-label="Agents"
+      inert={!open}
     >
-      <div className="sidebar-head agents-head">
+      <div className="sidebar-head" aria-hidden="true" />
+      <div className="agents-head">
         <div className="field-wrap agent-search">
           <Search size={15} strokeWidth={1.5} />
           <input
@@ -212,7 +213,7 @@ export function AgentsSidebar({
         ) : null}
       </div>
 
-      <AccountRow onOpenSettings={onOpenSettings} />
+      <SidebarFooter />
 
       {menu ? (
         <div

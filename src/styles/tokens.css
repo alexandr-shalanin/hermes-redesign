@@ -7,26 +7,26 @@
   color-scheme: dark;
 
   /* Surfaces */
-  --bg: #000000;
-  --bg-elevated: #0b0b0c;
-  --surface-1: #121214;
-  --surface-2: #18181b;
-  --surface-3: #202024;
+  --bg: #232326;
+  --bg-elevated: #1c1c1f;
+  --surface-1: #2b2b2f;
+  --surface-2: #303035;
+  --surface-3: #3a3a40;
 
   /* Lines */
-  --border: rgba(255, 255, 255, 0.06);
-  --border-strong: rgba(255, 255, 255, 0.1);
-  --border-emphasis: rgba(255, 255, 255, 0.16);
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --border-emphasis: rgba(255, 255, 255, 0.22);
 
   /* Text */
-  --text-1: #f5f5f7;
-  --text-2: #a1a1a6;
-  --text-3: #6e6e73;
-  --text-4: #48484a;
+  --text-1: #efeff1;
+  --text-2: #bdbdc4;
+  --text-3: #a1a1aa;
+  --text-4: #686870;
 
   /* Inverted (primary) */
-  --inverse-bg: #f5f5f7;
-  --inverse-text: #0a0a0a;
+  --inverse-bg: #efeff1;
+  --inverse-text: #252529;
 
   /* Focus */
   --focus-ring: rgba(255, 255, 255, 0.35);
@@ -42,9 +42,11 @@
   --mascot-eye: #0a0a0c;
 
   /* Type */
-  --font-sans: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont,
-    system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-ui: "Anthropic Sans", "Golos Text Cyrillic", "Source Sans 3 Variable", system-ui, sans-serif;
+  --font-message: "Anthropic Serif", "Noto Serif Cyrillic", "Source Serif 4 Variable", Georgia, serif;
+  --weight-text: 500;
+  --weight-label: 600;
+  --weight-heading: 650;
 
   /* Geometry */
   --r-xs: 6px;
@@ -76,7 +78,7 @@
 
   --text-1: #0a0a0a;
   --text-2: #5c5c61;
-  --text-3: #8e8e93;
+  --text-3: #707077;
   --text-4: #c7c7cc;
 
   --inverse-bg: #0a0a0a;
@@ -99,6 +101,7 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  font-family: var(--font-ui);
 }
 
 body {
@@ -106,12 +109,9 @@ body {
   min-height: 100vh;
   background: var(--bg);
   color: var(--text-1);
-  font-family: var(--font-sans);
   font-size: 14px;
   line-height: 21px;
-  font-weight: 400;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  font-weight: var(--weight-text);
   text-rendering: optimizeLegibility;
 }
 
@@ -189,7 +189,7 @@ svg {
 .t-display {
   font-size: 32px;
   line-height: 38px;
-  font-weight: 600;
+  font-weight: var(--weight-heading);
   letter-spacing: -0.01em;
   color: var(--text-1);
 }
@@ -197,7 +197,7 @@ svg {
 .t-h1 {
   font-size: 24px;
   line-height: 30px;
-  font-weight: 600;
+  font-weight: var(--weight-heading);
   letter-spacing: -0.01em;
   color: var(--text-1);
 }
@@ -205,57 +205,56 @@ svg {
 .t-h2 {
   font-size: 19px;
   line-height: 26px;
-  font-weight: 600;
+  font-weight: var(--weight-heading);
   color: var(--text-1);
 }
 
 .t-h3 {
   font-size: 15px;
   line-height: 20px;
-  font-weight: 600;
+  font-weight: var(--weight-heading);
   color: var(--text-1);
 }
 
 .t-body {
   font-size: 14px;
   line-height: 21px;
-  font-weight: 400;
+  font-weight: var(--weight-text);
   color: var(--text-1);
 }
 
 .t-body-2 {
   font-size: 14px;
   line-height: 21px;
-  font-weight: 400;
+  font-weight: var(--weight-text);
   color: var(--text-2);
 }
 
 .t-label {
   font-size: 13px;
   line-height: 18px;
-  font-weight: 500;
+  font-weight: var(--weight-label);
   color: var(--text-2);
 }
 
 .t-caption {
   font-size: 12px;
   line-height: 16px;
-  font-weight: 400;
+  font-weight: var(--weight-text);
   color: var(--text-3);
 }
 
 .t-mono {
-  font-family: var(--font-mono);
   font-size: 13px;
   line-height: 20px;
-  font-weight: 400;
+  font-weight: var(--weight-text);
   color: var(--text-1);
 }
 
 .t-eyebrow {
   font-size: 11px;
   line-height: 14px;
-  font-weight: 500;
+  font-weight: var(--weight-label);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-3);
@@ -270,7 +269,7 @@ svg {
  * ------------------------------------------------------------------ */
 
 .glass {
-  background: rgba(22, 22, 26, 0.55);
+  background: rgba(42, 42, 46, 0.9);
   -webkit-backdrop-filter: blur(24px) saturate(140%);
   backdrop-filter: blur(24px) saturate(140%);
   border: 1px solid rgba(255, 255, 255, 0.08);
