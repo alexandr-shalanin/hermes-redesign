@@ -10,7 +10,7 @@ interface AgentAvatarProps {
   animated?: boolean
   lively?: boolean
   /** Follow the pointer with the eyes; `row` activates over the whole list row. */
-  followCursor?: 'self' | 'row'
+  followCursor?: 'self' | 'row' | 'panel'
   className?: string
 }
 
@@ -50,7 +50,13 @@ export function AgentAvatar({
       animated={animated ?? info.active}
       lively={lively}
       followCursor={Boolean(followCursor)}
-      followZone={followCursor === 'row' ? '.agent-item' : undefined}
+      followZone={
+        followCursor === 'row'
+          ? '.agent-item'
+          : followCursor === 'panel'
+            ? '.agent-panel'
+            : undefined
+      }
       decorative
       portrait
       label={`${agent.name} mascot`}

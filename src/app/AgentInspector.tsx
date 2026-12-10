@@ -159,7 +159,7 @@ export function AgentInspector({
                 status={status}
                 size={104}
                 animated={false}
-                followCursor="self"
+                followCursor="panel"
               />
               <span className="agent-avatar-veil" aria-hidden="true">
                 <Pencil size={26} strokeWidth={2} />

@@ -66,6 +66,7 @@ export function ChatView({
   const scrollRef = useRef<HTMLDivElement>(null)
   const assistantName = agent?.name ?? 'Hermes'
   const [draft, setDraft] = useState('')
+  const [attachments, setAttachments] = useState<File[]>([])
   const chatModel: ChatModel = {
     id: model,
     label: model === 'hermes-agent' ? 'Default model' : model,
@@ -208,15 +209,14 @@ export function ChatView({
           <ChatComposer
             value={draft}
             onChange={setDraft}
-            attachments={[]}
-            onFilesChange={() => {}}
+            attachments={attachments}
+            onFilesChange={setAttachments}
             onDictation={(text) =>
               setDraft((current) => (current ? `${current} ${text}` : text))
             }
             model={chatModel}
             modelGroups={modelGroups ?? []}
             showOrchestrator={false}
-            showAttachments={false}
             changingModel={false}
             refreshingModels={false}
             blocked={pending}
@@ -229,6 +229,7 @@ export function ChatView({
               if (!next) return
               onSend(next)
               setDraft('')
+              setAttachments([])
             }}
             onStop={() => {}}
           />
