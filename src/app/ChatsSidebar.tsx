@@ -1,22 +1,11 @@
 import { useEffect, useRef } from 'react'
 import {
   ChevronDown,
-  Palette,
   Plus,
 } from 'lucide-react'
 import { ChatActionsMenu } from './ChatActions'
 import type { Chat, Project } from './data'
 
-export function SidebarFooter() {
-  return (
-    <div className="side-foot">
-      <a className="side-link" href="/styleguide">
-        <Palette size={14} strokeWidth={1.5} />
-        Design system
-      </a>
-    </div>
-  )
-}
 
 interface ChatsSidebarProps {
   open: boolean

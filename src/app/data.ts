@@ -198,61 +198,6 @@ export const AGENTS: Agent[] = [
     initialStatus: 'idle',
     mascot: mascot('cercle', '#2563eb', 'capsule', 'neutre'),
   },
-  {
-    id: 'ada',
-    name: 'Ada',
-    role: 'Code & diffs',
-    tagline: 'Reads files and diffs, then writes the short version.',
-    greeting:
-      'I read files and diffs, then write the short version. Point me at a folder and I will start there.',
-    initialStatus: 'reading',
-    demoWork: 'reading',
-    mascot: mascot('galet', '#2fbfa0', 'star', 'attentif'),
-  },
-  {
-    id: 'scout',
-    name: 'Scout',
-    role: 'Web & sources',
-    tagline: 'Searches the web and brings back sources.',
-    greeting:
-      'I search the web and the local archive, then bring back sources without the noise.',
-    initialStatus: 'searching',
-    demoWork: 'searching',
-    mascot: mascot('goutte', '#f0b429', 'sparkle', 'curieux'),
-  },
-  {
-    id: 'local',
-    name: 'Local',
-    role: 'On-device',
-    tagline: 'Runs the local model on this machine.',
-    greeting:
-      'This agent runs on your machine with the local model. Nothing leaves the device.',
-    local: true,
-    initialStatus: 'thinking',
-    demoWork: 'thinking',
-    mascot: mascot('capsule', '#8b5cf6', 'round', 'concentre'),
-  },
-  {
-    id: 'iris',
-    name: 'Iris',
-    role: 'Writing',
-    tagline: 'Turns notes into prose and keeps the voice even.',
-    greeting:
-      'I turn notes into prose and keep the voice even. Give me an outline or a rough draft.',
-    initialStatus: 'composing',
-    demoWork: 'composing',
-    mascot: mascot('fleur5', '#e152b0', 'flower6', 'reveur', true),
-  },
-  {
-    id: 'nova',
-    name: 'Nova',
-    role: 'Research',
-    tagline: 'Maps a question into threads, then chases the edges.',
-    greeting:
-      'I map a question into threads, then chase the edges. Ask me something broad.',
-    initialStatus: 'idle',
-    mascot: mascot('etoile5', '#e8483f', 'star4', 'excite'),
-  },
 ]
 
 /** Threads keyed by chat id. Chats without an entry start empty. */

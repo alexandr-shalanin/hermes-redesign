@@ -9,7 +9,6 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
-import { SidebarFooter } from './ChatsSidebar'
 import { AgentAvatar } from './AgentAvatar'
 import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
@@ -213,7 +212,6 @@ export function AgentsSidebar({
         ) : null}
       </div>
 
-      <SidebarFooter />
 
       {menu ? (
         <div

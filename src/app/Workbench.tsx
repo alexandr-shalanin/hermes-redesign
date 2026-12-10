@@ -140,15 +140,6 @@ function makeInitialThreads(): Record<string, ChatMessage[]> {
   for (const [id, messages] of Object.entries(THREADS)) {
     initial[`chat:${id}`] = messages
   }
-  for (const agent of AGENTS) {
-    initial[`agent:${agent.id}`] = [
-      {
-        id: `greet-${agent.id}`,
-        role: 'assistant',
-        blocks: [{ kind: 'text', text: agent.greeting }],
-      },
-    ]
-  }
   return initial
 }
 
@@ -1835,12 +1826,10 @@ export function Workbench() {
               <ChatView
                 key={threadKey}
                 title={activeAgent.name}
-                meta={activeAgent.role}
                 agent={activeAgent}
                 agentStatus={activeAgentStatus}
                 activityDetail={activeAgent.id === chatAgent.id ? agentDetail ?? undefined : undefined}
                 agentChat
-                tag={activeAgent.local ? 'local' : undefined}
                 messages={messages}
                 pending={pendingKey === threadKey}
                 model={model}

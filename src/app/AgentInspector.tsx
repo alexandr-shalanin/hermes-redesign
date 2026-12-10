@@ -165,9 +165,6 @@ export function AgentInspector({
                 <Pencil size={26} strokeWidth={2} />
               </span>
             </button>
-            <span className="agent-avatar-tip" aria-hidden="true">
-              Edit avatar
-            </span>
           </div>
 
           <InlineName

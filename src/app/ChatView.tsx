@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { MessageSquare } from 'lucide-react'
+import { ChevronRight, MessageSquare } from 'lucide-react'
 import {
   AssistantMessage,
   CodeBlock,
@@ -9,7 +9,6 @@ import {
   UserMessage,
 } from '../ui/Chat'
 import { Composer } from '../ui/Composer'
-import { MonoTag } from '../ui/Badge'
 import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
 import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
@@ -33,11 +32,9 @@ function RichText({ text }: { text: string }) {
 
 interface ChatViewProps {
   title: string
-  meta: string
   agent?: Agent
   agentStatus?: AgentStatus
   agentChat?: boolean
-  tag?: string
   messages: ChatMessage[]
   pending: boolean
   model: string
@@ -52,11 +49,9 @@ interface ChatViewProps {
 
 export function ChatView({
   title,
-  meta,
   agent,
   agentStatus = 'idle',
   agentChat = false,
-  tag,
   messages,
   pending,
   model,
@@ -70,12 +65,6 @@ export function ChatView({
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const assistantName = agent?.name ?? 'Hermes'
-  const showHero =
-    agentChat &&
-    Boolean(agent) &&
-    !messages.some((message) => message.role === 'user') &&
-    !pending &&
-    !liveText
 
   useEffect(() => {
     const el = scrollRef.current
@@ -84,42 +73,36 @@ export function ChatView({
 
   return (
     <>
-      <header className="chat-head">
-        {(() => {
-          const head = (
-            <>
-              {agent ? (
-                <span className="chat-head-avatar">
-                  <AgentAvatar
-                    agent={agent}
-                    status={agentStatus}
-                    size={34}
-                    animated
-                  />
-                </span>
-              ) : null}
-              <div className="chat-head-main">
-                <h1 className="t-h2">{title}</h1>
-                <div className="t-caption">{meta}</div>
-              </div>
-            </>
-          )
-          return agent && onOpenAgent ? (
-            <button
-              type="button"
-              className="chat-head-agent"
-              aria-label={`Edit ${agent.name}`}
-              aria-haspopup="dialog"
-              onClick={onOpenAgent}
-            >
-              {head}
-            </button>
-          ) : (
-            head
-          )
-        })()}
-        {tag ? <MonoTag>{tag}</MonoTag> : null}
-      </header>
+      {agentChat && agent && onOpenAgent ? (
+        <button
+          type="button"
+          className="chat-pill chat-pill-button"
+          aria-label={`Edit ${agent.name}`}
+          aria-haspopup="dialog"
+          onClick={onOpenAgent}
+        >
+          <AgentAvatar
+            agent={agent}
+            status={agentStatus}
+            size={20}
+            animated={false}
+          />
+          <span className="chat-pill-name">{title}</span>
+          <ChevronRight
+            className="chat-pill-chevron"
+            size={16}
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+        </button>
+      ) : (
+        <header className="chat-head">
+          <h1 className="t-h2">{title}</h1>
+        </header>
+      )}
+      {agentChat && agent && onOpenAgent ? (
+        <div className="chat-pill-spacer" aria-hidden="true" />
+      ) : null}
 
       {agent &&
       (AGENT_STATUS[agentStatus].active ||
@@ -140,36 +123,6 @@ export function ChatView({
 
       <div className="chat-scroll" ref={scrollRef}>
         <div className="chat-thread" aria-live="polite">
-          {showHero && agent ? (
-            <div className="agent-hero">
-              <span className="agent-hero-glyph">
-                <AgentStatusOrb
-                  agent={agent}
-                  status={agentStatus}
-                  size={88}
-                />
-              </span>
-              <div className="agent-hero-main">
-                <div className="t-h2">{agent.name}</div>
-                <div className="t-caption">{agent.role}</div>
-                <div className="agent-hero-status">
-                  <span
-                    className={`agent-activity-dot${
-                      agentStatus === 'error'
-                        ? ' is-error'
-                        : agentStatus === 'done'
-                          ? ' is-done'
-                          : ''
-                    }`}
-                    aria-hidden="true"
-                  />
-                  {AGENT_STATUS[agentStatus].label}
-                </div>
-                <p className="t-body agent-hero-copy">{agent.greeting}</p>
-              </div>
-            </div>
-          ) : (
-            <>
               {messages.length === 0 ? (
                 <div className="empty chat-empty">
                   <MessageSquare size={32} strokeWidth={1.5} />
@@ -222,8 +175,6 @@ export function ChatView({
                   </AssistantMessage>
                 ),
               )}
-            </>
-          )}
 
           {liveText || liveTools?.length ? (
             <AssistantMessage name={assistantName}>
