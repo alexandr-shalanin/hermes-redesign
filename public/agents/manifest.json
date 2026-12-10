@@ -1,0 +1,66 @@
+{
+  "source": "Maskot (https://maskot.plinka.eu), MIT",
+  "agentCount": 6,
+  "agents": [
+    {
+      "id": "hermes",
+      "name": "Hermes",
+      "role": "Orchestrator",
+      "file": "/agents/hermes.svg",
+      "color": "#2563eb",
+      "shape": "cercle",
+      "eyes": "capsule",
+      "expression": "neutre"
+    },
+    {
+      "id": "ada",
+      "name": "Ada",
+      "role": "Code & diffs",
+      "file": "/agents/ada.svg",
+      "color": "#2fbfa0",
+      "shape": "galet",
+      "eyes": "star",
+      "expression": "attentif"
+    },
+    {
+      "id": "scout",
+      "name": "Scout",
+      "role": "Web & sources",
+      "file": "/agents/scout.svg",
+      "color": "#f0b429",
+      "shape": "goutte",
+      "eyes": "sparkle",
+      "expression": "curieux"
+    },
+    {
+      "id": "local",
+      "name": "Local",
+      "role": "On-device",
+      "file": "/agents/local.svg",
+      "color": "#8b5cf6",
+      "shape": "capsule",
+      "eyes": "round",
+      "expression": "concentre"
+    },
+    {
+      "id": "iris",
+      "name": "Iris",
+      "role": "Writing",
+      "file": "/agents/iris.svg",
+      "color": "#e152b0",
+      "shape": "fleur5",
+      "eyes": "flower6",
+      "expression": "reveur"
+    },
+    {
+      "id": "nova",
+      "name": "Nova",
+      "role": "Research",
+      "file": "/agents/nova.svg",
+      "color": "#e8483f",
+      "shape": "etoile5",
+      "eyes": "star4",
+      "expression": "excite"
+    }
+  ]
+}

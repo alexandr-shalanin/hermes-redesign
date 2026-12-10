@@ -25,7 +25,32 @@ Vite serves the app on `http://localhost:5173` (strict port).
 ```bash
 npx tsc --noEmit
 npm run build
+npm run export:agents
 ```
+
+`export:agents` writes one static SVG per agent into `public/agents/` from the
+mascot engine. It is the only generated-asset step.
+
+## Agent mascots
+
+The Agents tab uses the open-source [Maskot](https://maskot.plinka.eu) engine
+([ExtraBinoss/Maskot](https://github.com/ExtraBinoss/Maskot), MIT). Six agent
+personas have their own silhouette, eyes, palette and expression:
+
+`Hermes`, `Ada`, `Scout`, `Local`, `Iris`, `Nova`.
+
+![Agents tab with the Scout mascot and a searching status](docs/agents.jpg)
+
+- The header avatar and the Agents sidebar show the live mascot.
+- The hero card and the status strip under the header animate the current
+  activity using Maskot motion states (thinking dots, searching/working orbs,
+  composing, alert, wink).
+- Statuses include a readable label (`Searching the web`, `Reading files`,
+  `Running a command`, `Composing the answer`, `Done`, `Needs attention`) and a
+  live glyph. In a real Hermes chat the status is driven by socket events and
+  tool names; the other demo agents keep sample activity.
+- Static exports live in `public/agents/*.svg` with a manifest. The engine source
+  and notices are in `src/mascot/`.
 
 ## Connect a real Hermes backend
 
@@ -85,6 +110,11 @@ that work is not in this repo yet.
 - **Rename / fork / delete** — `session.title`, `session.branch_whole`,
   `session.close` + `session.delete`. Same inline rename and confirmation UI as
   in demo mode.
+- **Agent presence** — the Agents header and sidebar render animated
+  mascot avatars. The Hermes agent's status follows real socket events
+  (`message.start`, `tool.start`, `message.delta`, `message.complete`,
+  `gateway.closed`); the status strip shows the matching Maskot motion and the
+  sidebar shows the label.
 - **Connection** — real `GET /api/status` + authenticated session read, real
   model list for the active session.
 - **Theme** — System / Light / Dark, persisted in `localStorage` under
@@ -100,8 +130,12 @@ that work is not in this repo yet.
 
 ## What is still mock or missing
 
-- **Agents tab** is still mock data. Agent management (profiles, SOUL, model) is
-  the next workstream.
+- **Agents tab** uses a six-agent demo roster (`Hermes`, `Ada`, `Scout`,
+  `Local`, `Iris`, `Nova`). Agent management (profiles, SOUL, model,
+  create/delete) is the next workstream. The mascots, expressions and animated
+  statuses are real UI; the roster itself is not backed by Hermes profiles yet.
+  In live chat, statuses are driven by the Hermes gateway; the other agents keep
+  sample activity so the states remain visible.
 - **Approvals / clarify / steer** cards are not wired. A tool that needs
   approval can leave a turn waiting; the next chat workstream should listen for
   server→client requests on the socket.
@@ -123,11 +157,14 @@ src/
   app/
     Workbench.tsx          shell state, live connection, chat send/mutations
     ChatsSidebar.tsx       projects, loose chats, search, row menu, rename
-    AgentsSidebar.tsx      agents list + avatar
-    ChatView.tsx           transcript, live stream, composer
+    AgentsSidebar.tsx      agent roster, animated avatars, status labels
+    AgentAvatar.tsx        mascot avatar + status glyph
+    agentStatus.ts         Hermes activity → Maskot motion/expression
+    ChatView.tsx           transcript, live stream, composer, status strip
     SettingsView.tsx       connection, token, theme, disconnect
     AppRail.tsx            Chats / Agents / Settings / theme
-    data.ts                demo projects, agents, threads, model groups
+    data.ts                demo projects, agent mascot looks, threads, models
+  mascot/                  Maskot engine (MIT), player and SVG renderer
   lib/
     hermes.ts              REST + JSON-RPC client, session/tree types
     useTheme.ts            three-way theme preference
@@ -135,7 +172,7 @@ src/
   styles/
     tokens.css             CSS variables and .glass
     components.css         component styles
-    app.css                app shell and settings
+    app.css                app shell, settings, mascots, statuses
 ```
 
 ## Handoff notes
@@ -150,7 +187,21 @@ The chat tab is ready for someone to continue. The most useful next steps:
    gateway token in the OS keychain.
 
 Agents are the parallel workstream: profiles via `/api/profiles`, SOUL and model
-endpoints, then routing agent chats through the corresponding profile.
+endpoints, then routing agent chats through the corresponding profile. The
+mascot roster is already the visual layer; the next step is binding it to real
+profiles and their event streams.
+
+## Credits
+
+- **Maskot** by ExtraBinoss — mascot engine, silhouettes, eyes, expressions,
+  motion states. MIT. Source: https://github.com/ExtraBinoss/Maskot
+- **Bloub** by Jérémy Perret and **Beam** — the original SVG mascot engine.
+- **Thinking Orbs** by Jakub Antalik — orb geometry and presets.
+- **Grok bot** by xAI — the original character idea and visual inspiration.
+  Maskot and this client are independent, unaffiliated projects.
+
+Full notices: `src/mascot/NOTICE.txt`, `src/mascot/LICENSE.md`, and the license
+files under `src/mascot/engine/` and `src/mascot/thinking-orbs/`.
 
 ## Notes
 

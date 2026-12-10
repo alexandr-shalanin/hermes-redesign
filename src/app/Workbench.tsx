@@ -20,6 +20,8 @@ import { ChatsView } from './ChatsView'
 import { ChatWorkspace, workspaceUrl } from './ChatWorkspace'
 import { DEMO_CHAT_MODELS, demoReply } from './chatDemo'
 import { RenameChatDialog } from './ChatActions'
+import { statusForTool } from './agentStatus'
+import type { AgentStatus } from './agentStatus'
 import { SettingsView } from './SettingsView'
 import { SidebarResizeHandle, useSidebarWidth } from './SidebarResizeHandle'
 import type { ConnectionState } from './SettingsView'
@@ -64,7 +66,6 @@ interface ChatTurn extends ChatRun {
   chatId: string
   userMessage: ChatMessage
   files: File[]
-  restoreDraft: boolean
   orchestrating: boolean
   text: string
   tools: Extract<MessageBlock, { kind: 'tool' }>[]
@@ -257,6 +258,11 @@ export function Workbench() {
   const [selectedChatId, setSelectedChatId] = useState<string | null>(() => opensDemo() ? null : 'nav')
   const [selectedAgentId, setSelectedAgentId] = useState(AGENTS[0].id)
   const [pendingKey, setPendingKey] = useState<string | null>(null)
+  const [agentStatuses, setAgentStatuses] = useState<
+    Record<string, AgentStatus>
+  >(() =>
+    Object.fromEntries(AGENTS.map((agent) => [agent.id, agent.initialStatus])),
+  )
   const [chatModels, setChatModels] = useState<Record<string, string>>({})
   const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({})
   const [chatFiles, setChatFiles] = useState<Record<string, File[]>>({})
@@ -281,6 +287,7 @@ export function Workbench() {
   const [workspaceFiles, setWorkspaceFiles] = useState<Record<string, WorkspaceFile[]>>({})
   const [workspacePreviews, setWorkspacePreviews] = useState<Record<string, string>>({})
   const [chatTurn, setChatTurn] = useState<ChatTurn | null>(null)
+  const [agentDetail, setAgentDetail] = useState<string | null>(null)
   const [historyError, setHistoryError] = useState<{ id: string; message: string } | null>(null)
   const [historyAttempt, setHistoryAttempt] = useState(0)
 
@@ -296,6 +303,7 @@ export function Workbench() {
   const [savedAt, setSavedAt] = useState<string | null>(null)
 
   const timers = useRef<number[]>([])
+  const statusTimers = useRef<Record<string, number>>({})
   const gatewayRef = useRef<HermesGateway | null>(null)
   const runtimeRef = useRef<Map<string, string>>(new Map())
   const contextReads = useRef(new Map<string, symbol>())
@@ -308,9 +316,13 @@ export function Workbench() {
 
   useEffect(() => {
     const pendingTimers = timers.current
+    const pendingStatusTimers = statusTimers.current
     return () => {
       for (const timer of pendingTimers) window.clearTimeout(timer)
       window.clearTimeout(turnRef.current?.timer)
+      for (const timer of Object.values(pendingStatusTimers)) {
+        window.clearTimeout(timer)
+      }
       gatewayRef.current?.close()
     }
   }, [])
@@ -340,6 +352,8 @@ export function Workbench() {
 
   const activeAgent =
     AGENTS.find((agent) => agent.id === selectedAgentId) ?? AGENTS[0]
+  const chatAgent = AGENTS.find((agent) => agent.id === 'hermes') ?? AGENTS[0]
+  const activeAgentStatus = agentStatuses[activeAgent.id] ?? 'idle'
   const threadKey =
     tab === 'agents'
       ? `agent:${activeAgent.id}`
@@ -350,7 +364,7 @@ export function Workbench() {
       liveModels?.model ||
       'hermes-agent'
     : chatModels[threadKey] ??
-      (tab === 'agents' && activeAgent.glyph === 'cpu'
+      (tab === 'agents' && activeAgent.local
         ? 'local/qwen3-8b'
         : 'hermes-agent')
   const modelGroups = useMemo<ModelGroup[]>(() => {
@@ -430,7 +444,7 @@ export function Workbench() {
     blocks.push(...turn.tools)
     if (options.error) blocks.push({ kind: 'text', text: options.error })
 
-    const restoreDraft = options.restoreDraft && turn.restoreDraft
+    const { restoreDraft } = options
     if (restoreDraft) {
       const firstBlock = turn.userMessage.blocks[0]
       if (firstBlock?.kind === 'text') {
@@ -462,6 +476,34 @@ export function Workbench() {
     })
     turnRef.current = null
     setChatTurn(null)
+    if (live) {
+      updateAgentStatus(chatAgent.id, status === 'Failed' ? 'error' : status === 'Completed' ? 'done' : 'idle')
+      setAgentDetail(null)
+    }
+  }
+
+  function updateAgentStatus(
+    agentId: string,
+    status: AgentStatus,
+    autoIdle = true,
+  ) {
+    const existing = statusTimers.current[agentId]
+    if (existing) {
+      window.clearTimeout(existing)
+      delete statusTimers.current[agentId]
+    }
+    setAgentStatuses((current) =>
+      current[agentId] === status ? current : { ...current, [agentId]: status },
+    )
+    if (autoIdle && (status === 'done' || status === 'error')) {
+      statusTimers.current[agentId] = window.setTimeout(
+        () => {
+          setAgentStatuses((current) => ({ ...current, [agentId]: 'idle' }))
+          delete statusTimers.current[agentId]
+        },
+        status === 'done' ? 2600 : 5000,
+      )
+    }
   }
 
   function handleGatewayEvent(raw: unknown) {
@@ -479,6 +521,9 @@ export function Workbench() {
           error: 'The gateway disconnected before the response finished.',
           restoreDraft: !turn.dispatched,
         })
+      } else {
+        updateAgentStatus(chatAgent.id, 'error')
+        setAgentDetail(null)
       }
       setConnection((current) =>
         current.kind === 'checking'
@@ -522,6 +567,14 @@ export function Workbench() {
 
     if (type === 'message.start' && turn.stage !== 'Stopping') {
       turn.stage = turn.orchestrating ? 'Consulting models' : 'Thinking'
+      updateAgentStatus(chatAgent.id, 'thinking')
+      setAgentDetail(null)
+    } else if (type === 'thinking.delta' || type === 'reasoning.delta' || type === 'reasoning.available') {
+      if (turn.stage !== 'Stopping') {
+        updateAgentStatus(chatAgent.id, 'thinking')
+        setAgentDetail(null)
+      }
+      return
     } else if (type === 'moa.progress' && turn.stage !== 'Stopping') {
       turn.orchestrating = true
       turn.stage = 'Consulting models'
@@ -537,10 +590,16 @@ export function Workbench() {
       const delta = typeof payload.text === 'string' ? payload.text : ''
       if (!delta) return
       turn.text += delta
-      if (turn.stage !== 'Stopping') turn.stage = 'Writing'
+      if (turn.stage !== 'Stopping') {
+        turn.stage = 'Writing'
+        updateAgentStatus(chatAgent.id, 'composing')
+        setAgentDetail(null)
+      }
     } else if ((type === 'tool.start' || type === 'tool.progress') && turn.stage !== 'Stopping') {
       turn.stage = 'Using tool'
       turn.tool = typeof payload.name === 'string' ? payload.name : undefined
+      updateAgentStatus(chatAgent.id, turn.tool ? statusForTool(turn.tool) : 'working')
+      setAgentDetail(turn.tool ?? null)
     } else if (type === 'tool.complete') {
       const result =
         typeof payload.summary === 'string'
@@ -554,7 +613,11 @@ export function Workbench() {
         result: result.replace(/\s+/g, ' ').slice(0, 140),
         duration: typeof payload.duration_s === 'number' ? payload.duration_s.toFixed(1) + 's' : '',
       }]
-      if (turn.stage !== 'Stopping') turn.stage = turn.text ? 'Writing' : 'Thinking'
+      if (turn.stage !== 'Stopping') {
+        turn.stage = turn.text ? 'Writing' : 'Thinking'
+        updateAgentStatus(chatAgent.id, turn.text ? 'composing' : 'thinking')
+        setAgentDetail(null)
+      }
     } else if (type === 'message.complete') {
       const text = textFromContent(payload.text)
       if (text.trim()) turn.text = text
@@ -1137,7 +1200,7 @@ export function Workbench() {
     setDeleteTarget(null)
   }
 
-  function beginTurn(chatId: string, text: string, files: File[], consumeDraft: boolean): ChatTurn {
+  function beginTurn(chatId: string, text: string, files: File[]): ChatTurn {
     const turn: ChatTurn = {
       chatId,
       userMessage: {
@@ -1147,7 +1210,6 @@ export function Workbench() {
         attachments: files.map((file) => file.name),
       },
       files,
-      restoreDraft: consumeDraft,
       orchestrating: selectedModel.provider === ORCHESTRATOR_PROVIDER,
       text: '',
       tools: [],
@@ -1155,10 +1217,8 @@ export function Workbench() {
       stage: 'Preparing',
       dispatched: false,
     }
-    if (consumeDraft) {
-      setChatDraft(chatId, '')
-      setChatAttachments(chatId, [])
-    }
+    setChatDraft(chatId, '')
+    setChatAttachments(chatId, [])
     const key = 'chat:' + chatId
     setThreads((current) => ({ ...current, [key]: [...(current[key] ?? []), turn.userMessage] }))
     turnRef.current = turn
@@ -1182,6 +1242,8 @@ export function Workbench() {
 
   async function sendLiveTurn(turn: ChatTurn, text: string, modelChoice?: ChatModel) {
     const gateway = ensureGateway()
+    updateAgentStatus(chatAgent.id, 'thinking')
+    setAgentDetail(null)
     const stagedImages: string[] = []
     function checkTurn() {
       if (turnRef.current !== turn || turn.stage === 'Stopping') throw new Error('Send stopped.')
@@ -1298,10 +1360,10 @@ export function Workbench() {
     }
   }
 
-  function sendChat(text: string, files: File[], consumeDraft = true) {
+  function sendChat(text: string, files: File[]) {
     if (turnRef.current || changingModel === activeChat.id || (!text && !files.length)) return
     setChatActionError('')
-    const turn = beginTurn(activeChat.id, text, files, consumeDraft)
+    const turn = beginTurn(activeChat.id, text, files)
     if (live) {
       void sendLiveTurn(turn, text, chatModelPicks[activeChat.id])
       return
@@ -1347,12 +1409,8 @@ export function Workbench() {
   }
 
   function sendAgent(text: string) {
-    if (live) {
-      sendChat(text, [], false)
-      return
-    }
-
     const key = threadKey
+    const { id: statusAgentId, name: replyName } = activeAgent
     const userMessage: ChatMessage = {
       id: key + '-u-' + Date.now(),
       role: 'user',
@@ -1364,21 +1422,32 @@ export function Workbench() {
       [key]: [...(current[key] ?? []), userMessage],
     }))
     setPendingKey(key)
+    updateAgentStatus(statusAgentId, 'thinking')
+
+    const composingTimer = window.setTimeout(() => {
+      updateAgentStatus(statusAgentId, 'composing')
+    }, 450)
+    timers.current.push(composingTimer)
 
     const timer = window.setTimeout(() => {
       const reply: ChatMessage = {
         id: key + '-a-' + Date.now(),
         role: 'assistant',
         time: nowTime(),
-        blocks: [{
-          kind: 'text',
-          text: 'This preview is not connected to the gateway yet, so this is a stub reply from ' + activeAgent.name + '. Connect a server in Settings to use the real agent.',
-        }],
+        blocks: [
+          {
+            kind: 'text',
+            text: live
+              ? `Agent profiles are not wired to the gateway yet, so this is a preview reply from ${replyName}.`
+              : `This preview is not connected to the gateway yet, so this is a stub reply from ${replyName}. Connect a server in Settings to use the real agent.`,
+          },
+        ],
       }
       setThreads((current) => current[key]
         ? { ...current, [key]: [...current[key], reply] }
         : current)
       setPendingKey((current) => (current === key ? null : current))
+      updateAgentStatus(statusAgentId, 'done')
     }, 900)
     timers.current.push(timer)
   }
@@ -1423,6 +1492,16 @@ export function Workbench() {
     setConnection({ kind: 'idle' })
     setSavedAt(null)
     setPendingKey(null)
+    setAgentDetail(null)
+    for (const timer of Object.values(statusTimers.current)) {
+      window.clearTimeout(timer)
+    }
+    statusTimers.current = {}
+    setAgentStatuses(
+      Object.fromEntries(
+        AGENTS.map((agent) => [agent.id, agent.initialStatus]),
+      ),
+    )
     setProjects(PROJECTS)
     setLooseChats(LOOSE_CHATS)
     setSelectedChatId('nav')
@@ -1520,6 +1599,7 @@ export function Workbench() {
         <AgentsSidebar
           open={sidebarVisible}
           agents={AGENTS}
+          statuses={agentStatuses}
           selectedAgentId={activeAgent.id}
           onSelectAgent={selectAgent}
         />
@@ -1607,9 +1687,12 @@ export function Workbench() {
           <ChatView
             key={threadKey}
             title={activeAgent.name}
-            meta="Agent"
+            meta={activeAgent.role}
             agent={activeAgent}
-            tag={activeAgent.glyph === 'cpu' ? 'local' : undefined}
+            agentStatus={activeAgentStatus}
+            activityDetail={activeAgent.id === chatAgent.id ? agentDetail ?? undefined : undefined}
+            agentChat
+            tag={activeAgent.local ? 'local' : undefined}
             messages={messages}
             pending={pendingKey === threadKey}
             model={model}
