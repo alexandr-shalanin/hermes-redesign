@@ -68,8 +68,20 @@ that work is not in this repo yet.
   results are mapped into the transcript components.
 - **Chat** — `session.create` / `session.resume` + `prompt.submit` over
   `/api/ws`; `message.delta`, `tool.complete` and `message.complete` drive the
-  live reply. The final answer is appended to the thread and the sidebar
-  refreshes.
+  live reply. Chats shows the current phase and elapsed time with word and
+  code-line animations during streaming. Stop calls `session.interrupt`.
+- **Model picker** — searches the gateway catalog. A new chat passes
+  `model` and `provider` to `session.create`. Existing chats use the
+  session-scoped `config.set` switch and surface any gateway confirmation.
+- **Orchestrator** — uses the connected gateway's enabled Mixture of Agents
+  presets. Choose a preset next to the model picker. To return to a single
+  model, pick one from the model list. The chat shows reviewer progress and
+  synthesis when the gateway emits those events.
+- **Composer** — images go through `image.attach_bytes`. Other files use
+  `file.attach` and its returned reference. Attach by picker, drag and drop,
+  or paste, up to 10 files and 10 MB per file. Dictation uses the connected
+  gateway's `/api/audio/transcribe` endpoint or browser speech recognition in
+  preview mode. Both put editable text in the draft.
 - **Rename / fork / delete** — `session.title`, `session.branch_whole`,
   `session.close` + `session.delete`. Same inline rename and confirmation UI as
   in demo mode.
@@ -77,27 +89,29 @@ that work is not in this repo yet.
   model list for the active session.
 - **Theme** — System / Light / Dark, persisted in `localStorage` under
   `hermes-theme`.
+- **Typography** — the interface uses Anthropic Sans. In Chats the message
+  field, user messages, and assistant replies share Anthropic Serif. The WOFF2
+  assets are the web fonts served by [Anthropic's website](https://www.anthropic.com/).
+  Golos Text and Noto Serif are sized to match them for Cyrillic.
+- **Demo mode** — `/?demo=1` opens an empty chat in preview mode. Send a message
+  to try streaming and Stop, with optional attachments or an Orchestrator
+  preset. The saved gateway connection is kept for the regular app URL.
 - **Design system** — all tokens and components from the brief, both themes.
 
 ## What is still mock or missing
 
 - **Agents tab** is still mock data. Agent management (profiles, SOUL, model) is
   the next workstream.
-- **Model picker** shows the live server's model but cannot switch it: the
-  installed gateway does not expose `session.model` or a per-turn model field on
-  `prompt.submit`. It remains interactive only in demo mode.
-- **Approvals / clarify / stop / steer** cards are not wired. A tool that needs
+- **Approvals / clarify / steer** cards are not wired. A tool that needs
   approval can leave a turn waiting; the next chat workstream should listen for
   server→client requests on the socket.
 - **Reconnect replay** (`session.events.since`) is not implemented. A dropped
   socket surfaces an error in the thread.
-- **Attachments, image upload, slash commands, search across sessions** are not
-  implemented. Project tree is read-only; creating/moving sessions is not.
+- **Slash commands and search within message history** are not implemented.
+  The project list is read-only.
 - **New chats** are created without a `cwd`, so Hermes files them under the
   no-project bucket. Scoping a new chat to the currently selected project is a
   small next step (`session.create` accepts `cwd`).
-- **Streaming segments** are appended as plain text; reasoning and multi-segment
-  bookkeeping from the desktop client are not reproduced.
 - The connection is browser-direct; without `HERMES_DESKTOP_DEV_SERVER` the
   backend's CORS and WebSocket origin gates reject the page.
 
@@ -128,14 +142,11 @@ src/
 
 The chat tab is ready for someone to continue. The most useful next steps:
 
-1. Wire approvals, clarify and interrupt (`approval.respond`,
-   `clarify.respond`, `session.interrupt`) so real tool runs never deadlock.
+1. Wire approvals and clarify (`approval.respond` and `clarify.respond`).
 2. Resume/replay after reconnect using `session.events.since`.
 3. Scope new chats to a project (`session.create { cwd }`) and support moving a
    session between projects.
-4. Choose a model per session once a supported RPC is available, or manage the
-   gateway default through the dashboard REST API.
-5. Replace the browser-direct transport with a Tauri/Rust core and keep the
+4. Replace the browser-direct transport with a Tauri/Rust core and keep the
    gateway token in the OS keychain.
 
 Agents are the parallel workstream: profiles via `/api/profiles`, SOUL and model

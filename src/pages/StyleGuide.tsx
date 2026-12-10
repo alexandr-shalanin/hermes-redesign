@@ -120,57 +120,57 @@ const LINE_TOKENS = new Set([
 const TYPE_ROLES = [
   {
     name: 'Display',
-    meta: '32 / 38 · 600',
+    meta: '32 / 38 · 650',
     className: 't-display',
     sample: 'Sessions, at a glance.',
   },
   {
     name: 'H1',
-    meta: '24 / 30 · 600',
+    meta: '24 / 30 · 650',
     className: 't-h1',
     sample: 'Recent conversations',
   },
   {
     name: 'H2',
-    meta: '19 / 26 · 600',
+    meta: '19 / 26 · 650',
     className: 't-h2',
     sample: 'Model & reasoning',
   },
   {
     name: 'H3',
-    meta: '15 / 20 · 600',
+    meta: '15 / 20 · 650',
     className: 't-h3',
     sample: 'Default agent',
   },
   {
     name: 'Body',
-    meta: '14 / 21 · 400',
+    meta: '14 / 21 · 500',
     className: 't-body',
     sample:
       'The gateway owns every session, so every device sees the same history.',
   },
   {
     name: 'Body secondary',
-    meta: '14 / 21 · 400',
+    meta: '14 / 21 · 500',
     className: 't-body-2',
     sample:
       'Secondary paragraphs sit a step back — labels, hints and descriptions.',
   },
   {
     name: 'Label / UI',
-    meta: '13 / 18 · 500',
+    meta: '13 / 18 · 600',
     className: 't-label',
     sample: 'Attach file',
   },
   {
     name: 'Caption / meta',
-    meta: '12 / 16 · 400',
+    meta: '12 / 16 · 500',
     className: 't-caption',
     sample: 'Updated 4 minutes ago',
   },
   {
-    name: 'Mono code',
-    meta: '13 / 20 · 400',
+    name: 'Code',
+    meta: '13 / 20 · 500',
     className: 't-mono',
     sample: 'session.create → run.completed',
   },
@@ -241,7 +241,6 @@ const FILES = [
 const NOTES = [
   "The reference's folder illustrations are replaced by Lucide icon tiles. Illustrations and emojis stay out, per the brief.",
   'Two tokens were added beyond the list: --border-emphasis for hover/focus borders, and --focus-halo as a softer alternative for inputs. Both are themed.',
-  'JetBrains Mono is bundled locally through @fontsource (400/500). SF Pro Rounded resolves from ui-rounded, so the UI face ships nothing.',
   'Light theme reuses the same semantic colors. Only surfaces, lines and text flip; status colors stay small and muted.',
   'The theme switch is three-way. Dark is the default on first run, and "System" is resolved before first paint so there is no flash.',
   'The segmented thumb is positioned with percentages, so no measurement is needed and it works at any width.',
@@ -383,7 +382,7 @@ export default function StyleGuide() {
           id="type"
           index="02 · Foundations"
           title="Type scale"
-          description="SF Pro Rounded for the interface, JetBrains Mono for code, IDs, paths and counts."
+          description="Anthropic Sans for the interface and code. Anthropic Serif for messages and replies in Chats."
         >
           <div>
             {TYPE_ROLES.map((role) => (
@@ -890,7 +889,7 @@ export default function StyleGuide() {
           id="chat"
           index="14 · Chat"
           title="Chat primitives"
-          description="Assistant text sits bare on --bg. User turns are flat surface-2 bubbles. Tool calls collapse into one quiet mono row."
+          description="Assistant text sits bare on --bg. User turns use surface-2 bubbles and tool calls fit on a single row."
         >
           <div className="chat-panel">
             <AssistantMessage time="12:04">

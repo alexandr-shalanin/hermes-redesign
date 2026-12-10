@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { MessageSquare, PanelLeft } from 'lucide-react'
+import { MessageSquare } from 'lucide-react'
 import {
   AssistantMessage,
   CodeBlock,
@@ -9,7 +9,6 @@ import {
   UserMessage,
 } from '../ui/Chat'
 import { Composer } from '../ui/Composer'
-import { IconButton } from '../ui/IconButton'
 import { MonoTag } from '../ui/Badge'
 import { AgentAvatar } from './AgentsSidebar'
 import type { Agent, ChatMessage, ModelGroup } from './data'
@@ -41,8 +40,6 @@ interface ChatViewProps {
   modelGroups?: ModelGroup[]
   liveText?: string
   liveTools?: { name: string; result?: string; duration?: string }[]
-  sidebarOpen: boolean
-  onToggleSidebar: () => void
   onModelChange?: (model: string) => void
   onSend: (text: string) => void
 }
@@ -58,8 +55,6 @@ export function ChatView({
   modelGroups,
   liveText,
   liveTools,
-  sidebarOpen,
-  onToggleSidebar,
   onModelChange,
   onSend,
 }: ChatViewProps) {
@@ -74,13 +69,6 @@ export function ChatView({
   return (
     <>
       <header className="chat-head">
-        <IconButton
-          small
-          label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
-          onClick={onToggleSidebar}
-        >
-          <PanelLeft size={18} strokeWidth={1.5} />
-        </IconButton>
         {agent ? (
           <span className="chat-head-avatar">
             <AgentAvatar agent={agent} />

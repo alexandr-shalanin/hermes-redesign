@@ -1,6 +1,5 @@
-import { Bot, Cpu, PanelLeftClose } from 'lucide-react'
+import { Bot, Cpu } from 'lucide-react'
 import { Avatar } from '../ui/Avatar'
-import { IconButton } from '../ui/IconButton'
 import { SidebarFooter } from './ChatsSidebar'
 import type { Agent } from './data'
 
@@ -25,7 +24,6 @@ interface AgentsSidebarProps {
   agents: Agent[]
   selectedAgentId: string
   onSelectAgent: (id: string) => void
-  onHide: () => void
 }
 
 export function AgentsSidebar({
@@ -33,21 +31,15 @@ export function AgentsSidebar({
   agents,
   selectedAgentId,
   onSelectAgent,
-  onHide,
 }: AgentsSidebarProps) {
   return (
     <aside
+      id="agents-sidebar"
       className={`sidebar app-sidebar${open ? ' is-open' : ' is-collapsed'}`}
       aria-label="Agents"
+      inert={!open}
     >
-      <div className="sidebar-head">
-        <span className="t-h3">Agents</span>
-        <div className="sidebar-actions">
-          <IconButton small label="Hide sidebar" onClick={onHide}>
-            <PanelLeftClose size={16} strokeWidth={1.5} />
-          </IconButton>
-        </div>
-      </div>
+      <div className="sidebar-head" aria-hidden="true" />
       <div className="sidebar-body">
         <ul className="agent-list">
           {agents.map((agent) => (
