@@ -19,7 +19,9 @@ interface ModelPickerProps {
 
 function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, onChange, onRefresh }: ModelPickerProps) {
   const [view, setView] = useState<'models' | 'orchestrator' | null>(null)
+  const [closing, setClosing] = useState(false)
   const [query, setQuery] = useState('')
+  const closeTimer = useRef(0)
   const menuRef = useRef<HTMLDivElement>(null)
   const lastTrigger = useRef<HTMLButtonElement>(null)
   const orchestrating = model.provider === ORCHESTRATOR_PROVIDER
@@ -38,14 +40,32 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
   useEffect(() => {
     if (!view) return
     function dismiss(event: PointerEvent) {
-      if (!menuRef.current?.contains(event.target as Node)) setView(null)
+      if (!menuRef.current?.contains(event.target as Node)) closeView()
     }
     document.addEventListener('pointerdown', dismiss)
     return () => document.removeEventListener('pointerdown', dismiss)
   }, [view])
 
+  useEffect(
+    () => () => {
+      if (closeTimer.current) window.clearTimeout(closeTimer.current)
+    },
+    [],
+  )
+
+  function closeView() {
+    if (!view) return
+    setClosing(true)
+    if (closeTimer.current) window.clearTimeout(closeTimer.current)
+    closeTimer.current = window.setTimeout(() => {
+      setView(null)
+      setClosing(false)
+      closeTimer.current = 0
+    }, 140)
+  }
+
   function choose(choice: ChatModel) {
-    setView(null)
+    closeView()
     lastTrigger.current?.focus()
     onChange(choice)
   }
@@ -53,7 +73,11 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
   function toggle(next: 'models' | 'orchestrator', trigger: HTMLButtonElement) {
     lastTrigger.current = trigger
     setQuery('')
-    setView((current) => current === next ? null : next)
+    if (view === next) closeView()
+    else {
+      setClosing(false)
+      setView(next)
+    }
   }
 
   return (
@@ -63,7 +87,7 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
       onKeyDown={(event) => {
         if (event.key === 'Escape' && view) {
           event.preventDefault()
-          setView(null)
+          closeView()
           lastTrigger.current?.focus()
         }
       }}
@@ -95,7 +119,11 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
         </button>
       ) : null}
       {view && !disabled ? (
-        <div className="glass menu chats-model-menu" role="group" aria-label={orchestratorView ? 'Orchestrator presets' : 'Models'}>
+        <div
+          className={`glass menu chats-model-menu${closing ? ' is-closing' : ''}`}
+          role="group"
+          aria-label={orchestratorView ? 'Orchestrator presets' : 'Models'}
+        >
           {orchestratorView ? (
             <p className="chats-model-description">Several models propose answers. A final model combines their findings.</p>
           ) : null}

@@ -33,6 +33,7 @@ interface AgentInspectorProps {
   onUpdate: (id: string, patch: Partial<Agent>) => void
   onClose: () => void
   onOpenSettings: () => void
+  closing?: boolean
 }
 
 interface EditorAnchor {
@@ -50,6 +51,7 @@ export function AgentInspector({
   onUpdate,
   onClose,
   onOpenSettings,
+  closing = false,
 }: AgentInspectorProps) {
   const [tab, setTab] = useState<'activity' | 'library'>('activity')
   const [editor, setEditor] = useState<EditorAnchor | null>(null)
@@ -118,7 +120,7 @@ export function AgentInspector({
 
   return (
     <aside
-      className="agent-panel"
+      className={`agent-panel${closing ? ' is-closing' : ''}`}
       aria-label={`${agent.name} details`}
       data-agent={agent.id}
     >

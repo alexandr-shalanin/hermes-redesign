@@ -10,8 +10,7 @@ import {
 } from '../ui/Chat'
 import { ChatComposer } from './ChatComposer'
 import { HermesMark } from '../ui/HermesMark'
-import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
-import { AGENT_STATUS } from './agentStatus'
+import { AgentAvatar } from './AgentAvatar'
 import type { AgentStatus } from './agentStatus'
 import type { Agent, ChatMessage, ChatModel, ModelGroup } from './data'
 
@@ -39,7 +38,6 @@ interface ChatViewProps {
   messages: ChatMessage[]
   pending: boolean
   model: string
-  activityDetail?: string
   modelGroups?: ModelGroup[]
   liveText?: string
   liveTools?: { name: string; result?: string; duration?: string }[]
@@ -56,7 +54,6 @@ export function ChatView({
   messages,
   pending,
   model,
-  activityDetail,
   modelGroups,
   liveText,
   liveTools,
@@ -109,23 +106,6 @@ export function ChatView({
       )}
       {agentChat && agent && onOpenAgent ? (
         <div className="chat-pill-spacer" aria-hidden="true" />
-      ) : null}
-
-      {agent &&
-      (AGENT_STATUS[agentStatus].active ||
-        agentStatus === 'done' ||
-        agentStatus === 'error') ? (
-        <div className="agent-activity" role="status" aria-live="polite">
-          <span className="agent-activity-glyph">
-            <AgentStatusOrb agent={agent} status={agentStatus} size={34} />
-          </span>
-          <span className="agent-activity-label">
-            {AGENT_STATUS[agentStatus].label}
-          </span>
-          {activityDetail ? (
-            <span className="agent-activity-detail">{activityDetail}</span>
-          ) : null}
-        </div>
       ) : null}
 
       <div className="chat-scroll" ref={scrollRef}>

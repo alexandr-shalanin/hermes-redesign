@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Mascot } from '../mascot/Mascot'
@@ -31,6 +31,8 @@ export function AgentCreateDialog({
   const [name, setName] = useState('')
   const [shape, setShape] = useState<ShapeId>('cercle')
   const [color, setColor] = useState('#e152b0')
+  const [closing, setClosing] = useState(false)
+  const closeTimer = useRef(0)
   const canCreate = name.trim().length > 0
 
   const look: MascotLook = {
@@ -44,21 +46,41 @@ export function AgentCreateDialog({
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') requestClose()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  })
+
+  useEffect(
+    () => () => {
+      if (closeTimer.current) window.clearTimeout(closeTimer.current)
+    },
+    [],
+  )
+
+  function requestClose() {
+    if (closing) return
+    setClosing(true)
+    closeTimer.current = window.setTimeout(onClose, 180)
+  }
+
+  function submit() {
+    if (!canCreate || closing) return
+    const input = { name: name.trim(), mascot: look }
+    setClosing(true)
+    closeTimer.current = window.setTimeout(() => onCreate(input), 180)
+  }
 
   return (
     <div
-      className="modal-scrim"
+      className={`modal-scrim${closing ? ' is-closing' : ''}`}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (event.target === event.currentTarget) requestClose()
       }}
     >
       <div
-        className="agent-create"
+        className={`agent-create${closing ? ' is-closing' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-agent-title"
@@ -71,7 +93,7 @@ export function AgentCreateDialog({
             type="button"
             className="head-circle"
             aria-label="Close"
-            onClick={onClose}
+            onClick={requestClose}
           >
             <X size={16} strokeWidth={1.5} />
           </button>
@@ -94,7 +116,7 @@ export function AgentCreateDialog({
             onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && canCreate) {
-                onCreate({ name: name.trim(), mascot: look })
+                submit()
               }
             }}
           />
@@ -142,14 +164,14 @@ export function AgentCreateDialog({
         </div>
 
         <div className="agent-create-foot">
-          <Button size="sm" variant="ghost" onClick={onClose}>
+          <Button size="sm" variant="ghost" onClick={requestClose}>
             Cancel
           </Button>
           <Button
             size="sm"
             variant="primary"
             disabled={!canCreate}
-            onClick={() => onCreate({ name: name.trim(), mascot: look })}
+            onClick={submit}
           >
             Create
           </Button>

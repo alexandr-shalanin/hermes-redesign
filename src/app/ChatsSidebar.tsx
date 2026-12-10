@@ -137,7 +137,15 @@ export function ChatsSidebar({
                         className={`tree-chevron${isOpen ? '' : ' is-closed'}`}
                       />
                     </button>
-                    {isOpen ? <ul className="chats-project-chats">{project.chats.map(renderChat)}</ul> : null}
+                    <div
+                      className={`chats-project-body${isOpen ? ' is-open' : ''}`}
+                      aria-hidden={!isOpen}
+                      inert={!isOpen}
+                    >
+                      <ul className="chats-project-chats">
+                        {project.chats.map(renderChat)}
+                      </ul>
+                    </div>
                   </li>
                 )
               })}

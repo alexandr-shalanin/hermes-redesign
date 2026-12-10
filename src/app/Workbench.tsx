@@ -270,6 +270,7 @@ export function Workbench() {
   const [selectedAgentId, setSelectedAgentId] = useState(AGENTS[0].id)
   const [creatingAgent, setCreatingAgent] = useState(false)
   const [inspectorAgentId, setInspectorAgentId] = useState<string | null>(null)
+  const [inspectorClosing, setInspectorClosing] = useState(false)
   const [deleteAgentTarget, setDeleteAgentTarget] = useState<Agent | null>(null)
   const [pendingKey, setPendingKey] = useState<string | null>(null)
   const [agentStatuses, setAgentStatuses] = useState<
@@ -301,7 +302,6 @@ export function Workbench() {
   const [workspaceFiles, setWorkspaceFiles] = useState<Record<string, WorkspaceFile[]>>({})
   const [workspacePreviews, setWorkspacePreviews] = useState<Record<string, string>>({})
   const [chatTurn, setChatTurn] = useState<ChatTurn | null>(null)
-  const [agentDetail, setAgentDetail] = useState<string | null>(null)
   const [historyError, setHistoryError] = useState<{ id: string; message: string } | null>(null)
   const [historyAttempt, setHistoryAttempt] = useState(0)
 
@@ -317,6 +317,7 @@ export function Workbench() {
   const [savedAt, setSavedAt] = useState<string | null>(null)
 
   const timers = useRef<number[]>([])
+  const inspectorTimer = useRef(0)
   const statusTimers = useRef<Record<string, number>>({})
   const gatewayRef = useRef<HermesGateway | null>(null)
   const runtimeRef = useRef<Map<string, string>>(new Map())
@@ -506,8 +507,7 @@ export function Workbench() {
     setChatTurn(null)
     if (live) {
       updateAgentStatus(chatAgent.id, status === 'Failed' ? 'error' : status === 'Completed' ? 'done' : 'idle')
-      setAgentDetail(null)
-    }
+      }
   }
 
   function updateAgentStatus(
@@ -551,8 +551,7 @@ export function Workbench() {
         })
       } else {
         updateAgentStatus(chatAgent.id, 'error')
-        setAgentDetail(null)
-      }
+          }
       setConnection((current) =>
         current.kind === 'checking'
           ? current
@@ -596,12 +595,10 @@ export function Workbench() {
     if (type === 'message.start' && turn.stage !== 'Stopping') {
       turn.stage = turn.orchestrating ? 'Consulting models' : 'Thinking'
       updateAgentStatus(chatAgent.id, 'thinking')
-      setAgentDetail(null)
-    } else if (type === 'thinking.delta' || type === 'reasoning.delta' || type === 'reasoning.available') {
+      } else if (type === 'thinking.delta' || type === 'reasoning.delta' || type === 'reasoning.available') {
       if (turn.stage !== 'Stopping') {
         updateAgentStatus(chatAgent.id, 'thinking')
-        setAgentDetail(null)
-      }
+          }
       return
     } else if (type === 'moa.progress' && turn.stage !== 'Stopping') {
       turn.orchestrating = true
@@ -621,14 +618,12 @@ export function Workbench() {
       if (turn.stage !== 'Stopping') {
         turn.stage = 'Writing'
         updateAgentStatus(chatAgent.id, 'composing')
-        setAgentDetail(null)
-      }
+          }
     } else if ((type === 'tool.start' || type === 'tool.progress') && turn.stage !== 'Stopping') {
       turn.stage = 'Using tool'
       turn.tool = typeof payload.name === 'string' ? payload.name : undefined
       updateAgentStatus(chatAgent.id, turn.tool ? statusForTool(turn.tool) : 'working')
-      setAgentDetail(turn.tool ?? null)
-    } else if (type === 'tool.complete') {
+      } else if (type === 'tool.complete') {
       const result =
         typeof payload.summary === 'string'
           ? payload.summary
@@ -644,8 +639,7 @@ export function Workbench() {
       if (turn.stage !== 'Stopping') {
         turn.stage = turn.text ? 'Writing' : 'Thinking'
         updateAgentStatus(chatAgent.id, turn.text ? 'composing' : 'thinking')
-        setAgentDetail(null)
-      }
+          }
     } else if (type === 'message.complete') {
       const text = textFromContent(payload.text)
       if (text.trim()) turn.text = text
@@ -840,7 +834,12 @@ export function Workbench() {
   function changeTab(next: AppTab) {
     setSearchOpen(false)
     if (next !== 'chats') setWorkspaceOpen(false)
-    if (next !== 'agents') setInspectorAgentId(null)
+    if (next !== 'agents') {
+      if (inspectorTimer.current) window.clearTimeout(inspectorTimer.current)
+      inspectorTimer.current = 0
+      setInspectorAgentId(null)
+      setInspectorClosing(false)
+    }
     setTab(next)
     if (next === 'settings') {
       if (isNarrow()) setSidebarOpen(false)
@@ -858,17 +857,42 @@ export function Workbench() {
     closeSidebarIfNarrow()
   }
 
+  function openInspector(id: string) {
+    if (inspectorTimer.current) {
+      window.clearTimeout(inspectorTimer.current)
+      inspectorTimer.current = 0
+    }
+    setInspectorClosing(false)
+    setInspectorAgentId(id)
+  }
+
+  function closeInspector() {
+    if (!inspectorAgentId) return
+    setInspectorClosing(true)
+    if (inspectorTimer.current) window.clearTimeout(inspectorTimer.current)
+    inspectorTimer.current = window.setTimeout(() => {
+      setInspectorAgentId(null)
+      setInspectorClosing(false)
+      inspectorTimer.current = 0
+    }, 180)
+  }
+
+  function toggleAgentEditor(id: string) {
+    if (inspectorAgentId === id && !inspectorClosing) closeInspector()
+    else openInspector(id)
+  }
+
   function selectAgent(id: string) {
     setSelectedAgentId(id)
     setTab('agents')
-    setInspectorAgentId((current) => (current ? id : null))
+    if (inspectorAgentId) openInspector(id)
     closeSidebarIfNarrow()
   }
 
   function editAgentFromSidebar(id: string) {
     setSelectedAgentId(id)
     setTab('agents')
-    setInspectorAgentId(id)
+    openInspector(id)
     closeSidebarIfNarrow()
   }
 
@@ -1364,7 +1388,6 @@ export function Workbench() {
   async function sendLiveTurn(turn: ChatTurn, text: string, modelChoice?: ChatModel) {
     const gateway = ensureGateway()
     updateAgentStatus(chatAgent.id, 'thinking')
-    setAgentDetail(null)
     const stagedImages: string[] = []
     function checkTurn() {
       if (turnRef.current !== turn || turn.stage === 'Stopping') throw new Error('Send stopped.')
@@ -1613,7 +1636,6 @@ export function Workbench() {
     setConnection({ kind: 'idle' })
     setSavedAt(null)
     setPendingKey(null)
-    setAgentDetail(null)
     for (const timer of Object.values(statusTimers.current)) {
       window.clearTimeout(timer)
     }
@@ -1746,6 +1768,7 @@ export function Workbench() {
       />
 
       <main
+        key={tab}
         className={`app-main${tab === 'chats' ? ' chats-main' : ''}${
           inspectedAgent && tab === 'agents' ? ' is-inspecting' : ''
         }`}
@@ -1824,17 +1847,12 @@ export function Workbench() {
                 title={activeAgent.name}
                 agent={activeAgent}
                 agentStatus={activeAgentStatus}
-                activityDetail={activeAgent.id === chatAgent.id ? agentDetail ?? undefined : undefined}
                 agentChat
                 messages={messages}
                 pending={pendingKey === threadKey}
                 model={model}
                 modelGroups={MODEL_GROUPS}
-                onOpenAgent={() =>
-                  setInspectorAgentId((current) =>
-                    current === activeAgent.id ? null : activeAgent.id,
-                  )
-                }
+                onOpenAgent={() => toggleAgentEditor(activeAgent.id)}
                 onModelChange={(id) =>
                   setChatModels((current) => ({ ...current, [threadKey]: id }))
                 }
@@ -1848,11 +1866,17 @@ export function Workbench() {
                 agent={inspectedAgent}
                 status={agentStatuses[inspectedAgent.id] ?? 'idle'}
                 onUpdate={updateAgent}
-                onClose={() => setInspectorAgentId(null)}
+                onClose={closeInspector}
                 onOpenSettings={() => {
+                  if (inspectorTimer.current) {
+                    window.clearTimeout(inspectorTimer.current)
+                    inspectorTimer.current = 0
+                  }
                   setInspectorAgentId(null)
+                  setInspectorClosing(false)
                   changeTab('settings')
                 }}
+                closing={inspectorClosing}
               />
             ) : null}
           </div>
