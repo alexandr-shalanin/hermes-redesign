@@ -1,8 +1,12 @@
 /* ================================================================== *
- *  Application shell — rail + sidebar + conversation
+ *  Application shell — sidebar + conversation
  * ================================================================== */
 
 .app-shell {
+  --chats-sidebar-width: var(--chats-sidebar-preferred-width, 296px);
+  --chats-header-height: 66px;
+  --chats-sidebar-motion: 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --app-toolbar-width: 192px;
   position: relative;
   display: flex;
   height: 100dvh;
@@ -10,27 +14,60 @@
   background: var(--bg);
 }
 
-.app-shell .rail-brand {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  margin-bottom: 6px;
-  border-radius: var(--r-md);
-  color: var(--text-1);
-  transition: background-color var(--dur-1) var(--ease);
+.agents-shell {
+  --app-toolbar-width: 150px;
 }
 
-.app-shell .rail-brand:hover {
-  background: var(--surface-2);
+.settings-shell {
+  --app-toolbar-width: 142px;
+}
+
+.app-left-toolbar {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  inline-size: var(--app-toolbar-width);
+  block-size: var(--chats-header-height);
+  padding-inline: 12px;
+  transition: inline-size var(--chats-sidebar-motion);
+}
+
+.app-shell[data-sidebar-open="true"] .app-left-toolbar {
+  inline-size: var(--chats-sidebar-width);
+}
+
+.app-left-toolbar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
 }
 
 .app-sidebar {
   flex: none;
+  inline-size: var(--chats-sidebar-width);
+  min-inline-size: 0;
+  overflow: hidden;
+  border-inline-end: 0;
+  box-shadow: inset -1px 0 var(--border);
+  transition: inline-size var(--chats-sidebar-motion);
 }
 
 .app-sidebar.is-collapsed {
-  display: none;
+  inline-size: 0;
+}
+
+.app-sidebar > :is(.sidebar-head, .sidebar-body, .chats-sidebar-controls, .side-foot) {
+  inline-size: var(--chats-sidebar-width);
+}
+
+.app-sidebar .sidebar-head {
+  block-size: var(--chats-header-height);
 }
 
 .app-sidebar .sidebar-body {
@@ -47,11 +84,21 @@
   background: var(--bg);
 }
 
-/* -------------------------- Sidebar content ------------------------ */
-
-.side-search {
-  margin-bottom: 14px;
+.app-shell .app-main > .chat-head {
+  min-height: var(--chats-header-height);
+  transition: padding-inline-start var(--chats-sidebar-motion);
 }
+
+.app-shell[data-sidebar-open="false"] .app-main > .chat-head,
+.app-shell .settings-head {
+  padding-inline-start: calc(var(--app-toolbar-width) + 10px);
+}
+
+.app-shell .settings-head {
+  min-height: var(--chats-header-height);
+}
+
+/* -------------------------- Sidebar content ------------------------ */
 
 .side-section + .side-section {
   margin-top: 18px;
@@ -118,109 +165,6 @@
 
 .chat-item.is-selected svg {
   color: var(--text-2);
-}
-
-/* -------------------------- Chat row actions ----------------------- */
-
-.chat-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.chat-row > .tree-item {
-  flex: 1;
-  min-width: 0;
-}
-
-.chat-row .tree-time {
-  transition: opacity var(--dur-1) var(--ease);
-}
-
-.row-menu-btn {
-  position: absolute;
-  top: 50%;
-  right: 3px;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-xs);
-  background: transparent;
-  color: var(--text-3);
-  opacity: 0;
-  transform: translateY(-50%);
-  transition:
-    opacity var(--dur-1) var(--ease),
-    background-color var(--dur-1) var(--ease),
-    color var(--dur-1) var(--ease);
-}
-
-.row-menu-btn:hover,
-.row-menu-btn:focus-visible {
-  background: color-mix(in srgb, var(--text-1) 10%, transparent);
-  color: var(--text-1);
-  outline: none;
-}
-
-@media (hover: hover) {
-  .chat-row:hover .tree-time,
-  .chat-row:focus-within .tree-time {
-    opacity: 0;
-  }
-
-  .chat-row:hover .row-menu-btn,
-  .chat-row:focus-within .row-menu-btn {
-    opacity: 1;
-  }
-}
-
-@media (hover: none) {
-  .chat-row .tree-time {
-    display: none;
-  }
-
-  .row-menu-btn {
-    opacity: 1;
-    background: color-mix(in srgb, var(--text-1) 8%, transparent);
-  }
-}
-
-.tree-rename {
-  width: 100%;
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--border-emphasis);
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
-  color: var(--text-1);
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 18px;
-  outline: none;
-}
-
-.tree-rename:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
-.chat-menu {
-  position: fixed;
-  z-index: 60;
-  width: 216px;
-  min-width: 0;
-}
-
-.chat-menu-title {
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--text-3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ----------------------------- Model picker ------------------------ */
@@ -917,32 +861,35 @@
 }
 
 @media (max-width: 900px) {
-  .app-sidebar {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 64px;
-    z-index: 20;
-    display: flex;
-    width: min(280px, calc(100vw - 64px));
-    transform: translateX(calc(-100% - 64px));
-    transition: transform var(--dur-2) var(--ease);
-  }
-
+  .app-sidebar,
   .app-sidebar.is-collapsed {
-    display: flex;
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 20;
+    inline-size: var(--chats-sidebar-width);
+    transform: translateX(-100%);
+    transition: transform var(--chats-sidebar-motion);
   }
 
   .app-sidebar.is-open {
     transform: none;
   }
 
-  .app-scrim[data-open="true"] {
+  .app-scrim {
     position: fixed;
-    inset: 0 0 0 64px;
+    inset: 0;
     z-index: 15;
     display: block;
-    background: rgba(0, 0, 0, 0.28);
+    background: rgb(0 0 0 / 28%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--chats-sidebar-motion);
+  }
+
+  .app-scrim[data-open="true"] {
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .chat-thread {
@@ -967,6 +914,32 @@
 }
 
 @media (max-width: 560px) {
+  .app-shell {
+    --chats-header-height: 56px;
+    --app-toolbar-width: 160px;
+  }
+
+  .agents-shell,
+  .settings-shell {
+    --app-toolbar-width: 124px;
+  }
+
+  .app-left-toolbar {
+    padding-inline: 6px;
+  }
+
+  .app-left-toolbar-actions {
+    gap: 2px;
+  }
+
+  .app-left-toolbar-actions .icon-btn {
+    width: 28px;
+  }
+
+  .chats-head .chats-header-new {
+    display: none;
+  }
+
   .chat-thread {
     gap: 16px;
   }
@@ -985,7 +958,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-sidebar,
+  .app-shell {
+    --chats-sidebar-motion: 0s;
+  }
+
   .tree-chevron {
     transition: none;
   }

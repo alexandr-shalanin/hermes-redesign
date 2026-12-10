@@ -34,7 +34,38 @@ export interface ModelOption {
 
 export interface ModelGroup {
   provider: string
+  providerId?: string
   models: ModelOption[]
+}
+
+export interface ChatModel {
+  id: string
+  label?: string
+  provider?: string
+}
+
+export const ORCHESTRATOR_PROVIDER = 'moa'
+
+export type ChatRunStage =
+  | 'Preparing'
+  | 'Uploading files'
+  | 'Thinking'
+  | 'Consulting models'
+  | 'Combining responses'
+  | 'Using tool'
+  | 'Writing'
+  | 'Stopping'
+
+export interface ChatRun {
+  startedAt: number
+  stage: ChatRunStage
+  tool?: string
+  references?: { done: number; total: number }
+}
+
+export interface ChatRunResult {
+  durationMs: number
+  status: 'Completed' | 'Stopped' | 'Failed'
 }
 
 /** Mock of the `/api/model/options` shape: providers holding models. */
@@ -90,6 +121,9 @@ export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   time?: string
+  error?: boolean
+  attachments?: string[]
+  run?: ChatRunResult
   blocks: MessageBlock[]
 }
 

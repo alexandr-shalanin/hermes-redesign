@@ -1,10 +1,18 @@
 @import "tailwindcss";
+@import "./fonts.css";
 @import "./tokens.css";
 @import "./components.css";
 @import "./app.css";
+@import "./app-navigation.css";
+@import "./chats.css";
+@import "./sidebar-resize.css";
+@import "./workspace.css";
 
 /* Map design tokens into Tailwind utilities (bg-s1, text-t2, rounded-lg…). */
 @theme inline {
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-ui);
+
   --color-bg: var(--bg);
   --color-elev: var(--bg-elevated);
   --color-s1: var(--surface-1);

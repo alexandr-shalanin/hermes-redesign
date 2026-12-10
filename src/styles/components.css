@@ -578,7 +578,7 @@ textarea.field {
   border-bottom: 1px solid var(--border);
   color: var(--text-3);
   font-size: 12px;
-  font-weight: 400;
+  font-weight: var(--weight-label);
   line-height: 16px;
   text-align: left;
   white-space: nowrap;
@@ -667,6 +667,12 @@ textarea.field {
   margin: 0;
 }
 
+.msg-assistant .msg-blocks > p {
+  font-family: var(--font-message);
+  font-size: 16px;
+  line-height: 1.65;
+}
+
 .msg-assistant p + p {
   margin-top: 8px;
 }
@@ -690,6 +696,7 @@ textarea.field {
   border-radius: var(--r-xl);
   background: var(--surface-2);
   color: var(--text-1);
+  font-family: var(--font-ui);
 }
 
 .tool-row {

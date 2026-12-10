@@ -1,0 +1,69 @@
+.chats-sidebar .sidebar-body {
+  overflow-x: hidden;
+}
+
+.chats-sidebar .chats-project-chats {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.chats-sidebar .tree-item {
+  min-inline-size: 0;
+  min-block-size: 40px;
+  block-size: auto;
+  padding-block: 8px;
+}
+
+.chats-sidebar .chats-project {
+  min-block-size: 42px;
+}
+
+.chats-sidebar .tree-label {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.chats-sidebar .tree-time {
+  flex: none;
+}
+
+.sidebar-resize-handle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--chats-sidebar-width) - 4px);
+  z-index: 25;
+  inline-size: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.sidebar-resize-handle::after {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(50% - 1px);
+  inline-size: 2px;
+  background: var(--text-4);
+  content: "";
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease);
+}
+
+.sidebar-resize-handle:is(:hover, :focus-visible, [data-resizing="true"])::after {
+  opacity: 1;
+}
+
+.app-shell:has(> .sidebar-resize-handle[data-resizing="true"]) {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.app-shell:has(> .sidebar-resize-handle[data-resizing="true"]) :is(.app-sidebar, .app-left-toolbar) {
+  transition: none;
+}
+
+@media (pointer: coarse) {
+  .sidebar-resize-handle {
+    inset-inline-start: calc(var(--chats-sidebar-width) - 7px);
+    inline-size: 14px;
+  }
+}

@@ -16,7 +16,7 @@ interface ComposerProps {
 const MAX_HEIGHT = 132
 
 export function Composer({
-  placeholder = 'Message Hermes…',
+  placeholder = 'Ask anything…',
   initialValue = '',
   model = 'hermes-agent',
   modelGroups,
