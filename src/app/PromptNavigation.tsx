@@ -31,7 +31,7 @@ export function collectChatPrompts(messages: ChatMessage[]) {
     if (message.role === 'user') {
       prompts.push({
         id: message.id,
-        text: [text, ...(message.attachments ?? [])].join(' ').replace(/\s+/gu, ' ').trim() || 'Message',
+        text: [text, ...(message.attachments?.map((item) => item.name) ?? [])].join(' ').replace(/\s+/gu, ' ').trim() || 'Message',
         reply: '',
       })
     } else {

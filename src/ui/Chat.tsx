@@ -70,6 +70,15 @@ export function InlineCode({ children }: { children: ReactNode }) {
   return <code className="inline-code">{children}</code>
 }
 
+export function CopySwapIcon({ copied, size = 15 }: { copied: boolean; size?: number }) {
+  return (
+    <span className={`copy-swap${copied ? ' is-copied' : ''}`}>
+      <Copy size={size} strokeWidth={1.5} />
+      <Check size={size} strokeWidth={1.8} />
+    </span>
+  )
+}
+
 export function CodeBlock({
   language,
   code,
@@ -101,13 +110,9 @@ export function CodeBlock({
           type="button"
           className="code-copy"
           aria-label={copied ? 'Copied' : 'Copy code'}
-          onClick={copy}
+          onClick={() => void copy()}
         >
-          {copied ? (
-            <Check size={14} strokeWidth={2} />
-          ) : (
-            <Copy size={14} strokeWidth={1.5} />
-          )}
+          <CopySwapIcon copied={copied} size={14} />
         </button>
       </div>
       <pre className="code-body">

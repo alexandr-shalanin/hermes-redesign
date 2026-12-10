@@ -2248,11 +2248,13 @@
   pointer-events: none;
 }
 
-.agent-create {
+.agent-create,
+.project-create {
   animation: dialog-in 180ms var(--ease) both;
 }
 
-.agent-create.is-closing {
+.agent-create.is-closing,
+.project-create.is-closing {
   animation: dialog-out 180ms var(--ease) forwards;
 }
 

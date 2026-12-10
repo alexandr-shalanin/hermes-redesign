@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronDown, FileText, Mic, Paperclip, Square, Workflow, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, Mic, Paperclip, Square, Workflow } from 'lucide-react'
+import { AttachmentChips } from './FileAttachment'
 import { useChatDictation } from './useChatDictation'
 import { ORCHESTRATOR_PROVIDER } from './data'
-import type { ChatModel, ModelGroup } from './data'
+import type { ChatAttachment, ChatModel, ModelGroup } from './data'
 
 const FILE_LIMIT = 10
 const FILE_LIMIT_BYTES = 10 * 1024 * 1024
@@ -209,6 +210,7 @@ interface ChatComposerProps {
   onRefreshModels?: () => void
   onSend: (text: string) => void
   onStop: () => void
+  onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
 
 export function ChatComposer({
@@ -232,6 +234,7 @@ export function ChatComposer({
   onRefreshModels,
   onSend,
   onStop,
+  onOpenAttachment,
 }: ChatComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -282,7 +285,7 @@ export function ChatComposer({
 
   return (
     <div
-      className={`composer chats-composer${dragging ? ' is-dragging' : ''}`}
+      className={`composer chats-composer${dragging ? ' is-dragging' : ''}${value ? ' is-writing' : ''}`}
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes('Files')) {
           event.preventDefault()
@@ -307,25 +310,20 @@ export function ChatComposer({
         }
       }}
     >
-      {showAttachments && attachments.length ? (
-        <ul className="chats-attachments" aria-label="Attachments">
-          {attachments.map((file, index) => (
-            <li className="chats-attachment" key={`${file.name}:${file.size}:${file.lastModified}`}>
-              <FileText size={15} strokeWidth={1.5} />
-              <span title={file.name}>{file.name}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${file.name}`}
-                onClick={() => {
-                  onFilesChange(attachments.filter((_, position) => position !== index))
-                  setFileError('')
-                }}
-              >
-                <X size={14} strokeWidth={1.6} />
-              </button>
-            </li>
-          ))}
-        </ul>
+      {showAttachments ? (
+        <AttachmentChips
+          items={attachments.map((file) => ({
+            name: file.name,
+            type: file.type,
+            size: file.size,
+            file,
+          }))}
+          onRemove={(index) => {
+            onFilesChange(attachments.filter((_, position) => position !== index))
+            setFileError('')
+          }}
+          onOpen={onOpenAttachment}
+        />
       ) : null}
       <textarea
         ref={inputRef}

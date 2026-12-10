@@ -14,6 +14,7 @@ export interface Project {
   id: string
   name: string
   chats: Chat[]
+  location?: 'cloud' | 'device'
 }
 
 export interface Agent {
@@ -127,12 +128,19 @@ export type MessageBlock =
   | { kind: 'tool'; name: string; result: string; duration: string }
   | { kind: 'code'; language: string; code: string }
 
+export interface ChatAttachment {
+  name: string
+  type: string
+  size: number
+  file?: File
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   time?: string
   error?: boolean
-  attachments?: string[]
+  attachments?: ChatAttachment[]
   run?: ChatRunResult
   blocks: MessageBlock[]
 }

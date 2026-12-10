@@ -6,21 +6,29 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.chats-sidebar .tree,
+.chats-sidebar .tree > li,
+.chats-sidebar .chats-project-chats {
+  min-inline-size: 0;
+}
+
 .chats-sidebar .tree-item {
   min-inline-size: 0;
+  block-size: 40px;
   min-block-size: 40px;
-  block-size: auto;
-  padding-block: 8px;
+  padding-block: 0;
 }
 
 .chats-sidebar .chats-project {
+  block-size: 42px;
   min-block-size: 42px;
 }
 
 .chats-sidebar .tree-label {
   min-inline-size: 0;
-  overflow-wrap: anywhere;
-  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chats-sidebar .tree-time {

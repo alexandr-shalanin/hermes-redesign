@@ -837,6 +837,50 @@ textarea.field {
   color: var(--text-1);
 }
 
+.copy-swap {
+  display: grid;
+  place-items: center;
+}
+
+.copy-swap svg {
+  grid-area: 1 / 1;
+  transition:
+    opacity 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.copy-swap svg:last-child {
+  opacity: 0;
+  transform: scale(0.6) rotate(-10deg);
+}
+
+.copy-swap svg:last-child path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  transition: stroke-dashoffset 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.copy-swap.is-copied svg:first-child {
+  opacity: 0;
+  transform: scale(0.6) rotate(10deg);
+}
+
+.copy-swap.is-copied svg:last-child {
+  opacity: 1;
+  transform: none;
+}
+
+.copy-swap.is-copied svg:last-child path {
+  stroke-dashoffset: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copy-swap svg,
+  .copy-swap svg:last-child path {
+    transition: none;
+  }
+}
+
 .code-body {
   margin: 0;
   padding: 12px 14px;

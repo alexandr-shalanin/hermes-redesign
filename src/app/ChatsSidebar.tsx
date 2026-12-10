@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react'
+import type { MouseEvent as ReactMouseEvent } from 'react'
 import {
   ChevronDown,
+  Cloud,
+  Folder,
+  FolderPlus,
   Plus,
 } from 'lucide-react'
 import { ChatActionsMenu } from './ChatActions'
@@ -18,6 +22,7 @@ interface ChatsSidebarProps {
   onToggleProject: (id: string) => void
   onSelectChat: (id: string) => void
   onNewChat: () => void
+  onNewProject: () => void
   onRequestRename: (id: string) => void
   onForkChat: (id: string) => void
   onRequestDelete: (id: string) => void
@@ -34,6 +39,7 @@ export function ChatsSidebar({
   onToggleProject,
   onSelectChat,
   onNewChat,
+  onNewProject,
   onRequestRename,
   onForkChat,
   onRequestDelete,
@@ -65,6 +71,23 @@ export function ChatsSidebar({
     if (id && id !== busyChatId) action(id)
   }
 
+  function openChatMenu(event: ReactMouseEvent<HTMLButtonElement>, id: string) {
+    event.preventDefault()
+    const trigger = event.currentTarget
+    const x = event.clientX
+    const y = event.clientY
+    const open = () => showChatMenu(id, trigger, x, y)
+    // contextmenu fires before pointerup, and a popover opened in between
+    // is light-dismissed as soon as the right button is released.
+    if ((event.buttons & 2) === 2) {
+      window.addEventListener('pointerup', () => {
+        window.requestAnimationFrame(open)
+      }, { capture: true, once: true })
+      return
+    }
+    window.requestAnimationFrame(open)
+  }
+
   function renderChat(chat: Chat) {
     const selected = selectedChatId === chat.id
     return (
@@ -76,10 +99,7 @@ export function ChatsSidebar({
           aria-keyshortcuts="Shift+F10 ContextMenu"
           title={chat.title}
           onClick={() => onSelectChat(chat.id)}
-          onContextMenu={(event) => {
-            event.preventDefault()
-            showChatMenu(chat.id, event.currentTarget, event.clientX, event.clientY)
-          }}
+          onContextMenu={(event) => openChatMenu(event, chat.id)}
           onKeyDown={(event) => {
             if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
               event.preventDefault()
@@ -112,6 +132,10 @@ export function ChatsSidebar({
           <Plus size={17} strokeWidth={1.6} />
           New chat
         </button>
+        <button type="button" className="chats-new chats-new-project" onClick={onNewProject}>
+          <FolderPlus size={17} strokeWidth={1.6} />
+          New project
+        </button>
       </div>
 
       <div className="sidebar-body">
@@ -130,6 +154,11 @@ export function ChatsSidebar({
                       title={project.name}
                       onClick={() => onToggleProject(project.id)}
                     >
+                      {project.location === 'cloud' ? (
+                        <Cloud size={15} strokeWidth={1.6} />
+                      ) : (
+                        <Folder size={15} strokeWidth={1.6} />
+                      )}
                       <span className="tree-label">{project.name}</span>
                       <ChevronDown
                         size={14}
@@ -143,7 +172,9 @@ export function ChatsSidebar({
                       inert={!isOpen}
                     >
                       <ul className="chats-project-chats">
-                        {project.chats.map(renderChat)}
+                        {project.chats.length ? project.chats.map(renderChat) : (
+                          <li className="chats-project-empty">No chats yet</li>
+                        )}
                       </ul>
                     </div>
                   </li>

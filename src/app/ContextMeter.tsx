@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { ContextUsage } from '../lib/hermes'
 import { IconButton } from '../ui/IconButton'
 
@@ -11,11 +11,24 @@ export function ContextMeter({ usage, preview, onInspect }: {
   onInspect?: () => Promise<void>
 }) {
   const detailsId = useId()
+  const rootRef = useRef<HTMLDivElement>(null)
   const [pinned, setPinned] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
   const [loading, setLoading] = useState(false)
   const requesting = useRef(false)
   const free = usage ? usage.limit - usage.used : 0
   const percentUsed = usage ? 100 * usage.used / usage.limit : 0
+
+  useEffect(() => {
+    function onPointerDown(event: PointerEvent) {
+      if (rootRef.current?.contains(event.target as Node)) return
+      setPinned(false)
+      setDismissed(true)
+      rootRef.current?.querySelector('button')?.blur()
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [])
 
   async function inspect() {
     if (usage || !onInspect || requesting.current) return
@@ -31,9 +44,14 @@ export function ContextMeter({ usage, preview, onInspect }: {
 
   return (
     <div
+      ref={rootRef}
       className="chats-context"
       data-pinned={pinned}
-      onPointerEnter={() => void inspect()}
+      data-dismissed={dismissed}
+      onPointerEnter={() => {
+        setDismissed(false)
+        void inspect()
+      }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setPinned(false)
       }}
@@ -51,6 +69,7 @@ export function ContextMeter({ usage, preview, onInspect }: {
         aria-describedby={detailsId}
         onFocus={() => void inspect()}
         onClick={() => {
+          setDismissed(false)
           setPinned((current) => !current)
           void inspect()
         }}

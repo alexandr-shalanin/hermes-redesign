@@ -1,15 +1,16 @@
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, Check, ChevronRight, CircleAlert, Copy, FileText, Images, PanelRight, Paperclip, Pencil, Plus, Square, SquareTerminal, Workflow, Wrench, X } from 'lucide-react'
+import { ArrowDown, Check, ChevronRight, CircleAlert, Images, PanelRight, Paperclip, Pencil, Plus, Square, SquareTerminal, Workflow, Wrench, X } from 'lucide-react'
 import type { ContextUsage } from '../lib/hermes'
 import { HermesMark } from '../ui/HermesMark'
-import { AssistantMessage, CodeBlock, Streaming, UserMessage } from '../ui/Chat'
+import { AssistantMessage, CodeBlock, CopySwapIcon, Streaming, UserMessage } from '../ui/Chat'
+import { AttachmentChips } from './FileAttachment'
 import { IconButton } from '../ui/IconButton'
 import { ChatActions } from './ChatActions'
 import { ChatComposer } from './ChatComposer'
 import { ChatSearchDialog } from './ChatSearchDialog'
 import { ContextMeter } from './ContextMeter'
 import { demoContext } from './chatDemo'
-import type { Chat, ChatMessage, ChatModel, ChatRun, ChatRunResult, ModelGroup } from './data'
+import type { Chat, ChatAttachment, ChatMessage, ChatModel, ChatRun, ChatRunResult, ModelGroup } from './data'
 import { collectChatPrompts, collectChatTopics, TopicRail } from './PromptNavigation'
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
@@ -64,14 +65,22 @@ function ToolDetails({ name, result, duration }: ToolDetailsProps) {
 }
 
 function ReplyActions({ text = '', time }: { text?: string; time?: string }) {
-  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const [copied, setCopied] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const timer = useRef(0)
+
+  useEffect(() => () => window.clearTimeout(timer.current), [])
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(text)
-      setStatus('copied')
+      setFailed(false)
+      setCopied(true)
+      window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => setCopied(false), 1600)
     } catch {
-      setStatus('failed')
+      setCopied(false)
+      setFailed(true)
     }
   }
 
@@ -82,15 +91,14 @@ function ReplyActions({ text = '', time }: { text?: string; time?: string }) {
       {text ? (
         <IconButton
           small
-          label={status === 'copied' ? 'Copy reply again' : 'Copy reply'}
+          label={copied ? 'Copied' : failed ? 'Copy unavailable' : 'Copy reply'}
           title="Copy reply"
           onClick={() => void copy()}
         >
-          {status === 'copied' ? <Check size={15} strokeWidth={1.7} /> : <Copy size={15} strokeWidth={1.5} />}
+          <CopySwapIcon copied={copied} />
         </IconButton>
       ) : null}
       {time ? <span className="chats-reply-time tnum" tabIndex={text ? undefined : 0}>{time}</span> : null}
-      {text ? <span role="status">{status === 'copied' ? 'Copied' : status === 'failed' ? 'Copy unavailable' : ''}</span> : null}
     </div>
   )
 }
@@ -137,7 +145,13 @@ function FinishedStatus({ run }: { run: ChatRunResult }) {
   )
 }
 
-const ThreadMessage = memo(function ThreadMessage({ message }: { message: ChatMessage }) {
+const ThreadMessage = memo(function ThreadMessage({
+  message,
+  onOpenAttachment,
+}: {
+  message: ChatMessage
+  onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
+}) {
   const text = message.blocks
     .map((block) => block.kind === 'text' ? block.text : block.kind === 'code' ? block.code : '')
     .filter(Boolean)
@@ -147,14 +161,7 @@ const ThreadMessage = memo(function ThreadMessage({ message }: { message: ChatMe
     return (
       <UserMessage id={`chat-prompt-${message.id}`}>
         {message.attachments?.length ? (
-          <ul className="chats-attachments sent-attachments" aria-label="Sent attachments">
-            {message.attachments.map((name, index) => (
-              <li className="chats-attachment" key={`${name}:${index}`}>
-                <FileText size={14} strokeWidth={1.5} />
-                <span title={name}>{name}</span>
-              </li>
-            ))}
-          </ul>
+          <AttachmentChips items={message.attachments} onOpen={onOpenAttachment} />
         ) : null}
         {text}
       </UserMessage>
@@ -224,6 +231,7 @@ interface ChatsViewProps {
   onRefreshModels?: () => void
   onSend: (text: string) => void
   onStop: () => void
+  onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
 
 export function ChatsView({
@@ -267,6 +275,7 @@ export function ChatsView({
   onRefreshModels,
   onSend,
   onStop,
+  onOpenAttachment,
 }: ChatsViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const threadRef = useRef<HTMLDivElement>(null)
@@ -371,7 +380,9 @@ export function ChatsView({
               </div>
             ) : null}
 
-            {messages.map((message) => <ThreadMessage key={message.id} message={message} />)}
+            {messages.map((message) => (
+              <ThreadMessage key={message.id} message={message} onOpenAttachment={onOpenAttachment} />
+            ))}
 
             {run ? (
               <div className="chats-working-turn">
@@ -428,6 +439,7 @@ export function ChatsView({
               jumpToLatest()
               onSend(text)
             }}
+            onOpenAttachment={onOpenAttachment}
           />
           <div className="chats-compose-foot">
             <div className="chat-hint" role={busyElsewhere ? 'status' : undefined}>

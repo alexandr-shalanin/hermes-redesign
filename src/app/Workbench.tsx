@@ -10,7 +10,7 @@ import {
   PROJECTS,
   THREADS,
 } from './data'
-import type { Agent, Chat, ChatMessage, ChatModel, ChatRun, ChatRunResult, MessageBlock, ModelGroup, Project } from './data'
+import type { Agent, Chat, ChatAttachment, ChatMessage, ChatModel, ChatRun, ChatRunResult, MessageBlock, ModelGroup, Project } from './data'
 import { AppNavigation } from './AppRail'
 import type { AppTab } from './AppRail'
 import { ChatsSidebar } from './ChatsSidebar'
@@ -18,6 +18,8 @@ import { AgentsSidebar } from './AgentsSidebar'
 import { AgentInspector } from './AgentInspector'
 import { AgentCreateDialog } from './AgentCreateDialog'
 import type { CreateAgentInput } from './AgentCreateDialog'
+import { ProjectCreateDialog } from './ProjectCreateDialog'
+import type { CreateProjectInput } from './ProjectCreateDialog'
 import { ChatView } from './ChatView'
 import { ChatsView } from './ChatsView'
 import { ChatWorkspace, workspaceUrl } from './ChatWorkspace'
@@ -269,6 +271,8 @@ export function Workbench() {
   const [agents, setAgents] = useState<Agent[]>(AGENTS)
   const [selectedAgentId, setSelectedAgentId] = useState(AGENTS[0].id)
   const [creatingAgent, setCreatingAgent] = useState(false)
+  const [creatingProject, setCreatingProject] = useState(false)
+  const [attachmentPreview, setAttachmentPreview] = useState<{ chatId: string; items: ChatAttachment[]; index: number } | null>(null)
   const [inspectorAgentId, setInspectorAgentId] = useState<string | null>(null)
   const [inspectorClosing, setInspectorClosing] = useState(false)
   const [deleteAgentTarget, setDeleteAgentTarget] = useState<Agent | null>(null)
@@ -324,6 +328,7 @@ export function Workbench() {
   const contextReads = useRef(new Map<string, symbol>())
   const unpublishedChatIds = useRef(new Set<string>())
   const rosterRequest = useRef(0)
+  const localProjects = useRef<Project[]>([])
   const historyLoadedRef = useRef<Set<string>>(new Set())
   const turnRef = useRef<ChatTurn | null>(null)
   const eventHandlerRef = useRef<(params: unknown) => void>(() => {})
@@ -682,7 +687,10 @@ export function Workbench() {
     // A turn can finish before its newly created session appears in the REST tree.
     for (const id of Object.keys(meta)) unpublishedChatIds.current.delete(id)
     const unpublished = new Set(unpublishedChatIds.current)
-    setProjects(nextProjects)
+    const seen = new Set(nextProjects.map((project) => project.id))
+    const kept = localProjects.current.filter((project) => !seen.has(project.id))
+    localProjects.current = kept
+    setProjects([...kept, ...nextProjects])
     setLooseChats((current) => [...current.filter((chat) => unpublished.has(chat.id)), ...loose])
     setLiveMeta(meta)
     setExpanded((current) => {
@@ -982,6 +990,48 @@ export function Workbench() {
 
   function toggleProject(id: string) {
     setExpanded((current) => ({ ...current, [id]: !current[id] }))
+  }
+
+  function openAttachment(item: ChatAttachment, items?: ChatAttachment[]) {
+    const list = items?.length ? items : [item]
+    setAttachmentPreview({ chatId: activeChat.id, items: list, index: Math.max(0, list.indexOf(item)) })
+    setWorkspaceOpen(true)
+  }
+
+  async function createProject(input: CreateProjectInput) {
+    const name = input.name.trim()
+    const folder = input.location === 'device' ? input.path.trim() : ''
+    if (!name) return
+    if (input.location === 'device' && !folder) return
+    if (!live) {
+      const id = `project-${Date.now()}`
+      setProjects((current) => [{ id, name, chats: [], location: input.location }, ...current])
+      setExpanded((current) => ({ ...current, [id]: true }))
+      return
+    }
+    const gateway = ensureGateway()
+    let created: { project?: { id?: string; name?: string | null } | null }
+    try {
+      created = await gateway.request('projects.create', {
+        name,
+        folders: folder ? [folder] : [],
+        ...(folder ? { primary_path: folder } : {}),
+      })
+    } catch (error) {
+      throw new Error(describeHermesError(error))
+    }
+    const id = created.project?.id
+    if (!id) throw new Error('The gateway did not return the new project.')
+    const project: Project = {
+      id,
+      name: created.project?.name?.trim() || name,
+      chats: [],
+      location: input.location,
+    }
+    localProjects.current = [project, ...localProjects.current.filter((item) => item.id !== id)]
+    setProjects((current) => [project, ...current.filter((item) => item.id !== id)])
+    setExpanded((current) => ({ ...current, [id]: true }))
+    await refreshRoster()
   }
 
   function newChat() {
@@ -1352,7 +1402,12 @@ export function Workbench() {
         id: 'local-' + Date.now(),
         role: 'user',
         blocks: text ? [{ kind: 'text', text }] : [],
-        attachments: files.map((file) => file.name),
+        attachments: files.map((file) => ({
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          file,
+        })),
       },
       files,
       orchestrating: selectedModel.provider === ORCHESTRATOR_PROVIDER,
@@ -1648,6 +1703,7 @@ export function Workbench() {
         AGENTS.map((agent) => [agent.id, agent.initialStatus]),
       ),
     )
+    localProjects.current = []
     setProjects(PROJECTS)
     setLooseChats(LOOSE_CHATS)
     setSelectedChatId('nav')
@@ -1737,6 +1793,7 @@ export function Workbench() {
           onToggleProject={toggleProject}
           onSelectChat={selectChat}
           onNewChat={newChat}
+          onNewProject={() => setCreatingProject(true)}
           onRequestRename={requestRename}
           onForkChat={forkChat}
           onRequestDelete={requestDelete}
@@ -1838,6 +1895,7 @@ export function Workbench() {
             onRefreshModels={live ? () => void refreshModelCatalog() : undefined}
             onSend={(text) => sendChat(text, chatFiles[activeChat.id] ?? [])}
             onStop={() => void stopChat()}
+            onOpenAttachment={openAttachment}
           />
         ) : (
           <div className="agent-screen">
@@ -1889,6 +1947,12 @@ export function Workbench() {
           chatId={activeChat.id}
           cwd={liveMeta[activeChat.id]?.cwd ?? undefined}
           files={workspaceFiles[activeChat.id] ?? []}
+          attachments={attachmentPreview?.chatId === activeChat.id ? attachmentPreview.items : null}
+          attachmentIndex={attachmentPreview?.chatId === activeChat.id ? attachmentPreview.index : 0}
+          onSelectAttachment={(index) => {
+            setAttachmentPreview((current) => current && current.chatId === activeChat.id ? { ...current, index } : current)
+          }}
+          onClearAttachment={() => setAttachmentPreview(null)}
           agentUrl={workspacePreviews[activeChat.id]}
           endpoint={endpoint}
           light={resolved === 'light'}
@@ -1944,6 +2008,13 @@ export function Workbench() {
         <AgentCreateDialog
           onClose={() => setCreatingAgent(false)}
           onCreate={createAgent}
+        />
+      ) : null}
+
+      {creatingProject ? (
+        <ProjectCreateDialog
+          onClose={() => setCreatingProject(false)}
+          onCreate={createProject}
         />
       ) : null}
 

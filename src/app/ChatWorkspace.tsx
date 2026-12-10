@@ -3,6 +3,8 @@ import { ArrowLeft, ArrowRight, ExternalLink, FileText, Files, Globe, RotateCw, 
 import { basename, describeHermesError, readWorkspaceFile } from '../lib/hermes'
 import type { HermesEndpoint } from '../lib/hermes'
 import { IconButton } from '../ui/IconButton'
+import { AttachmentPreview } from './FileAttachment'
+import type { ChatAttachment } from './data'
 import type { WorkspaceFile } from './workspaceFiles'
 
 const WorkspaceTerminal = lazy(() => import('./WorkspaceTerminal'))
@@ -26,10 +28,32 @@ export function workspaceUrl(value: string) {
   }
 }
 
-function WorkspaceFiles({ files, endpoint }: { files: WorkspaceFile[]; endpoint: HermesEndpoint | null }) {
+function WorkspaceFiles({
+  files,
+  endpoint,
+  attachments,
+  attachmentIndex,
+  onSelectAttachment,
+  onClearAttachment,
+  keyboard,
+}: {
+  files: WorkspaceFile[]
+  endpoint: HermesEndpoint | null
+  attachments?: ChatAttachment[] | null
+  attachmentIndex: number
+  onSelectAttachment?: (index: number) => void
+  onClearAttachment?: () => void
+  keyboard?: boolean
+}) {
   const [selected, setSelected] = useState<string>()
   const [content, setContent] = useState<{ path: string; text?: string; error?: string }>()
   const file = files.find((entry) => entry.path === selected)
+  const attachment = attachments?.[attachmentIndex] ?? attachments?.[0] ?? null
+  const attachmentKey = attachment ? `${attachment.name}:${attachment.size}:${attachment.file?.lastModified ?? ''}:${attachmentIndex}` : ''
+
+  useEffect(() => {
+    if (attachmentKey) setSelected(undefined)
+  }, [attachmentKey])
 
   useEffect(() => {
     if (!endpoint || !file || file.diff || file.status === 'Deleted') return
@@ -43,14 +67,18 @@ function WorkspaceFiles({ files, endpoint }: { files: WorkspaceFile[]; endpoint:
     return () => controller.abort()
   }, [endpoint, file])
 
-  if (!files.length) return <p className="workspace-empty">Files edited by the agent in this chat will appear here.</p>
+  if (!files.length && !attachments?.length) return <p className="workspace-empty">Files edited by the agent in this chat will appear here.</p>
 
   return (
     <>
+      {files.length ? (
       <ul className="workspace-file-list" aria-label="Edited files">
         {[...files].reverse().map(({ path, status }) => (
           <li key={path}>
-            <button type="button" aria-pressed={path === selected} title={path} onClick={() => setSelected(path)}>
+            <button type="button" aria-pressed={path === selected} title={path} onClick={() => {
+              setSelected(path)
+              onClearAttachment?.()
+            }}>
               <FileText size={16} strokeWidth={1.5} />
               <span className="workspace-file-path">{basename(path) || path}</span>
               <span className="workspace-file-status" data-status={status}>{status}</span>
@@ -58,6 +86,15 @@ function WorkspaceFiles({ files, endpoint }: { files: WorkspaceFile[]; endpoint:
           </li>
         ))}
       </ul>
+      ) : null}
+      {attachments?.length && !file ? (
+        <AttachmentPreview
+          items={attachments}
+          index={attachmentIndex}
+          onSelect={onSelectAttachment}
+          keyboard={keyboard}
+        />
+      ) : null}
       {file ? (
         <div className="workspace-file-preview">
           <div className="workspace-file-preview-head" title={file.path}>{file.path}</div>
@@ -140,15 +177,25 @@ interface ChatWorkspaceProps {
   chatId: string
   cwd?: string
   files: WorkspaceFile[]
+  attachments?: ChatAttachment[] | null
+  attachmentIndex?: number
+  onSelectAttachment?: (index: number) => void
+  onClearAttachment?: () => void
   agentUrl?: string
   endpoint: HermesEndpoint | null
   light: boolean
   onClose: () => void
 }
 
-export function ChatWorkspace({ open, chatId, cwd, files, agentUrl, endpoint, light, onClose }: ChatWorkspaceProps) {
+export function ChatWorkspace({ open, chatId, cwd, files, attachments, attachmentIndex = 0, onSelectAttachment, onClearAttachment, agentUrl, endpoint, light, onClose }: ChatWorkspaceProps) {
   const [tab, setTab] = useState<WorkspaceTab>('files')
   const [terminalVisited, setTerminalVisited] = useState(false)
+  const attachment = attachments?.[attachmentIndex] ?? attachments?.[0]
+  const attachmentKey = attachment ? `${attachment.name}:${attachment.size}:${attachment.file?.lastModified ?? ''}:${attachmentIndex}` : ''
+
+  useEffect(() => {
+    if (attachmentKey) setTab('files')
+  }, [attachmentKey])
 
   return (
     <>
@@ -170,7 +217,7 @@ export function ChatWorkspace({ open, chatId, cwd, files, agentUrl, endpoint, li
             <IconButton small label="Close workspace" title="Close workspace" onClick={onClose}><X size={17} strokeWidth={1.6} /></IconButton>
           </header>
           <section className="workspace-section" aria-label="Files" hidden={tab !== 'files'}>
-            <WorkspaceFiles key={chatId} files={files} endpoint={endpoint} />
+            <WorkspaceFiles key={chatId} files={files} endpoint={endpoint} attachments={attachments} attachmentIndex={attachmentIndex} onSelectAttachment={onSelectAttachment} onClearAttachment={onClearAttachment} keyboard={open && tab === 'files'} />
           </section>
           <section className="workspace-section" aria-label="Browser" hidden={tab !== 'browser'}>
             <WorkspaceBrowser agentUrl={agentUrl} />
