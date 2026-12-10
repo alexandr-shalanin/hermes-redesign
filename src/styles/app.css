@@ -2140,3 +2140,15 @@
   opacity: 1;
   transform: none;
 }
+
+/* Match the chat workspace width on the agent tab. */
+.agent-screen-chat .chat-thread {
+  gap: 27px;
+  width: min(calc(100% - 48px), 848px);
+  max-width: none;
+  padding: 30px 0 20px;
+}
+
+.agent-screen-chat .chat-compose {
+  max-width: 848px;
+}
