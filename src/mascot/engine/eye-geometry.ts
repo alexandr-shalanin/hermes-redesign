@@ -2,8 +2,8 @@ import type { EyeGeometry } from "./bot-types";
 
 export const DEFAULT_EYE_GEOMETRY: Readonly<EyeGeometry> = Object.freeze({
   size: 1,
-  width: 1,
-  height: 1,
+  width: 1.14,
+  height: 1.04,
   spacing: 1,
   offsetY: 0,
 });

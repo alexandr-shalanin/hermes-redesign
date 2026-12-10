@@ -859,22 +859,38 @@ textarea.field {
 /* ========================= Composer ============================= */
 
 .composer {
-  padding: 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-xl);
-  background: var(--surface-1);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "plus input end";
+  align-items: center;
+  column-gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--pill-bg);
+  box-shadow: var(--composer-shadow);
   transition: border-color var(--dur-1) var(--ease);
 }
 
 .composer:focus-within {
-  border-color: var(--border-emphasis);
+  border-color: var(--border-strong);
+}
+
+.composer.is-typing {
+  grid-template-areas:
+    "input input input"
+    "plus foot end";
+  align-items: end;
+  row-gap: 4px;
 }
 
 .composer-input {
+  grid-area: input;
   display: block;
   width: 100%;
-  min-height: 48px;
-  padding: 6px 8px;
+  min-height: 40px;
+  margin: 0;
+  padding: 9px 6px;
   border: 0;
   background: transparent;
   color: var(--text-1);
@@ -889,14 +905,8 @@ textarea.field {
   color: var(--text-3);
 }
 
-.composer-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px;
-}
-
 .plus-btn {
+  grid-area: plus;
   display: inline-grid;
   place-items: center;
   width: 32px;
@@ -916,16 +926,46 @@ textarea.field {
   color: var(--text-1);
 }
 
-.model-pill {
-  display: inline-flex;
+.composer-end {
+  grid-area: end;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  max-width: 100%;
-  padding: 0 8px;
+  gap: 4px;
+}
+
+.mic-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: 0;
   border-radius: var(--r-full);
   background: transparent;
+  color: var(--text-2);
+}
+
+.mic-btn:disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.composer-foot {
+  grid-area: foot;
+  justify-self: start;
+  min-width: 0;
+}
+
+.model-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  max-width: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-full);
+  background: var(--surface-2);
   color: var(--text-2);
   font-size: 12px;
   line-height: 16px;
@@ -936,17 +976,8 @@ textarea.field {
 }
 
 .model-pill:hover {
-  background: var(--surface-2);
+  background: var(--surface-3);
   color: var(--text-1);
-}
-
-.model-pill.is-locked {
-  cursor: default;
-}
-
-.model-pill.is-locked:hover {
-  background: transparent;
-  color: var(--text-2);
 }
 
 .send-btn {
@@ -957,25 +988,24 @@ textarea.field {
   padding: 0;
   border: 0;
   border-radius: var(--r-full);
-  background: var(--inverse-bg);
-  color: var(--inverse-text);
+  background: var(--surface-3);
+  color: var(--text-3);
   transition:
     background-color var(--dur-1) var(--ease),
-    color var(--dur-1) var(--ease),
-    transform var(--dur-1) var(--ease);
+    opacity var(--dur-1) var(--ease);
 }
 
-.send-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--inverse-bg) 86%, var(--bg));
+.send-btn:not(:disabled) {
+  background: var(--text-1);
+  color: var(--bg);
 }
 
-.send-btn:active:not(:disabled) {
-  transform: scale(0.94);
+.send-btn:not(:disabled):hover {
+  opacity: 0.88;
 }
 
 .send-btn:disabled {
-  background: var(--surface-3);
-  color: var(--text-3);
+  cursor: default;
 }
 
 /* ========================= Navigation =========================== */

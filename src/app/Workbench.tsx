@@ -10,11 +10,14 @@ import {
   PROJECTS,
   THREADS,
 } from './data'
-import type { Chat, ChatMessage, ChatModel, ChatRun, ChatRunResult, MessageBlock, ModelGroup, Project } from './data'
+import type { Agent, Chat, ChatMessage, ChatModel, ChatRun, ChatRunResult, MessageBlock, ModelGroup, Project } from './data'
 import { AppNavigation } from './AppRail'
 import type { AppTab } from './AppRail'
 import { ChatsSidebar } from './ChatsSidebar'
 import { AgentsSidebar } from './AgentsSidebar'
+import { AgentInspector } from './AgentInspector'
+import { AgentCreateDialog } from './AgentCreateDialog'
+import type { CreateAgentInput } from './AgentCreateDialog'
 import { ChatView } from './ChatView'
 import { ChatsView } from './ChatsView'
 import { ChatWorkspace, workspaceUrl } from './ChatWorkspace'
@@ -90,6 +93,22 @@ function nowTime() {
 
 function isNarrow() {
   return window.matchMedia(NARROW).matches
+}
+
+function previewOf(
+  messages: ChatMessage[] | undefined,
+  fallback: string,
+): string {
+  for (let i = (messages?.length ?? 0) - 1; i >= 0; i--) {
+    const message = messages![i]
+    const text = message.blocks
+      .map((block) => (block.kind === 'text' ? block.text : ''))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (text) return text
+  }
+  return fallback
 }
 
 function opensDemo() {
@@ -256,7 +275,11 @@ export function Workbench() {
   const [projects, setProjects] = useState<Project[]>(PROJECTS)
   const [looseChats, setLooseChats] = useState<Chat[]>(LOOSE_CHATS)
   const [selectedChatId, setSelectedChatId] = useState<string | null>(() => opensDemo() ? null : 'nav')
+  const [agents, setAgents] = useState<Agent[]>(AGENTS)
   const [selectedAgentId, setSelectedAgentId] = useState(AGENTS[0].id)
+  const [creatingAgent, setCreatingAgent] = useState(false)
+  const [inspectorAgentId, setInspectorAgentId] = useState<string | null>(null)
+  const [deleteAgentTarget, setDeleteAgentTarget] = useState<Agent | null>(null)
   const [pendingKey, setPendingKey] = useState<string | null>(null)
   const [agentStatuses, setAgentStatuses] = useState<
     Record<string, AgentStatus>
@@ -351,9 +374,23 @@ export function Workbench() {
   const historyId = live && activeChat.id !== DRAFT_ID ? activeChat.id : null
 
   const activeAgent =
-    AGENTS.find((agent) => agent.id === selectedAgentId) ?? AGENTS[0]
-  const chatAgent = AGENTS.find((agent) => agent.id === 'hermes') ?? AGENTS[0]
+    agents.find((agent) => agent.id === selectedAgentId) ?? agents[0]
+  const inspectedAgent =
+    (inspectorAgentId &&
+      agents.find((agent) => agent.id === inspectorAgentId)) ||
+    null
+  const chatAgent = agents.find((agent) => agent.id === 'hermes') ?? agents[0]
   const activeAgentStatus = agentStatuses[activeAgent.id] ?? 'idle'
+  const agentPreviews = useMemo(
+    () =>
+      Object.fromEntries(
+        agents.map((agent) => [
+          agent.id,
+          previewOf(threads[`agent:${agent.id}`], agent.tagline),
+        ]),
+      ) as Record<string, string>,
+    [threads, agents],
+  )
   const threadKey =
     tab === 'agents'
       ? `agent:${activeAgent.id}`
@@ -812,6 +849,7 @@ export function Workbench() {
   function changeTab(next: AppTab) {
     setSearchOpen(false)
     if (next !== 'chats') setWorkspaceOpen(false)
+    if (next !== 'agents') setInspectorAgentId(null)
     setTab(next)
     if (next === 'settings') {
       if (isNarrow()) setSidebarOpen(false)
@@ -832,7 +870,103 @@ export function Workbench() {
   function selectAgent(id: string) {
     setSelectedAgentId(id)
     setTab('agents')
+    setInspectorAgentId((current) => (current ? id : null))
     closeSidebarIfNarrow()
+  }
+
+  function openAgentEditor(id: string) {
+    setInspectorAgentId(id)
+  }
+
+  function editAgentFromSidebar(id: string) {
+    setSelectedAgentId(id)
+    setTab('agents')
+    setInspectorAgentId(id)
+    closeSidebarIfNarrow()
+  }
+
+  function updateAgent(id: string, patch: Partial<Agent>) {
+    setAgents((current) =>
+      current.map((agent) =>
+        agent.id === id ? { ...agent, ...patch } : agent,
+      ),
+    )
+  }
+
+  function toggleAgentHidden(id: string) {
+    const target = agents.find((agent) => agent.id === id)
+    if (!target) return
+
+    if (target.hidden) {
+      setAgents((current) =>
+        current.map((agent) =>
+          agent.id === id ? { ...agent, hidden: false } : agent,
+        ),
+      )
+      return
+    }
+
+    if (agents.filter((agent) => !agent.hidden).length <= 1) return
+
+    setAgents((current) =>
+      current.map((agent) =>
+        agent.id === id ? { ...agent, hidden: true } : agent,
+      ),
+    )
+    if (inspectorAgentId === id) setInspectorAgentId(null)
+    if (selectedAgentId === id) {
+      const next = agents.find((agent) => agent.id !== id && !agent.hidden)
+      if (next) setSelectedAgentId(next.id)
+    }
+  }
+
+  function deleteAgent(id: string) {
+    const remaining = agents.filter((agent) => agent.id !== id)
+    if (remaining.length === 0) {
+      setDeleteAgentTarget(null)
+      return
+    }
+
+    const nextAgents = remaining.some((agent) => !agent.hidden)
+      ? remaining
+      : remaining.map((agent) => ({ ...agent, hidden: false }))
+
+    setAgents(nextAgents)
+    setAgentStatuses((current) => {
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
+    setThreads((current) => {
+      const next = { ...current }
+      delete next[`agent:${id}`]
+      return next
+    })
+    if (selectedAgentId === id) {
+      const next = nextAgents.find((agent) => !agent.hidden) ?? nextAgents[0]
+      setSelectedAgentId(next.id)
+    }
+    if (inspectorAgentId === id) setInspectorAgentId(null)
+    setDeleteAgentTarget(null)
+  }
+
+  function createAgent(input: CreateAgentInput) {
+    const id = `agent-${Date.now()}`
+    const agent: Agent = {
+      id,
+      name: input.name,
+      role: 'Custom agent',
+      tagline: 'A fresh agent, ready for a task.',
+      greeting: 'A fresh agent, ready for a task.',
+      initialStatus: 'idle',
+      mascot: input.mascot,
+    }
+    setAgents((current) => [...current, agent])
+    setAgentStatuses((current) => ({ ...current, [id]: 'idle' }))
+    setSelectedAgentId(id)
+    setCreatingAgent(false)
+    setTab('agents')
+    setInspectorAgentId(id)
   }
 
   function toggleProject(id: string) {
@@ -1497,6 +1631,9 @@ export function Workbench() {
       window.clearTimeout(timer)
     }
     statusTimers.current = {}
+    setAgents(AGENTS)
+    setInspectorAgentId(null)
+    setDeleteAgentTarget(null)
     setAgentStatuses(
       Object.fromEntries(
         AGENTS.map((agent) => [agent.id, agent.initialStatus]),
@@ -1598,10 +1735,15 @@ export function Workbench() {
       ) : tab === 'agents' ? (
         <AgentsSidebar
           open={sidebarVisible}
-          agents={AGENTS}
+          agents={agents}
           statuses={agentStatuses}
+          previews={agentPreviews}
           selectedAgentId={activeAgent.id}
           onSelectAgent={selectAgent}
+          onEditAgent={editAgentFromSidebar}
+          onToggleHidden={toggleAgentHidden}
+          onRequestDeleteAgent={setDeleteAgentTarget}
+          onCreateAgent={() => setCreatingAgent(true)}
         />
       ) : null}
 
@@ -1616,7 +1758,11 @@ export function Workbench() {
         aria-hidden="true"
       />
 
-      <main className={`app-main${tab === 'chats' ? ' chats-main' : ''}`}>
+      <main
+        className={`app-main${tab === 'chats' ? ' chats-main' : ''}${
+          inspectedAgent && tab === 'agents' ? ' is-inspecting' : ''
+        }`}
+      >
         {tab === 'settings' ? (
           <SettingsView
             pref={pref}
@@ -1684,24 +1830,43 @@ export function Workbench() {
             onStop={() => void stopChat()}
           />
         ) : (
-          <ChatView
-            key={threadKey}
-            title={activeAgent.name}
-            meta={activeAgent.role}
-            agent={activeAgent}
-            agentStatus={activeAgentStatus}
-            activityDetail={activeAgent.id === chatAgent.id ? agentDetail ?? undefined : undefined}
-            agentChat
-            tag={activeAgent.local ? 'local' : undefined}
-            messages={messages}
-            pending={pendingKey === threadKey}
-            model={model}
-            modelGroups={MODEL_GROUPS}
-            onModelChange={(id) =>
-              setChatModels((current) => ({ ...current, [threadKey]: id }))
-            }
-            onSend={sendAgent}
-          />
+          <div className="agent-screen">
+            <div className="agent-screen-chat">
+              <ChatView
+                key={threadKey}
+                title={activeAgent.name}
+                meta={activeAgent.role}
+                agent={activeAgent}
+                agentStatus={activeAgentStatus}
+                activityDetail={activeAgent.id === chatAgent.id ? agentDetail ?? undefined : undefined}
+                agentChat
+                tag={activeAgent.local ? 'local' : undefined}
+                messages={messages}
+                pending={pendingKey === threadKey}
+                model={model}
+                modelGroups={MODEL_GROUPS}
+                onOpenAgent={() => openAgentEditor(activeAgent.id)}
+                onModelChange={(id) =>
+                  setChatModels((current) => ({ ...current, [threadKey]: id }))
+                }
+                onSend={sendAgent}
+              />
+            </div>
+
+            {inspectedAgent ? (
+              <AgentInspector
+                key={inspectedAgent.id}
+                agent={inspectedAgent}
+                status={agentStatuses[inspectedAgent.id] ?? 'idle'}
+                onUpdate={updateAgent}
+                onClose={() => setInspectorAgentId(null)}
+                onOpenSettings={() => {
+                  setInspectorAgentId(null)
+                  changeTab('settings')
+                }}
+              />
+            ) : null}
+          </div>
         )}
       </main>
 
@@ -1759,6 +1924,25 @@ export function Workbench() {
           }}
         >
           {modelConfirmation.message}
+        </ConfirmDialog>
+      ) : null}
+
+      {creatingAgent ? (
+        <AgentCreateDialog
+          onClose={() => setCreatingAgent(false)}
+          onCreate={createAgent}
+        />
+      ) : null}
+
+      {deleteAgentTarget ? (
+        <ConfirmDialog
+          title="Delete this agent?"
+          confirmLabel="Delete"
+          onConfirm={() => deleteAgent(deleteAgentTarget.id)}
+          onCancel={() => setDeleteAgentTarget(null)}
+        >
+          “{deleteAgentTarget.name}” and this preview's local conversation will
+          be removed. Hide the agent instead to keep it around.
         </ConfirmDialog>
       ) : null}
     </div>

@@ -21,9 +21,10 @@ export type AgentStatus =
 
 export interface AgentStatusInfo {
   label: string
+  /** Body motion. Particle orbs are not used on avatars. */
   motion: MotionId
-  /** Expression override; idle falls back to the agent's own face. */
   expression?: ExpressionId
+  /** Working states animate the mascot and show their label. */
   active: boolean
 }
 
@@ -37,73 +38,73 @@ export const AGENT_STATUS: Record<AgentStatus, AgentStatusInfo> = {
   },
   searching: {
     label: 'Searching the web',
-    motion: 'orb-searching',
+    motion: 'orbit',
     expression: 'curieux',
     active: true,
   },
   reading: {
     label: 'Reading files',
-    motion: 'orb-solving',
+    motion: 'swirl',
     expression: 'concentre',
     active: true,
   },
   working: {
     label: 'Working',
-    motion: 'orb-working',
+    motion: 'symbol-loading',
     expression: 'determine',
     active: true,
   },
   writing: {
     label: 'Writing',
-    motion: 'orb-composing',
+    motion: 'play',
     expression: 'determine',
     active: true,
   },
   running: {
     label: 'Running a command',
-    motion: 'orb-working',
+    motion: 'symbol-equalizer',
     expression: 'concentre',
     active: true,
   },
   solving: {
     label: 'Solving',
-    motion: 'orb-solving',
+    motion: 'symbol-atom',
     expression: 'concentre',
     active: true,
   },
   listening: {
     label: 'Listening',
-    motion: 'orb-listening',
+    motion: 'symbol-wave',
     expression: 'attentif',
     active: true,
   },
   connecting: {
     label: 'Connecting',
-    motion: 'orb-connecting',
+    motion: 'comet',
     expression: 'attentif',
     active: true,
   },
   weaving: {
     label: 'Weaving results',
-    motion: 'orb-weaving',
+    motion: 'symbol-dots',
     expression: 'concentre',
     active: true,
   },
   composing: {
     label: 'Composing the answer',
-    motion: 'orb-composing',
+    motion: 'play',
     expression: 'determine',
     active: true,
   },
   shaping: {
     label: 'Shaping',
-    motion: 'orb-shaping',
+    motion: 'hexagon',
     expression: 'curieux',
     active: true,
   },
   done: {
     label: 'Done',
-    motion: 'idle',
+    motion: 'wink',
     expression: 'heureux',
     active: false,
   },
@@ -115,22 +116,27 @@ export const AGENT_STATUS: Record<AgentStatus, AgentStatusInfo> = {
   },
   offline: {
     label: 'Offline',
-    motion: 'idle',
+    motion: 'sleep',
     expression: 'somnolent',
     active: false,
   },
 }
 
+export function isWorking(status: AgentStatus): boolean {
+  return AGENT_STATUS[status].active
+}
+
+/** Tool name → status. File tools are checked before web tools so `search_files` reads as files. */
 export function statusForTool(name: string): AgentStatus {
   const tool = name.toLowerCase()
-  if (/search|web|browse|fetch|http|url|scrape|extract/.test(tool)) {
-    return 'searching'
-  }
   if (/write|edit|patch|apply|create|mkdir|save|append/.test(tool)) {
     return 'writing'
   }
-  if (/read|grep|glob|list|find|cat|diff|view|open/.test(tool)) {
+  if (/file|grep|glob|dir|read|list|cat|diff|view|find/.test(tool) && !/web/.test(tool)) {
     return 'reading'
+  }
+  if (/search|web|browse|fetch|http|url|scrape|extract/.test(tool)) {
+    return 'searching'
   }
   if (/bash|shell|terminal|exec|command|python|node|run/.test(tool)) {
     return 'running'
@@ -138,7 +144,7 @@ export function statusForTool(name: string): AgentStatus {
   if (/image|video|paint|draw|generate/.test(tool)) {
     return 'weaving'
   }
-  if (/mcp|connect|browser|socket/.test(tool)) {
+  if (/mcp|connect|socket/.test(tool)) {
     return 'connecting'
   }
   return 'working'

@@ -8,35 +8,53 @@ interface AgentAvatarProps {
   status?: AgentStatus
   size?: number
   animated?: boolean
-  decorative?: boolean
+  lively?: boolean
+  /** Follow the pointer with the eyes; `row` activates over the whole list row. */
+  followCursor?: 'self' | 'row'
   className?: string
 }
 
+/** Maskot avatar. Motion follows the status and runs only while the agent works. */
 export function AgentAvatar({
   agent,
   status = 'idle',
-  size = 28,
-  animated = false,
-  decorative = true,
+  size = 36,
+  animated,
+  lively = false,
+  followCursor,
   className,
 }: AgentAvatarProps) {
+  if (agent.avatar) {
+    return (
+      <span
+        className={`agent-avatar agent-avatar-photo${className ? ` ${className}` : ''}`}
+        style={{ width: size, height: size }}
+      >
+        <img
+          src={agent.avatar}
+          alt=""
+          draggable={false}
+        />
+      </span>
+    )
+  }
+
   const info = AGENT_STATUS[status]
-  const expression =
-    status === 'idle' ? agent.mascot.expression : info.expression
 
   return (
     <Mascot
       look={agent.mascot}
-      motion="idle"
-      expression={expression}
+      motion={info.motion}
+      expression={info.expression}
       size={size}
-      animated={animated}
-      decorative={decorative}
+      animated={animated ?? info.active}
+      lively={lively}
+      followCursor={Boolean(followCursor)}
+      followZone={followCursor === 'row' ? '.agent-item' : undefined}
+      decorative
       portrait
       label={`${agent.name} mascot`}
-      className={`agent-avatar${info.active ? ' is-active' : ''}${
-        className ? ` ${className}` : ''
-      }`}
+      className={className ? `agent-avatar ${className}` : 'agent-avatar'}
     />
   )
 }

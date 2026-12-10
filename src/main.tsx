@@ -7,6 +7,10 @@ import '@fontsource-variable/source-serif-4/wght-italic.css'
 import './styles/index.css'
 import App from './App'
 
+if ('__TAURI_INTERNALS__' in window) {
+  document.documentElement.classList.add('desktop-shell')
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

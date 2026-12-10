@@ -45,6 +45,7 @@ interface ChatViewProps {
   modelGroups?: ModelGroup[]
   liveText?: string
   liveTools?: { name: string; result?: string; duration?: string }[]
+  onOpenAgent?: () => void
   onModelChange?: (model: string) => void
   onSend: (text: string) => void
 }
@@ -63,6 +64,7 @@ export function ChatView({
   modelGroups,
   liveText,
   liveTools,
+  onOpenAgent,
   onModelChange,
   onSend,
 }: ChatViewProps) {
@@ -83,20 +85,39 @@ export function ChatView({
   return (
     <>
       <header className="chat-head">
-        {agent ? (
-          <span className="chat-head-avatar">
-            <AgentAvatar
-              agent={agent}
-              status={agentStatus}
-              size={34}
-              animated
-            />
-          </span>
-        ) : null}
-        <div className="chat-head-main">
-          <h1 className="t-h2">{title}</h1>
-          <div className="t-caption">{meta}</div>
-        </div>
+        {(() => {
+          const head = (
+            <>
+              {agent ? (
+                <span className="chat-head-avatar">
+                  <AgentAvatar
+                    agent={agent}
+                    status={agentStatus}
+                    size={34}
+                    animated
+                  />
+                </span>
+              ) : null}
+              <div className="chat-head-main">
+                <h1 className="t-h2">{title}</h1>
+                <div className="t-caption">{meta}</div>
+              </div>
+            </>
+          )
+          return agent && onOpenAgent ? (
+            <button
+              type="button"
+              className="chat-head-agent"
+              aria-label={`Edit ${agent.name}`}
+              aria-haspopup="dialog"
+              onClick={onOpenAgent}
+            >
+              {head}
+            </button>
+          ) : (
+            head
+          )
+        })()}
         {tag ? <MonoTag>{tag}</MonoTag> : null}
       </header>
 

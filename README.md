@@ -34,23 +34,48 @@ mascot engine. It is the only generated-asset step.
 ## Agent mascots
 
 The Agents tab uses the open-source [Maskot](https://maskot.plinka.eu) engine
-([ExtraBinoss/Maskot](https://github.com/ExtraBinoss/Maskot), MIT). Six agent
-personas have their own silhouette, eyes, palette and expression:
+([ExtraBinoss/Maskot](https://github.com/ExtraBinoss/Maskot), MIT). Three default
+agents have their own silhouette, color and expression, all with the white
+capsule eyes:
 
-`Hermes`, `Ada`, `Scout`, `Local`, `Iris`, `Nova`.
+`Hermes`, `Ada`, `Scout`.
 
-![Agents tab with the Scout mascot and a searching status](docs/agents.jpg)
+![Agents tab: full-width search, large mascots, message previews](docs/agents.jpg)
 
-- The header avatar and the Agents sidebar show the live mascot.
-- The hero card and the status strip under the header animate the current
-  activity using Maskot motion states (thinking dots, searching/working orbs,
-  composing, alert, wink).
-- Statuses include a readable label (`Searching the web`, `Reading files`,
-  `Running a command`, `Composing the answer`, `Done`, `Needs attention`) and a
-  live glyph. In a real Hermes chat the status is driven by socket events and
-  tool names; the other demo agents keep sample activity.
+- The sidebar shows 40 px mascots in 56 px rows. Each row has the name and a
+  grey 13 px line: the last message preview, or the current status
+  (`Searching the web`, `Reading files`, `Composing the answer`…) only while the
+  agent is working.
+- The plus button opens **Create new agent**: a name, 15 silhouettes and the
+  Maskot color palette, with a live preview. Created agents are session-only in
+  this preview.
+- Chat header is a floating pill with the agent's mascot and name. The empty
+  state shows a 72 px mascot, the name and one line of description.
+- The pill gently widens on hover and opens the agent inspector on click. The
+  inspector is a right-hand panel with inline editing for the name and
+  description, plus Activity / Library tabs.
+- Hovering the large avatar reveals **Edit avatar**; clicking it opens the
+  compact studio (15 silhouettes, the Maskot palette, Generate / Upload /
+  Reset). Every change applies immediately — there are no confirm buttons.
+- Right-clicking an agent row opens **Edit agent / Hide agent / Delete agent**.
+  There is no hover `⋯` button. Hidden agents collect in a collapsed
+  **Hidden agents** section, where the same menu offers **Show agent**.
+- Hermes chat status follows real gateway events and tool names. Under the last
+  message, a status line shows what Hermes is doing: `Thinking`,
+  `Searching the web`, `Reading files`… It follows `tool.start` / `tool.progress`
+  (tool names are mapped with `statusForTool`), hides when the final answer
+  starts streaming (`message.delta`), and text sent between tool calls
+  (`message.interim`) becomes its own bubble.
+- Working states animate the mascot with body motions (orbit, swirl, spinner,
+  thinking dots). Idle mascots blink and every ~8–14 s shift to a random
+  expression for a few seconds (the first one arrives after 3–6 s).
+- The player samples on every animation frame (no artificial fps cap) and
+  status/expression/shape changes morph in place instead of recreating the
+  engine. Messages and the status line fade and slide in.
 - Static exports live in `public/agents/*.svg` with a manifest. The engine source
   and notices are in `src/mascot/`.
+
+![Create new agent dialog](docs/create-agent.jpg)
 
 ## Connect a real Hermes backend
 
@@ -130,10 +155,11 @@ that work is not in this repo yet.
 
 ## What is still mock or missing
 
-- **Agents tab** uses a six-agent demo roster (`Hermes`, `Ada`, `Scout`,
-  `Local`, `Iris`, `Nova`). Agent management (profiles, SOUL, model,
-  create/delete) is the next workstream. The mascots, expressions and animated
-  statuses are real UI; the roster itself is not backed by Hermes profiles yet.
+- **Agents tab** starts with three demo agents (`Hermes`, `Ada`, `Scout`);
+  created agents live only for the session. The profile UI now supports name,
+  description and avatar editing, plus hide/show and delete, but the roster
+  itself is not backed by Hermes profiles yet. The mascots, expressions and
+  animated statuses are real UI.
   In live chat, statuses are driven by the Hermes gateway; the other agents keep
   sample activity so the states remain visible.
 - **Approvals / clarify / steer** cards are not wired. A tool that needs
@@ -160,6 +186,7 @@ src/
     AgentsSidebar.tsx      agent roster, animated avatars, status labels
     AgentAvatar.tsx        mascot avatar + status glyph
     agentStatus.ts         Hermes activity → Maskot motion/expression
+    AgentCreateDialog.tsx  name, silhouette and color picker
     ChatView.tsx           transcript, live stream, composer, status strip
     SettingsView.tsx       connection, token, theme, disconnect
     AppRail.tsx            Chats / Agents / Settings / theme

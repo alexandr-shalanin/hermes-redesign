@@ -64,7 +64,9 @@ export function MascotSvg({
     : frame.dots.map((dot: DotRender, i) => {
         const fill =
           dot.color ??
-          (dot.depth === undefined ? color : mixHex(paper, color, dot.depth))
+          (dot.depth === undefined || !color.startsWith('#')
+            ? color
+            : mixHex(paper, color, dot.depth))
         return dot.d ? (
           <path
             key={i}
@@ -136,7 +138,7 @@ export function MascotSvg({
       {frame.dotsBehind && <g>{dots}</g>}
       <g opacity={frame.bodyAlpha}>
         <path d={frame.bodyPath} fill={color} />
-        <g clipPath={`url(#${id}-body)`} fill={eyeColor ?? paper}>
+        <g clipPath={`url(#${id}-body)`} fill={eyeColor ?? 'var(--mascot-eye)'}>
           {frame.eyes.map((eye, i) => (
             <path
               key={i}
