@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronRight, MessageSquare } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import {
   AssistantMessage,
   CodeBlock,
@@ -9,6 +9,7 @@ import {
   UserMessage,
 } from '../ui/Chat'
 import { ChatComposer } from './ChatComposer'
+import { HermesMark } from '../ui/HermesMark'
 import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
 import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
@@ -128,12 +129,16 @@ export function ChatView({
       ) : null}
 
       <div className="chat-scroll" ref={scrollRef}>
-        <div className="chat-thread" aria-live="polite">
+        <div
+          className={`chat-thread${messages.length === 0 ? ' is-empty' : ''}`}
+          aria-live="polite"
+        >
               {messages.length === 0 ? (
-                <div className="empty chat-empty">
-                  <MessageSquare size={32} strokeWidth={1.5} />
-                  <div className="t-body">No messages yet</div>
-                  <div className="t-caption">Write the first one below.</div>
+                <div className="chats-empty">
+                  <span className="chats-empty-mark">
+                    <HermesMark size={132} />
+                  </span>
+                  <h2>No messages yet</h2>
                 </div>
               ) : null}
 

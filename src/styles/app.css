@@ -2152,3 +2152,10 @@
 .agent-screen-chat .chat-compose {
   max-width: 848px;
 }
+
+
+/* Agent empty state follows the chats empty state. */
+.agent-screen-chat .chat-thread.is-empty {
+  flex: 1;
+  min-height: min-content;
+}

@@ -865,10 +865,6 @@ export function Workbench() {
     closeSidebarIfNarrow()
   }
 
-  function openAgentEditor(id: string) {
-    setInspectorAgentId(id)
-  }
-
   function editAgentFromSidebar(id: string) {
     setSelectedAgentId(id)
     setTab('agents')
@@ -1834,7 +1830,11 @@ export function Workbench() {
                 pending={pendingKey === threadKey}
                 model={model}
                 modelGroups={MODEL_GROUPS}
-                onOpenAgent={() => openAgentEditor(activeAgent.id)}
+                onOpenAgent={() =>
+                  setInspectorAgentId((current) =>
+                    current === activeAgent.id ? null : activeAgent.id,
+                  )
+                }
                 onModelChange={(id) =>
                   setChatModels((current) => ({ ...current, [threadKey]: id }))
                 }
