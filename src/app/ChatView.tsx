@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, MessageSquare } from 'lucide-react'
 import {
   AssistantMessage,
@@ -8,11 +8,11 @@ import {
   ToolRow,
   UserMessage,
 } from '../ui/Chat'
-import { Composer } from '../ui/Composer'
+import { ChatComposer } from './ChatComposer'
 import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
 import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
-import type { Agent, ChatMessage, ModelGroup } from './data'
+import type { Agent, ChatMessage, ChatModel, ModelGroup } from './data'
 
 function RichText({ text }: { text: string }) {
   const parts = text.split('`')
@@ -65,6 +65,11 @@ export function ChatView({
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const assistantName = agent?.name ?? 'Hermes'
+  const [draft, setDraft] = useState('')
+  const chatModel: ChatModel = {
+    id: model,
+    label: model === 'hermes-agent' ? 'Default model' : model,
+  }
 
   useEffect(() => {
     const el = scrollRef.current
@@ -200,13 +205,32 @@ export function ChatView({
 
       <div className="chat-foot">
         <div className="chat-compose">
-          <Composer
-            placeholder={`Message ${assistantName}…`}
-            model={model}
-            modelGroups={modelGroups}
-            busy={pending}
-            onModelChange={onModelChange}
-            onSend={onSend}
+          <ChatComposer
+            value={draft}
+            onChange={setDraft}
+            attachments={[]}
+            onFilesChange={() => {}}
+            onDictation={(text) =>
+              setDraft((current) => (current ? `${current} ${text}` : text))
+            }
+            model={chatModel}
+            modelGroups={modelGroups ?? []}
+            showOrchestrator={false}
+            showAttachments={false}
+            changingModel={false}
+            refreshingModels={false}
+            blocked={pending}
+            autoFocus={false}
+            pending={false}
+            stopping={false}
+            onModelChange={(choice) => onModelChange?.(choice.id)}
+            onSend={(text) => {
+              const next = text.trim()
+              if (!next) return
+              onSend(next)
+              setDraft('')
+            }}
+            onStop={() => {}}
           />
           <div className="chat-hint">
             Enter sends · Shift + Enter adds a line

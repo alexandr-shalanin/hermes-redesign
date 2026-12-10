@@ -12,11 +12,12 @@ interface ModelPickerProps {
   groups: ModelGroup[]
   disabled: boolean
   refreshing: boolean
+  showOrchestrator: boolean
   onChange: (choice: ChatModel) => void
   onRefresh?: () => void
 }
 
-function ModelPicker({ model, groups, disabled, refreshing, onChange, onRefresh }: ModelPickerProps) {
+function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, onChange, onRefresh }: ModelPickerProps) {
   const [view, setView] = useState<'models' | 'orchestrator' | null>(null)
   const [query, setQuery] = useState('')
   const menuRef = useRef<HTMLDivElement>(null)
@@ -79,18 +80,20 @@ function ModelPicker({ model, groups, disabled, refreshing, onChange, onRefresh 
         <span>{model.label || model.id}</span>
         <ChevronDown size={14} strokeWidth={1.6} />
       </button>
-      <button
-        type="button"
-        className={`model-pill chats-orchestrator${orchestrating ? ' is-selected' : ''}`}
-        aria-label={orchestrating ? 'Orchestrator active' : 'Orchestrator'}
-        aria-expanded={orchestratorView && !disabled}
-        title="Orchestrator"
-        disabled={disabled}
-        onClick={(event) => toggle('orchestrator', event.currentTarget)}
-      >
-        <Workflow size={15} strokeWidth={1.6} />
-        <span>Orchestrator</span>
-      </button>
+      {showOrchestrator ? (
+        <button
+          type="button"
+          className={`model-pill chats-orchestrator${orchestrating ? ' is-selected' : ''}`}
+          aria-label={orchestrating ? 'Orchestrator active' : 'Orchestrator'}
+          aria-expanded={orchestratorView && !disabled}
+          title="Orchestrator"
+          disabled={disabled}
+          onClick={(event) => toggle('orchestrator', event.currentTarget)}
+        >
+          <Workflow size={15} strokeWidth={1.6} />
+          <span>Orchestrator</span>
+        </button>
+      ) : null}
       {view && !disabled ? (
         <div className="glass menu chats-model-menu" role="group" aria-label={orchestratorView ? 'Orchestrator presets' : 'Models'}>
           {orchestratorView ? (
@@ -166,6 +169,8 @@ interface ChatComposerProps {
   transcribe?: (recording: Blob, signal: AbortSignal) => Promise<string>
   model: ChatModel
   modelGroups: ModelGroup[]
+  showOrchestrator?: boolean
+  showAttachments?: boolean
   changingModel: boolean
   refreshingModels: boolean
   blocked: boolean
@@ -187,6 +192,8 @@ export function ChatComposer({
   transcribe,
   model,
   modelGroups,
+  showOrchestrator = true,
+  showAttachments = true,
   changingModel,
   refreshingModels,
   blocked,
@@ -272,7 +279,7 @@ export function ChatComposer({
         }
       }}
     >
-      {attachments.length ? (
+      {showAttachments && attachments.length ? (
         <ul className="chats-attachments" aria-label="Attachments">
           {attachments.map((file, index) => (
             <li className="chats-attachment" key={`${file.name}:${file.size}:${file.lastModified}`}>
@@ -314,14 +321,17 @@ export function ChatComposer({
           if (event.currentTarget.files) addFiles(event.currentTarget.files)
           event.currentTarget.value = ''
         }} />
-        <button type="button" className="chats-compose-icon" aria-label="Attach files" title="Attach files" onClick={() => fileRef.current?.click()}>
-          <Paperclip size={17} strokeWidth={1.6} />
-        </button>
+        {showAttachments ? (
+          <button type="button" className="chats-compose-icon" aria-label="Attach files" title="Attach files" onClick={() => fileRef.current?.click()}>
+            <Paperclip size={17} strokeWidth={1.6} />
+          </button>
+        ) : null}
         <ModelPicker
           model={model}
           groups={modelGroups}
           disabled={changingModel || pending}
           refreshing={refreshingModels}
+          showOrchestrator={showOrchestrator}
           onChange={onModelChange}
           onRefresh={onRefreshModels}
         />

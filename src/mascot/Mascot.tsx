@@ -88,6 +88,8 @@ export function Mascot({
   const [emotion, setEmotion] = useState<ExpressionId | null>(null)
   const [tracking, setTracking] = useState(false)
   const [returning, setReturning] = useState(false)
+  const [settling, setSettling] = useState(false)
+  const shapeRef = useRef(look.shape)
   const [frame, setFrame] = useState<BotFrame>(() =>
     makeFrame(look, motion, expression),
   )
@@ -123,10 +125,16 @@ export function Mascot({
   }, [])
 
   useEffect(() => {
+    if (shapeRef.current === look.shape) return
+    shapeRef.current = look.shape
     const engine = engineRef.current
     if (!engine) return
     engine.setFigure(look.shape, clockRef.current, clockRef.current)
     setFrame(engine.sample(clockRef.current))
+    // A static avatar still needs frames to play the silhouette morph.
+    setSettling(true)
+    const timer = window.setTimeout(() => setSettling(false), 560)
+    return () => window.clearTimeout(timer)
   }, [look.shape])
 
   useEffect(() => {
@@ -346,7 +354,7 @@ export function Mascot({
   }, [followCursor, followZone, followPadding, paused])
 
   useEffect(() => {
-    if ((!animated && !tracking && !returning) || paused) return
+    if ((!animated && !tracking && !returning && !settling) || paused) return
 
     let raf = 0
     let last = performance.now()
@@ -370,7 +378,7 @@ export function Mascot({
 
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [animated, paused, tracking, returning])
+  }, [animated, paused, tracking, returning, settling])
 
   return (
     <span
