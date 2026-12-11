@@ -1,0 +1,99 @@
+/**
+ * A dedicated Hermes profile for agent conversations.
+ *
+ * Chats stay on `default`; agent turns run on `agent`, whose SOUL carries the
+ * messenger-style rules. The profile mirrors the default config/skills so the
+ * agent keeps its identity and tools.
+ */
+import { request } from './hermes'
+import type { HermesEndpoint } from './hermes'
+import type { HermesProfile } from './hermesSettings'
+
+export const AGENT_PROFILE_NAME = 'agent'
+export const AGENT_STYLE_HEADING = '## Как общаться'
+
+export const AGENT_STYLE_SECTION = [
+  AGENT_STYLE_HEADING,
+  '- Это чат в мессенджере, а не отчёт. Пиши как живой сотрудник: коротко и по делу.',
+  '- По умолчанию — не больше 3 коротких предложений. Подробный разбор — только по прямой просьбе.',
+  '- Никаких таблиц, заголовков, нумерованных списков и markdown-разметки. Если без перечисления не обойтись — до 3 коротких пунктов.',
+  '- Без вступлений, извинений и финальных резюме. Сразу ответ.',
+].join('\n')
+
+export const AGENT_PROFILE_DESCRIPTION = 'Agent conversations with short, messenger-style replies'
+
+interface SoulResponse {
+  content: string
+  exists?: boolean
+}
+
+interface ProfileListResponse {
+  profiles: HermesProfile[]
+}
+
+function withAgentStyle(soul: string) {
+  const start = soul.indexOf(AGENT_STYLE_HEADING)
+  if (start >= 0) {
+    const next = soul.indexOf('\n## ', start + AGENT_STYLE_HEADING.length)
+    const before = soul.slice(0, start).trimEnd()
+    const after = next >= 0 ? soul.slice(next + 1).trim() : ''
+    return [before, AGENT_STYLE_SECTION, after].filter(Boolean).join('\n\n') + '\n'
+  }
+  const base = soul.trimEnd()
+  return base ? `${base}\n\n${AGENT_STYLE_SECTION}\n` : `${AGENT_STYLE_SECTION}\n`
+}
+
+async function provisionAgentProfile(endpoint: HermesEndpoint) {
+  const { profiles } = await request<ProfileListResponse>(endpoint, '/api/profiles')
+  const existing = profiles.find((profile) => profile.name === AGENT_PROFILE_NAME)
+
+  if (existing) {
+    const soul = await request<SoulResponse>(
+      endpoint,
+      `/api/profiles/${encodeURIComponent(AGENT_PROFILE_NAME)}/soul`,
+    )
+    const next = withAgentStyle(soul.content)
+    if (next !== soul.content) {
+      await request(
+        endpoint,
+        `/api/profiles/${encodeURIComponent(AGENT_PROFILE_NAME)}/soul`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content: next }),
+        },
+      )
+    }
+    return
+  }
+
+  const baseSoul = await request<SoulResponse>(endpoint, '/api/profiles/default/soul')
+    .then((result) => result.content)
+    .catch(() => '')
+
+  await request(endpoint, '/api/profiles', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: AGENT_PROFILE_NAME,
+      clone_from_default: true,
+      description: AGENT_PROFILE_DESCRIPTION,
+      soul: withAgentStyle(baseSoul),
+    }),
+  })
+}
+
+const tasks = new Map<string, Promise<void>>()
+
+/** Idempotent: creates the agent profile once per server and keeps its style block. */
+export function ensureAgentProfile(endpoint: HermesEndpoint): Promise<void> {
+  const key = endpoint.url
+  const running = tasks.get(key)
+  if (running) return running
+  const task = provisionAgentProfile(endpoint).catch((error) => {
+    tasks.delete(key)
+    throw error
+  })
+  tasks.set(key, task)
+  return task
+}

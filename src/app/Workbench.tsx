@@ -53,6 +53,7 @@ import {
   textFromContent,
   transcribeAudio,
 } from '../lib/hermes'
+import { AGENT_PROFILE_NAME, ensureAgentProfile } from '../lib/agentProfile'
 import type {
   ContextUsage,
   HermesEndpoint,
@@ -243,6 +244,8 @@ function sessionTitle(session: HermesSessionPreview): string {
 }
 
 function isAgentSession(session: HermesSessionRecord): boolean {
+  // The dedicated agent profile is the agent surface; chats stay on `default`.
+  if ((session.profile_name || session.profile) === AGENT_PROFILE_NAME) return true
   const created = session.created_source?.trim().toLowerCase()
   // Sessions started from a first-party chat surface are plain chats.
   if (created && !['desktop', 'webapp', 'web', 'tui', 'gui'].includes(created)) {
@@ -490,6 +493,7 @@ export function Workbench() {
   const contextReads = useRef(new Map<string, symbol>())
   const unpublishedChatIds = useRef(new Set<string>())
   const rosterRequest = useRef(0)
+  const agentStartingRef = useRef(false)
   const localProjects = useRef<Project[]>([])
   const historyLoadedRef = useRef<Set<string>>(new Set())
   const turnRef = useRef<ChatTurn | null>(null)
@@ -958,18 +962,24 @@ export function Workbench() {
     }
   }
 
-  async function refreshRoster() {
-    if (!endpoint) return
+  async function refreshRoster(targetEndpoint?: HermesEndpoint | null) {
+    const source = targetEndpoint ?? endpoint
+    if (!source) return
     const gateway = gatewayRef.current
     const requestId = ++rosterRequest.current
     try {
-      const [tree, sessionList, macSessions] = await Promise.all([
-        fetchProjectTree(endpoint),
-        fetchSessions(endpoint).catch(() => ({ sessions: [] })),
-        fetchSessions(endpoint, 100, 'mac').catch(() => ({ sessions: [] })),
+      const [tree, sessionList, macSessions, agentSessions] = await Promise.all([
+        fetchProjectTree(source),
+        fetchSessions(source).catch(() => ({ sessions: [] })),
+        fetchSessions(source, 100, 'mac').catch(() => ({ sessions: [] })),
+        fetchSessions(source, 100, AGENT_PROFILE_NAME).catch(() => ({ sessions: [] })),
       ])
       if (gatewayRef.current === gateway && rosterRequest.current === requestId) {
-        applyRoster(tree, [...sessionList.sessions, ...macSessions.sessions], false)
+        applyRoster(
+          tree,
+          [...sessionList.sessions, ...macSessions.sessions, ...agentSessions.sessions],
+          false,
+        )
       }
     } catch {
       /* keep the current sidebar */
@@ -991,11 +1001,12 @@ export function Workbench() {
       }
 
       const next: HermesEndpoint = { url, token: workingToken }
-      const [tree, models, sessionList, macSessions] = await Promise.all([
+      const [tree, models, sessionList, macSessions, agentSessions] = await Promise.all([
         fetchProjectTree(next),
         fetchModelOptions(next).catch(() => null),
         fetchSessions(next).catch(() => ({ sessions: [] })),
         fetchSessions(next, 100, 'mac').catch(() => ({ sessions: [] })),
+        fetchSessions(next, 100, AGENT_PROFILE_NAME).catch(() => ({ sessions: [] })),
       ])
 
       gatewayRef.current?.close()
@@ -1022,11 +1033,20 @@ export function Workbench() {
       setToken(workingToken)
       setLiveModels(models)
       setLive(true)
-      applyRoster(tree, [...sessionList.sessions, ...macSessions.sessions], options.select ?? true)
+      applyRoster(
+        tree,
+        [...sessionList.sessions, ...macSessions.sessions, ...agentSessions.sessions],
+        options.select ?? true,
+      )
       setConnection({
         kind: 'ok',
         detail: `Gateway ${tested.version} · ${tested.sessions} sessions`,
       })
+
+      // Keep the agent-only profile in place without delaying the first paint.
+      void ensureAgentProfile(next)
+        .then(() => refreshRoster(next))
+        .catch(() => undefined)
 
       if (options.persist) {
         try {
@@ -2036,32 +2056,58 @@ export function Workbench() {
     }
   }
 
+  async function startAgentProfileTurn(text: string, key: string) {
+    if (!endpoint) {
+      setChatActionError('No server is connected.')
+      return
+    }
+    try {
+      // The agent profile carries the messenger-style SOUL; create it on demand
+      // for servers that have not been migrated yet.
+      await ensureAgentProfile(endpoint)
+      const gateway = ensureGateway()
+      const created = await gateway.request<{
+        session_id: string
+        stored_session_id: string
+      }>('session.create', {
+        source: 'desktop',
+        profile: AGENT_PROFILE_NAME,
+      })
+      if (gatewayRef.current !== gateway) return
+
+      const id = created.stored_session_id
+      runtimeRef.current.set(id, created.session_id)
+      const nextProfiles = { ...sessionProfilesRef.current, [id]: AGENT_PROFILE_NAME }
+      sessionProfilesRef.current = nextProfiles
+      setSessionProfiles(nextProfiles)
+      writeStringMap(SESSION_PROFILES_KEY, nextProfiles)
+      historyLoadedRef.current.add(`${key}:${id}`)
+      setThreads((current) => ({ ...current, [key]: [] }))
+      setAgentSessionId(id)
+
+      const turn = beginTurn(id, text, [], key)
+      void sendLiveTurn(turn, text)
+      void refreshRoster(endpoint)
+    } catch (error) {
+      setChatActionError(describeHermesError(error))
+    }
+  }
+
   function sendAgent(text: string) {
     const key = threadKey
     if (live) {
-      if (turnRef.current) return
-      if (!agentSessionId) {
-        setThreads((current) => ({
-          ...current,
-          [key]: [
-            ...(current[key] ?? []),
-            {
-              id: `${key}-notice-${Date.now()}`,
-              role: 'assistant',
-              time: nowTime(),
-              blocks: [
-                {
-                  kind: 'text',
-                  text: 'This agent has no conversation on the server yet. Start one from the Hermes client or send this agent a message there first.',
-                },
-              ],
-            },
-          ],
-        }))
+      if (turnRef.current || agentStartingRef.current) return
+      if (agentSessionId && profileForSession(agentSessionId) === AGENT_PROFILE_NAME) {
+        const turn = beginTurn(agentSessionId, text, [], key)
+        void sendLiveTurn(turn, text)
         return
       }
-      const turn = beginTurn(agentSessionId, text, [], key)
-      void sendLiveTurn(turn, text)
+      // First agent message (or an old default-profile session): start a session
+      // under the agent-only profile so chats keep the default behaviour.
+      agentStartingRef.current = true
+      void startAgentProfileTurn(text, key).finally(() => {
+        agentStartingRef.current = false
+      })
       return
     }
     const { id: statusAgentId, name: replyName } = activeAgent
