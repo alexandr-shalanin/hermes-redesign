@@ -85,6 +85,7 @@ const DRAFT_CHAT: Chat = { id: DRAFT_ID, title: 'New chat', time: '' }
 interface ChatTurn extends ChatRun {
   chatId: string
   threadKey: string
+  profile?: string
   userMessage: ChatMessage
   files: File[]
   orchestrating: boolean
@@ -646,6 +647,11 @@ export function Workbench() {
     return sessionProfiles[id] || liveMeta[id]?.profile_name || liveMeta[id]?.profile || 'default'
   }
 
+  /** Agent sessions live in their own map; the selected agent profile wins. */
+  function agentProfileForSession(id: string): string {
+    return agentMeta[id]?.profile_name || agentMeta[id]?.profile || sessionProfiles[id] || 'default'
+  }
+
   function saveContext(chatId: string, usage: ContextUsage) {
     setContextByChat((current) => {
       const previous = current[chatId]
@@ -931,8 +937,8 @@ export function Workbench() {
     )
     const profileUpdates: Record<string, string> = {}
     for (const session of sessionList) {
-      if (knownChats.has(session.id)) continue
       const sessionProfile = session.profile_name || session.profile || 'default'
+      if (knownChats.has(session.id) && sessionProfile !== AGENT_PROFILE_NAME) continue
       if (sessionProfile === 'default') continue
       const merged: HermesSessionRecord = { ...session }
       if (isAgentSession(merged)) {
@@ -1146,7 +1152,11 @@ export function Workbench() {
     let cancelled = false
     setHistoryError(null)
 
-    fetchHistory(endpoint, historyId, profileForSession(historyId))
+    fetchHistory(
+      endpoint,
+      historyId,
+      tab === 'agents' ? agentProfileForSession(historyId) : profileForSession(historyId),
+    )
       .then((history) => {
         if (cancelled) return
         historyLoadedRef.current.add(historyKey)
@@ -1180,6 +1190,9 @@ export function Workbench() {
       }>('session.resume', {
         session_id: agentSessionId,
         source: 'desktop',
+        ...(agentProfileForSession(agentSessionId) !== 'default'
+          ? { profile: agentProfileForSession(agentSessionId) }
+          : {}),
         omit_messages: true,
       })
       .then((result) => {
@@ -1535,10 +1548,10 @@ export function Workbench() {
     })
   }
 
-  async function getChatRuntime(gateway: HermesGateway, chatId: string): Promise<string> {
+  async function getChatRuntime(gateway: HermesGateway, chatId: string, profileOverride?: string): Promise<string> {
     const cached = runtimeRef.current.get(chatId)
     if (cached) return cached
-    const profile = profileForSession(chatId)
+    const profile = profileOverride ?? profileForSession(chatId)
     const result = await gateway.request<{ session_id: string; info?: { usage?: unknown } }>('session.resume', {
       session_id: chatId,
       source: 'desktop',
@@ -2143,7 +2156,7 @@ export function Workbench() {
         if (modelChoice) setChatModelPicks((current) => ({ ...current, [newId]: modelChoice }))
         publishTurn(turn)
       } else {
-        turn.runtime = await getChatRuntime(gateway, turn.chatId)
+        turn.runtime = await getChatRuntime(gateway, turn.chatId, turn.profile)
       }
       checkTurn()
       const runtime = turn.runtime
@@ -2315,6 +2328,7 @@ export function Workbench() {
       setAgentSessionId(id)
 
       const turn = beginTurn(id, text, [], key)
+      turn.profile = AGENT_PROFILE_NAME
       void sendLiveTurn(turn, text)
       void refreshRoster(endpoint)
     } catch (error) {
@@ -2326,8 +2340,9 @@ export function Workbench() {
     const key = threadKey
     if (live) {
       if (turnRef.current || agentStartingRef.current) return
-      if (agentSessionId && profileForSession(agentSessionId) === AGENT_PROFILE_NAME) {
+      if (agentSessionId && agentProfileForSession(agentSessionId) === AGENT_PROFILE_NAME) {
         const turn = beginTurn(agentSessionId, text, [], key)
+        turn.profile = AGENT_PROFILE_NAME
         void sendLiveTurn(turn, text)
         return
       }
