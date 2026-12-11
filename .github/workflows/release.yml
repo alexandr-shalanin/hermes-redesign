@@ -69,31 +69,40 @@ jobs:
           prerelease: true
           args: ${{ matrix.args }}
           releaseBody: |
-            Hermes Desktop **v0.2.0 Beta 1**.
+            <img src="https://raw.githubusercontent.com/alexandr-shalanin/hermes-redesign/main/docs/chats.png" alt="Hermes Desktop" width="100%">
 
-            A cross-platform desktop shell for Hermes Agent: projects, chats, agents,
-            scoped memory, and server/Mac runtimes.
+            **Hermes Desktop v0.2.0 Beta 1** — a calm, native-feeling client for Hermes Agent on macOS, Windows and Linux.
+
+            Projects, chats, agents, models and scoped memory in one window, talking directly to your Hermes gateway over REST and WebSocket.
 
             ## Downloads
 
-            - macOS: universal `.dmg` (Apple Silicon + Intel)
-            - Windows: `.exe` installer (NSIS)
-            - Linux: `.AppImage` and `.deb`
+            | Platform | Package |
+            |---|---|
+            | macOS | Universal `.dmg` (Apple Silicon + Intel) |
+            | Windows | `.exe` installer (NSIS) |
+            | Linux | `.AppImage` and `.deb` |
+
+            > Builds are unsigned. On macOS use **System Settings → Privacy & Security → Open Anyway**; on Windows SmartScreen may ask for confirmation.
+
+            ## Highlights
+
+            - **Real data only** — the desktop app connects to the live gateway and shows your real projects, sessions and history. No demo data.
+            - **Streaming chats** — token streaming, tool steps, stop, attachments, dictation, model picker and Orchestrator presets.
+            - **Agents** — live Hermes status, animated mascots, an inspector and profile editing; create agents with 15 silhouettes.
+            - **Settings** — connection, models, agents, skills, toolsets, server, logs and appearance.
+            - **Desktop details** — native HTTP/WebSocket transport, macOS overlay title bar and a warm newsprint dark theme.
 
             ## Before you start
 
-            1. Run or reach a Hermes backend (`hermes serve` on a loopback port, or a
-               remote `hermes-server`).
-            2. Open **Settings → Connection**, enter the server address and token, then
-               press **Test connection**.
-            3. On macOS/Windows the builds are unsigned. macOS may require
-               System Settings → Privacy & Security → “Open Anyway”; Windows may show
-               a SmartScreen warning.
+            1. Start a Hermes backend: `hermes serve --skip-build --port 9119` (or reach a remote `hermes-server`).
+            2. Launch Hermes Desktop. It probes `127.0.0.1:9119` and `:9120`, connects automatically and opens **Chats**.
+            3. For a remote gateway, open **Settings → Connection**, enter the address and dashboard token, then press **Test connection**.
 
             ## Notes
 
-            - This beta talks to the Hermes desktop/webapp backend, not the
-              OpenAI-compatible API on 8642.
-            - The Mac runtime profile uses SSH and requires Remote Login plus the
-              reverse tunnel described in the project handoff notes.
-            - No telemetry, no bundled credentials.
+            - This beta talks to the Hermes desktop/webapp backend, not the OpenAI-compatible API on `8642`.
+            - The Mac runtime profile uses SSH and requires Remote Login plus the reverse tunnel described in the README.
+            - No telemetry and no bundled credentials.
+
+            Full documentation, screenshots and limitations: [README](https://github.com/alexandr-shalanin/hermes-redesign/blob/main/README.md).
