@@ -87,7 +87,7 @@ export function WallpapersPanel({ library, selectedId, onSelect }: WallpapersPan
           {library.items.map((wallpaper) => {
             const selected = wallpaper.id === selectedId
             return (
-              <div key={wallpaper.id} className="appearance-wallpaper-card">
+              <div key={wallpaper.id} className="appearance-gallery-card">
                 <button
                   type="button" className="appearance-choice" aria-pressed={selected}
                   title={wallpaper.name} disabled={deleting} onClick={() => onSelect(wallpaper.id)}
@@ -98,7 +98,7 @@ export function WallpapersPanel({ library, selectedId, onSelect }: WallpapersPan
                     {selected ? <Check size={16} aria-hidden="true" /> : null}
                   </span>
                 </button>
-                <div className="appearance-wallpaper-actions">
+                <div className="appearance-gallery-actions">
                   <IconButton
                     small label={`Edit ${wallpaper.name}`} title="Edit wallpaper" disabled={deleting}
                     onClick={() => setEditor({ wallpaper, isNew: false })}

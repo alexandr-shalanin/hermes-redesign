@@ -50,8 +50,10 @@
   --mascot-eye: var(--bg-elevated);
 
   /* Type */
-  --font-ui: "Anthropic Sans", "Golos Text Cyrillic", "Source Sans 3 Variable", system-ui, sans-serif;
-  --font-message: "Anthropic Serif", "Noto Serif Cyrillic", "Source Serif 4 Variable", Georgia, serif;
+  --font-ui-default: "Anthropic Sans", "Golos Text Cyrillic", "Source Sans 3 Variable", system-ui, sans-serif;
+  --font-message-default: "Anthropic Serif", "Noto Serif Cyrillic", "Source Serif 4 Variable", Georgia, serif;
+  --font-ui: var(--font-ui-default);
+  --font-message: var(--font-message-default);
   --weight-text: 500;
   --weight-message: var(--weight-text);
   --weight-label: 600;

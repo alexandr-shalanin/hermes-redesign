@@ -394,7 +394,7 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
 
 export function Workbench() {
   const { pref, resolved, setPref } = useTheme()
-  const { appearance, updateAppearance } = useAppearance()
+  const { appearance, updateAppearance } = useAppearance(resolved)
   const wallpapers = useWallpapers()
   const wallpaper = wallpapers.items.find((item) => item.id === appearance.wallpaperId)
   const [tab, setTab] = useState<AppTab>(() =>

@@ -1,13 +1,13 @@
 import { useState } from 'react'
-import type { CSSProperties } from 'react'
-import { Check, Palette, RotateCcw, Type } from 'lucide-react'
+import { Palette, RotateCcw, Type } from 'lucide-react'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Segmented'
-import { FONT_RANGE, NIGHT_OWL_COLORS, SCALE_RANGE } from '../../lib/useAppearance'
+import { FONT_RANGE, SCALE_RANGE } from '../../lib/useAppearance'
 import type { Appearance } from '../../lib/useAppearance'
 import type { useWallpapers } from '../../lib/useWallpapers'
-import type { ThemePref } from '../../lib/useTheme'
+import type { ResolvedTheme, ThemePref } from '../../lib/useTheme'
 import { AppearanceSlider } from './AppearanceSlider'
+import { ClassicThemesPanel } from './ClassicThemesPanel'
 import { WallpapersPanel } from './WallpapersPanel'
 
 const DISPLAY_MODES = [
@@ -25,6 +25,7 @@ const APPEARANCE_PANELS = [
 
 interface AppearanceSectionProps {
   pref: ThemePref
+  resolved: ResolvedTheme
   onPrefChange: (pref: ThemePref) => void
   appearance: Appearance
   onAppearanceChange: (patch: Partial<Appearance>) => void
@@ -32,7 +33,7 @@ interface AppearanceSectionProps {
 }
 
 export function AppearanceSection({
-  pref, onPrefChange, appearance, onAppearanceChange, wallpapers,
+  pref, resolved, onPrefChange, appearance, onAppearanceChange, wallpapers,
 }: AppearanceSectionProps) {
   const [panel, setPanel] = useState<(typeof APPEARANCE_PANELS)[number]['value']>('general')
 
@@ -76,26 +77,7 @@ export function AppearanceSection({
       ) : null}
 
       {panel === 'classic' ? (
-        <section className="settings-card">
-          <div className="settings-card-head">
-            <h3 className="t-h3">Classic themes</h3>
-            <p className="t-caption">Choose a color palette and typeface.</p>
-          </div>
-          <div className="appearance-theme-grid" role="group" aria-label="Classic theme">
-            <ThemeChoice
-              label="Default"
-              theme="default"
-              selected={appearance.classicTheme === 'default'}
-              onSelect={() => onAppearanceChange({ classicTheme: 'default' })}
-            />
-            <ThemeChoice
-              label="Night Owl"
-              theme="night-owl"
-              selected={appearance.classicTheme === 'night-owl'}
-              onSelect={() => onAppearanceChange({ classicTheme: 'night-owl' })}
-            />
-          </div>
-        </section>
+        <ClassicThemesPanel appearance={appearance} resolved={resolved} onChange={onAppearanceChange} />
       ) : null}
 
       {panel === 'custom' ? (
@@ -116,31 +98,5 @@ export function AppearanceSection({
         />
       ) : null}
     </div>
-  )
-}
-
-function ThemeChoice({ theme, label, selected, onSelect }: {
-  theme: Appearance['classicTheme']
-  label: string
-  selected: boolean
-  onSelect: () => void
-}) {
-  return (
-    <button className="appearance-choice" type="button" aria-pressed={selected} onClick={onSelect}>
-      <span className="appearance-theme-sample" data-preview-theme={theme} aria-hidden="true">
-        <span className="appearance-theme-type">Aa</span>
-        {theme === 'night-owl' ? (
-          <span className="appearance-swatches">
-            {NIGHT_OWL_COLORS.map((color) => (
-              <span key={color} style={{ '--swatch': `var(--owl-${color})` } as CSSProperties} />
-            ))}
-          </span>
-        ) : null}
-      </span>
-      <span className="appearance-choice-label">
-        <span>{label}</span>
-        {selected ? <Check size={16} aria-hidden="true" /> : null}
-      </span>
-    </button>
   )
 }

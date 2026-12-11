@@ -234,6 +234,7 @@ export function SettingsView({
               <>
                 <AppearanceSection
                   pref={pref}
+                  resolved={resolved}
                   onPrefChange={onPrefChange}
                   appearance={appearance}
                   onAppearanceChange={onAppearanceChange}
