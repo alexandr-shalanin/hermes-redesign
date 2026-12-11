@@ -4,12 +4,13 @@ import type { ContextUsage } from '../lib/hermes'
 import { getUiScale } from '../lib/useAppearance'
 import type { Wallpaper } from '../lib/useWallpapers'
 import { HermesMark } from '../ui/HermesMark'
-import { AssistantMessage, CodeBlock, CopySwapIcon, Streaming, UserMessage } from '../ui/Chat'
+import { AssistantMessage, CodeBlock, CopySwapIcon, MemoryLine, Streaming, UserMessage } from '../ui/Chat'
 import { AttachmentChips } from './FileAttachment'
 import { IconButton } from '../ui/IconButton'
 import { ChatActions } from './ChatActions'
 import { ChatComposer } from './ChatComposer'
 import { ChatSearchDialog } from './ChatSearchDialog'
+import { groupMessageBlocks, groupToolCalls, mergeToolOnlyMessages } from './chatGroups'
 import { ContextMeter } from './ContextMeter'
 import { demoContext } from './chatDemo'
 import type { Chat, ChatAttachment, ChatMessage, ChatModel, ChatRun, ChatRunResult, ModelGroup } from './data'
@@ -183,7 +184,9 @@ const ThreadMessage = memo(function ThreadMessage({
   return (
     <AssistantMessage name={null}>
       {message.run ? <FinishedStatus run={message.run} /> : null}
-      {message.blocks.map((block, index) => {
+      {groupMessageBlocks(message.blocks).map((group, index) => {
+        if (group.kind === 'memory') return <MemoryLine key={index} tools={group.tools} />
+        const block = group.block
         if (block.kind === 'text') return <ReplyText key={index} text={block.text} />
         if (block.kind === 'tool') return <ToolDetails key={index} {...block} />
         return <CodeBlock key={index} language={block.language} code={block.code} />
@@ -292,6 +295,7 @@ export function ChatsView({
   const [selectedPromptId, setSelectedPromptId] = useState<string>()
   const prompts = useMemo(() => collectChatPrompts(messages), [messages])
   const topics = useMemo(() => collectChatTopics(prompts), [prompts])
+  const shownMessages = useMemo(() => mergeToolOnlyMessages(messages), [messages])
   const activeTopicId = topics.find((topic) => selectedPromptId && topic.promptIds.includes(selectedPromptId))?.id ?? topics.at(-1)?.id
   const usage = useMemo(() => preview ? demoContext(messages, liveText) : context, [preview, context, messages, liveText])
 
@@ -399,7 +403,7 @@ export function ChatsView({
               </div>
             ) : null}
 
-            {messages.map((message) => (
+            {shownMessages.map((message) => (
               <ThreadMessage key={message.id} message={message} onOpenAttachment={onOpenAttachment} />
             ))}
 
@@ -410,7 +414,13 @@ export function ChatsView({
                   <div className="chats-assistant-in">
                     <AssistantMessage name={null}>
                       {liveText ? <ReplyText text={liveText} streaming /> : null}
-                      {liveTools?.map((tool, index) => <ToolDetails key={index} {...tool} />)}
+                      {liveTools ? groupToolCalls(liveTools).map((group, index) =>
+                        group.kind === 'memory' ? (
+                          <MemoryLine key={index} tools={group.tools} />
+                        ) : (
+                          <ToolDetails key={index} {...group.tool} />
+                        ),
+                      ) : null}
                     </AssistantMessage>
                   </div>
                 ) : null}

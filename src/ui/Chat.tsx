@@ -1,18 +1,24 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Check, CheckCircle2, ChevronRight, Copy, Wrench } from 'lucide-react'
+import { Brain, Check, CheckCircle2, ChevronRight, Copy, TriangleAlert, Wrench } from 'lucide-react'
 
 export function AssistantMessage({
   name = 'Hermes',
   time,
+  className,
   children,
 }: {
   name?: string | null
   time?: string
+  className?: string
   children: ReactNode
 }) {
   return (
-    <div className="msg-assistant" role={name ? undefined : 'group'} aria-label={name ? undefined : 'Assistant reply'}>
+    <div
+      className={`msg-assistant${className ? ` ${className}` : ''}`}
+      role={name ? undefined : 'group'}
+      aria-label={name ? undefined : 'Assistant reply'}
+    >
       {name || time ? (
         <div className="msg-meta">
           {name ? <span className="t-h3">{name}</span> : null}
@@ -50,6 +56,62 @@ export function ToolRow({
       {duration ? <span className="tool-duration tnum">{duration}</span> : null}
       <CheckCircle2 size={14} strokeWidth={1.5} className="tool-status" />
     </div>
+  )
+}
+
+export interface ToolCallSummary {
+  name: string
+  result?: string
+  duration?: string
+}
+
+const MEMORY_TOOL = /(?:^|[._\-\s])(?:mem|memory|memories)(?:$|[._\-\s])/i
+const MEMORY_READ = /(?:read|recall|search|get|load|lookup|find|list)/i
+const MEMORY_WRITE = /(?:write|save|store|add|append|update|set|remember|apply|create)/i
+const MEMORY_WRITE_RESULT = /applied|saved|written|stored|updated|remembered|added|appended/i
+
+/** Memory tools get their own quiet one-line treatment instead of a raw JSON row. */
+export function isMemoryTool(name: string) {
+  return MEMORY_TOOL.test(name)
+}
+
+function memoryFailed(result: string | undefined) {
+  return Boolean(result && /"(?:success|ok)"\s*:\s*false|"(?:error|failure|detail)"\s*:/i.test(result))
+}
+
+function memoryAction(tool: ToolCallSummary): 'read' | 'write' {
+  if (MEMORY_WRITE.test(tool.name)) return 'write'
+  if (MEMORY_READ.test(tool.name)) return 'read'
+  return tool.result && MEMORY_WRITE_RESULT.test(tool.result) ? 'write' : 'read'
+}
+
+export function MemoryLine({ tools }: { tools: ToolCallSummary[] }) {
+  const failed = tools.some((tool) => memoryFailed(tool.result))
+  const writes = tools.filter((tool) => memoryAction(tool) === 'write').length
+  const reads = tools.length - writes
+  let label = 'Memory'
+  if (failed) {
+    label = tools.length > 1 ? `Memory · ${tools.length} operations failed` : 'Memory failed'
+  } else if (writes === tools.length) {
+    label = tools.length > 1 ? `Memory · ${tools.length} updates` : 'Memory updated'
+  } else if (reads === tools.length) {
+    label = tools.length > 1 ? `Memory · ${tools.length} reads` : 'Memory read'
+  } else {
+    label = `Memory · ${tools.length} operations`
+  }
+  const Icon = failed ? TriangleAlert : Brain
+  const detail = tools
+    .map((tool) => (tool.result ? `${tool.name}: ${tool.result}` : tool.name))
+    .join('\n')
+
+  return (
+    <span
+      className={`memory-line${failed ? ' is-error' : ''}`}
+      title={detail}
+    >
+      <Icon size={13} strokeWidth={1.75} aria-hidden="true" />
+      <span className="memory-line-label">{label}</span>
+    </span>
   )
 }
 

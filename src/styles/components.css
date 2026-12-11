@@ -742,6 +742,38 @@ textarea.field {
   font-size: 0.6875rem;
 }
 
+.memory-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  color: var(--text-3);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  transition: color var(--dur-1) var(--ease);
+}
+
+.memory-line:hover {
+  color: var(--text-2);
+}
+
+.memory-line svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+.memory-line-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-line.is-error,
+.memory-line.is-error svg {
+  color: var(--danger);
+}
+
 .stream {
   display: inline-flex;
   align-items: center;

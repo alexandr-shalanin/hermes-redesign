@@ -3199,6 +3199,13 @@ textarea.settings-yaml {
   min-width: 0;
 }
 
+/* A turn that only called tools reads as a quiet activity line, not a bubble. */
+.agent-screen-chat .chat-thread .msg-assistant.is-tool-only .msg-blocks {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
 /* Fade the left sidebar content while its width transitions. */
 .app-sidebar
   > :is(.sidebar-head, .sidebar-body, .chats-sidebar-controls, .side-foot, .agents-head) {

@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import {
   AssistantMessage,
   CodeBlock,
+  MemoryLine,
   Streaming,
   ToolRow,
   UserMessage,
@@ -14,6 +15,7 @@ import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
 import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
+import { groupMessageBlocks, groupToolCalls, mergeToolOnlyMessages } from './chatGroups'
 import type { Agent, ChatMessage, ChatModel, ModelGroup } from './data'
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
@@ -80,6 +82,8 @@ export function ChatView({
     if (el) el.scrollTop = el.scrollHeight
   }, [messages.length, pending, liveText, liveTools?.length])
 
+  const shownMessages = useMemo(() => mergeToolOnlyMessages(messages), [messages])
+
   return (
     <>
       {agentChat && agent && onOpenAgent ? (
@@ -129,7 +133,7 @@ export function ChatView({
                 </div>
               ) : null}
 
-              {messages.map((message) =>
+              {shownMessages.map((message) =>
                 message.role === 'user' ? (
                   <UserMessage key={message.id}>
                     {message.blocks
@@ -143,8 +147,13 @@ export function ChatView({
                     key={message.id}
                     name={assistantName}
                     time={message.time}
+                    className={message.blocks.every((block) => block.kind === 'tool') ? 'is-tool-only' : undefined}
                   >
-                    {message.blocks.map((block, index) => {
+                    {groupMessageBlocks(message.blocks).map((group, index) => {
+                      if (group.kind === 'memory') {
+                        return <MemoryLine key={index} tools={group.tools} />
+                      }
+                      const block = group.block
                       if (block.kind === 'text') {
                         return <ReplyText key={index} text={block.text} />
                       }
@@ -171,18 +180,27 @@ export function ChatView({
               )}
 
           {liveText || liveTools?.length ? (
-            <AssistantMessage name={assistantName}>
+            <AssistantMessage
+              name={assistantName}
+              className={!liveText && liveTools?.length ? 'is-tool-only' : undefined}
+            >
               {liveText ? (
                 <ReplyText text={liveText} streaming />
               ) : null}
-              {liveTools?.map((tool, index) => (
-                <ToolRow
-                  key={index}
-                  name={tool.name}
-                  result={tool.result}
-                  duration={tool.duration}
-                />
-              ))}
+              {liveTools
+                ? groupToolCalls(liveTools).map((group, index) =>
+                    group.kind === 'memory' ? (
+                      <MemoryLine key={index} tools={group.tools} />
+                    ) : (
+                      <ToolRow
+                        key={index}
+                        name={group.tool.name}
+                        result={group.tool.result}
+                        duration={group.tool.duration}
+                      />
+                    ),
+                  )
+                : null}
             </AssistantMessage>
           ) : null}
 
