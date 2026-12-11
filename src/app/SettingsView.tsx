@@ -201,7 +201,7 @@ export function SettingsView({
             </nav>
 
             <div className="settings-rail-foot">
-              <span className="t-caption">Hermes Desktop · v0.2.0 Beta 1</span>
+              <span className="t-caption">Hermes Desktop · v0.2.0 Beta 2</span>
             </div>
           </aside>
 
@@ -324,7 +324,7 @@ function AboutPanel() {
     <section className="settings-card">
       <div className="settings-card-head">
         <h2 className="t-h3">Hermes Desktop</h2>
-        <p className="t-caption">v0.2.0 Beta 1 · Tauri 2 · React 19</p>
+        <p className="t-caption">v0.2.0 Beta 2 · Tauri 2 · React 19</p>
       </div>
       <div className="settings-row-list">
         <SettingsRow
