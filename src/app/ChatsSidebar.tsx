@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { getUiScale } from '../lib/useAppearance'
 import {
@@ -7,7 +7,9 @@ import {
   Folder,
   FolderPlus,
   Laptop,
+  MoreHorizontal,
   Plus,
+  Trash2,
 } from 'lucide-react'
 import { ChatActionsMenu } from './ChatActions'
 import type { Chat, Project } from './data'
@@ -26,6 +28,7 @@ interface ChatsSidebarProps {
   onNewChat: () => void
   onNewChatInProject: (project: Project) => void
   onNewProject: () => void
+  onRequestDeleteProject: (project: Project) => void
   onRequestRename: (id: string) => void
   onForkChat: (id: string) => void
   onRequestDelete: (id: string) => void
@@ -44,16 +47,50 @@ export function ChatsSidebar({
   onNewChat,
   onNewChatInProject,
   onNewProject,
+  onRequestDeleteProject,
   onRequestRename,
   onForkChat,
   onRequestDelete,
 }: ChatsSidebarProps) {
   const menuRef = useRef<HTMLDivElement>(null)
   const menuChatId = useRef<string | null>(null)
+  const projectMenuRef = useRef<HTMLDivElement>(null)
+  const projectTarget = useRef<Project | null>(null)
+  const projectMenuId = useId()
 
   useEffect(() => {
-    if (!open) menuRef.current?.hidePopover()
+    if (!open) {
+      menuRef.current?.hidePopover()
+      projectMenuRef.current?.hidePopover()
+    }
   }, [open])
+
+  function showProjectMenu(project: Project, trigger: HTMLButtonElement, x?: number, y?: number) {
+    const menu = projectMenuRef.current
+    if (!menu) return
+    if (menu.matches(':popover-open')) menu.hidePopover()
+    projectTarget.current = project
+    menu.showPopover()
+    const scale = getUiScale()
+    const rect = trigger.getBoundingClientRect()
+    const width = menu.offsetWidth || 184
+    const left = Math.max(8, Math.min((x ?? rect.right) / scale - width, window.innerWidth / scale - width - 8))
+    const top = Math.max(8, Math.min((y ?? rect.bottom + 5) / scale, window.innerHeight / scale - 96))
+    menu.style.left = `${left}px`
+    menu.style.top = `${top}px`
+    menu.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
+  }
+
+  function openProjectMenu(event: ReactMouseEvent<HTMLButtonElement>, project: Project) {
+    event.preventDefault()
+    showProjectMenu(project, event.currentTarget, event.clientX, event.clientY)
+  }
+
+  function runProjectAction(action: (project: Project) => void) {
+    const project = projectTarget.current
+    projectMenuRef.current?.hidePopover()
+    if (project) action(project)
+  }
 
   function showChatMenu(id: string, trigger: HTMLButtonElement, x: number, y: number) {
     const menu = menuRef.current
@@ -159,6 +196,7 @@ export function ChatsSidebar({
                         aria-expanded={isOpen}
                         title={project.name}
                         onClick={() => onToggleProject(project.id)}
+                        onContextMenu={(event) => openProjectMenu(event, project)}
                       >
                         {project.location === 'cloud' ? (
                           <Cloud size={15} strokeWidth={2} />
@@ -173,6 +211,20 @@ export function ChatsSidebar({
                           strokeWidth={1.75}
                           className={`tree-chevron${isOpen ? '' : ' is-closed'}`}
                         />
+                      </button>
+                      <button
+                        type="button"
+                        className="chats-project-menu"
+                        aria-label={`Actions for ${project.name}`}
+                        title="Project actions"
+                        aria-haspopup="menu"
+                        aria-controls={projectMenuId}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          showProjectMenu(project, event.currentTarget)
+                        }}
+                      >
+                        <MoreHorizontal size={14} strokeWidth={2} />
                       </button>
                       <button
                         type="button"
@@ -221,6 +273,26 @@ export function ChatsSidebar({
         onFork={() => runChatAction(onForkChat)}
         onDelete={() => runChatAction(onRequestDelete)}
       />
+      <div
+        id={projectMenuId}
+        ref={projectMenuRef}
+        popover="auto"
+        className="glass menu chats-actions-menu"
+        role="menu"
+        aria-label="Project actions"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') event.stopPropagation()
+        }}
+      >
+        <button
+          type="button"
+          className="menu-item is-danger"
+          onClick={() => runProjectAction(onRequestDeleteProject)}
+        >
+          <Trash2 size={15} strokeWidth={1.5} />
+          Delete project
+        </button>
+      </div>
     </aside>
   )
 }

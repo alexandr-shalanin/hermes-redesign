@@ -48,11 +48,13 @@ import {
   isLoopbackUrl,
   normalizeUrl,
   readContextUsage,
+  request,
   stageChatAttachment,
   testConnection as testHermesConnection,
   textFromContent,
   transcribeAudio,
 } from '../lib/hermes'
+import { deleteProfile as deleteHermesProfile } from '../lib/hermesSettings'
 import { AGENT_PROFILE_NAME, ensureAgentProfile } from '../lib/agentProfile'
 import type {
   ContextUsage,
@@ -149,6 +151,46 @@ function readStoredConnection(): HermesEndpoint | null {
     /* storage may be unavailable */
   }
   return null
+}
+
+const jsonBody = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+async function ensureServerProjectFolder(
+  endpoint: HermesEndpoint,
+  name: string,
+): Promise<string> {
+  const trimmed = name.trim()
+  if (!trimmed) throw new Error('Project name is required.')
+  if (/[\\/]/.test(trimmed)) throw new Error('Project names cannot contain slashes.')
+  const base = await request<{ path: string }>(
+    endpoint,
+    '/api/files/mkdir',
+    jsonBody('POST', { path: '~/User_Projects' }),
+  )
+  const listing = await request<{
+    entries?: { name?: string; is_directory?: boolean }[]
+  }>(endpoint, `/api/files?path=${encodeURIComponent(base.path)}`)
+  const exists = (listing.entries ?? []).some(
+    (entry) => entry.is_directory && entry.name?.toLowerCase() === trimmed.toLowerCase(),
+  )
+  if (exists) {
+    throw new Error(`A folder named “${trimmed}” already exists in ~/User_Projects.`)
+  }
+  const made = await request<{ path: string }>(
+    endpoint,
+    '/api/files/mkdir',
+    jsonBody('POST', { path: `${base.path}/${trimmed}` }),
+  )
+  return made.path
+}
+
+async function deleteServerProjectFolder(endpoint: HermesEndpoint, path: string) {
+  if (!path || !path.includes('/User_Projects/')) return
+  await request(endpoint, '/api/files', jsonBody('DELETE', { path, recursive: true }))
 }
 
 function readSessionProjects(): Record<string, string> {
@@ -321,7 +363,7 @@ function mapRoster(
       profile: projectProfiles[project.id],
       location: project.path && /^[A-Za-z]:[\\/]|^\/(Users|Volumes)\//.test(project.path)
         ? 'device'
-        : undefined,
+        : 'cloud',
     })
   }
 
@@ -454,6 +496,7 @@ export function Workbench() {
   const [modelConfirmation, setModelConfirmation] = useState<ModelConfirmation | null>(null)
   const [renameTarget, setRenameTarget] = useState<Chat | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Chat | null>(null)
+  const [deleteProjectTarget, setDeleteProjectTarget] = useState<Project | null>(null)
   const [chatActionError, setChatActionError] = useState('')
   const [threads, setThreads] = useState<Record<string, ChatMessage[]>>(
     () => USE_DEMO ? makeInitialThreads() : {},
@@ -1316,6 +1359,44 @@ export function Workbench() {
     setDeleteAgentTarget(null)
   }
 
+  async function removeProfile(name: string) {
+    if (!endpoint) throw new Error('Connect to the gateway first.')
+    if (name === 'default') throw new Error('The default profile cannot be deleted.')
+    await runScopedMemoryCommand(['delete-agent', name])
+    await deleteHermesProfile(endpoint, name)
+    if (name === 'mac') {
+      setProjectProfiles((current) => {
+        const next = { ...current }
+        let changed = false
+        for (const [key, value] of Object.entries(next)) {
+          if (value === 'mac') {
+            next[key] = 'default'
+            changed = true
+          }
+        }
+        if (!changed) return current
+        projectProfilesRef.current = next
+        writeStringMap(PROJECT_PROFILES_KEY, next)
+        return next
+      })
+      setSessionProfiles((current) => {
+        const next = { ...current }
+        let changed = false
+        for (const [key, value] of Object.entries(next)) {
+          if (value === 'mac') {
+            next[key] = 'default'
+            changed = true
+          }
+        }
+        if (!changed) return current
+        sessionProfilesRef.current = next
+        writeStringMap(SESSION_PROFILES_KEY, next)
+        return next
+      })
+    }
+    await refreshRoster()
+  }
+
   function createAgent(input: CreateAgentInput) {
     const id = `agent-${Date.now()}`
     const agent: Agent = {
@@ -1347,7 +1428,7 @@ export function Workbench() {
 
   async function createProject(input: CreateProjectInput) {
     const name = input.name.trim()
-    const folder = input.location === 'device' ? input.path.trim() : ''
+    let folder = input.location === 'device' ? input.path.trim() : ''
     const runtimeProfile = input.runtime === 'mac' ? 'mac' : 'default'
     if (!name) return
     if (input.location === 'device' && !folder) return
@@ -1362,6 +1443,16 @@ export function Workbench() {
       return
     }
     const gateway = ensureGateway()
+    if (!endpoint) throw new Error('Connect to the gateway first.')
+    let createdFolder = ''
+    if (input.location === 'cloud') {
+      try {
+        createdFolder = await ensureServerProjectFolder(endpoint, name)
+        folder = createdFolder
+      } catch (error) {
+        throw new Error(describeHermesError(error))
+      }
+    }
     let created: { project?: { id?: string; name?: string | null } | null }
     try {
       created = await gateway.request('projects.create', {
@@ -1370,6 +1461,9 @@ export function Workbench() {
         ...(folder ? { primary_path: folder } : {}),
       })
     } catch (error) {
+      if (createdFolder) {
+        await deleteServerProjectFolder(endpoint, createdFolder).catch(() => undefined)
+      }
       throw new Error(describeHermesError(error))
     }
     const id = created.project?.id
@@ -1707,6 +1801,20 @@ export function Workbench() {
     if (chat) setRenameTarget(chat)
   }
 
+  async function runScopedMemoryCommand(args: string[]) {
+    const gateway = ensureGateway()
+    const result = await gateway.request<{
+      blocked?: boolean
+      code?: number
+      output?: string
+    }>('cli.exec', { argv: ['scoped-memory', ...args] }, 30_000)
+    if (result.blocked) throw new Error(result.output || 'Memory cleanup is blocked.')
+    if (typeof result.code === 'number' && result.code !== 0) {
+      throw new Error(result.output || 'Memory cleanup failed.')
+    }
+    return result.output ?? ''
+  }
+
   async function deleteLive(id: string) {
     const next = allChats.find((chat) => chat.id !== id)
     const profile = profileForSession(id)
@@ -1720,6 +1828,9 @@ export function Workbench() {
         runtimeRef.current.delete(id)
       }
       await gateway.request('session.delete', { session_id: id, ...(profile !== 'default' ? { profile } : {}) })
+      await runScopedMemoryCommand(['delete-chat', id]).catch((error) => {
+        setChatActionError(`Chat deleted, but its memory could not be removed. ${describeHermesError(error)}`)
+      })
     } catch (error) {
       setChatActionError(`Couldn’t delete chat. ${describeHermesError(error)}`)
       return
@@ -1762,6 +1873,124 @@ export function Workbench() {
     })
     setSelectedChatId((current) => current === id ? next?.id ?? null : current)
     void refreshRoster()
+  }
+
+  async function deleteProject(project: Project) {
+    setChatActionError('')
+    const removedChatIds = new Set(project.chats.map((chat) => chat.id))
+    if (live) {
+      const gateway = ensureGateway()
+      if (!endpoint) throw new Error('Connect to the gateway first.')
+      try {
+        for (const chat of project.chats) {
+          const profile = profileForSession(chat.id)
+          const runtime = runtimeRef.current.get(chat.id)
+          if (runtime) {
+            await gateway
+              .request('session.close', { session_id: runtime, ...(profile !== 'default' ? { profile } : {}) }, 12_000)
+              .catch(() => undefined)
+            runtimeRef.current.delete(chat.id)
+          }
+          await gateway.request(
+            'session.delete',
+            { session_id: chat.id, ...(profile !== 'default' ? { profile } : {}) },
+            12_000,
+          )
+        }
+        if (removedChatIds.size) {
+          await runScopedMemoryCommand(['delete-chat', ...removedChatIds])
+        }
+        await gateway.request('projects.delete', { id: project.id }, 12_000)
+        if (project.path) {
+          await runScopedMemoryCommand(['delete-project', project.path])
+        }
+        if (project.path?.includes('/User_Projects/')) {
+          await deleteServerProjectFolder(endpoint, project.path)
+        }
+      } catch (error) {
+        setChatActionError(`Couldn’t delete project. ${describeHermesError(error)}`)
+        return
+      }
+    }
+
+    for (const id of removedChatIds) {
+      historyLoadedRef.current.delete(`chat:${id}`)
+      unpublishedChatIds.current.delete(id)
+      clearContext(id)
+    }
+    setProjects((current) => current.filter((item) => item.id !== project.id))
+    localProjects.current = localProjects.current.filter((item) => item.id !== project.id)
+    setLooseChats((current) => current.filter((chat) => !removedChatIds.has(chat.id)))
+    setExpanded((current) => {
+      if (!(project.id in current)) return current
+      const next = { ...current }
+      delete next[project.id]
+      return next
+    })
+    setSessionProjects((current) => {
+      const next = { ...current }
+      let changed = false
+      for (const id of removedChatIds) {
+        if (id in next) {
+          delete next[id]
+          changed = true
+        }
+      }
+      if (!changed) return current
+      sessionProjectsRef.current = next
+      writeSessionProjects(next)
+      return next
+    })
+    setSessionProfiles((current) => {
+      const next = { ...current }
+      let changed = false
+      for (const id of removedChatIds) {
+        if (id in next) {
+          delete next[id]
+          changed = true
+        }
+      }
+      if (!changed) return current
+      sessionProfilesRef.current = next
+      writeStringMap(SESSION_PROFILES_KEY, next)
+      return next
+    })
+    setThreads((current) => {
+      const next = { ...current }
+      for (const id of removedChatIds) delete next[`chat:${id}`]
+      return next
+    })
+    setChatDrafts((current) => {
+      const next = { ...current }
+      for (const id of removedChatIds) delete next[id]
+      return next
+    })
+    setChatFiles((current) => {
+      const next = { ...current }
+      for (const id of removedChatIds) delete next[id]
+      return next
+    })
+    setChatModelPicks((current) => {
+      const next = { ...current }
+      for (const id of removedChatIds) delete next[id]
+      return next
+    })
+    setWorkspaceFiles((current) => {
+      const next = { ...current }
+      for (const id of removedChatIds) delete next[id]
+      return next
+    })
+    setWorkspacePreviews((current) => {
+      const next = { ...current }
+      for (const id of removedChatIds) delete next[id]
+      return next
+    })
+    if (selectedChatId && removedChatIds.has(selectedChatId)) {
+      const next = allChats.find((chat) => !removedChatIds.has(chat.id) && chat.id !== project.id)
+      setSelectedChatId(next?.id ?? null)
+    }
+    setDeleteProjectTarget(null)
+    if (live) void refreshRoster()
   }
 
   function deleteChat(id: string) {
@@ -2301,6 +2530,7 @@ export function Workbench() {
           onNewChat={newChat}
           onNewChatInProject={newChatInProject}
           onNewProject={() => setCreatingProject(true)}
+          onRequestDeleteProject={setDeleteProjectTarget}
           onRequestRename={requestRename}
           onForkChat={forkChat}
           onRequestDelete={requestDelete}
@@ -2363,6 +2593,7 @@ export function Workbench() {
             onSave={saveConnection}
             onDisconnect={disconnect}
             onBackToApp={() => changeTab('chats')}
+            onDeleteProfile={removeProfile}
           />
         ) : tab === 'chats' ? (
           <ChatsView
@@ -2523,6 +2754,23 @@ export function Workbench() {
           {live
             ? `“${deleteTarget.title}” and its history will be deleted from the gateway.`
             : `“${deleteTarget.title}” will be removed from this preview.`}
+        </ConfirmDialog>
+      ) : null}
+
+      {deleteProjectTarget ? (
+        <ConfirmDialog
+          title="Delete this project?"
+          confirmLabel="Delete project"
+          onConfirm={() => {
+            const project = deleteProjectTarget
+            setDeleteProjectTarget(null)
+            void deleteProject(project)
+          }}
+          onCancel={() => setDeleteProjectTarget(null)}
+        >
+          {deleteProjectTarget.location === 'cloud'
+            ? `“${deleteProjectTarget.name}”, all of its chats, project memory and the server folder “${deleteProjectTarget.path ?? `~/User_Projects/${deleteProjectTarget.name}`}” with all files will be deleted. This cannot be undone.`
+            : `“${deleteProjectTarget.name}” and all of its chats and project memory will be deleted. Files in “${deleteProjectTarget.path ?? 'the device folder'}” stay on your device.`}
         </ConfirmDialog>
       ) : null}
 

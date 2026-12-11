@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, ChevronDown, ChevronRight, RefreshCw, Sparkles } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import { Button } from '../../ui/Button'
 import { SelectField, TextArea, TextField } from '../../ui/Inputs'
 import { MonoTag, StatusDot } from '../../ui/Badge'
@@ -25,9 +25,10 @@ import {
 interface AgentsSectionProps {
   endpoint: HermesEndpoint
   onAgentsChanged?: () => void
+  onDeleteProfile?: (name: string) => Promise<void>
 }
 
-export function AgentsSection({ endpoint, onAgentsChanged }: AgentsSectionProps) {
+export function AgentsSection({ endpoint, onAgentsChanged, onDeleteProfile }: AgentsSectionProps) {
   const profiles = useAsyncResource<{ profiles: HermesProfile[] }>(
     () => fetchProfiles(endpoint),
     [endpoint.url, endpoint.token],
@@ -81,6 +82,13 @@ export function AgentsSection({ endpoint, onAgentsChanged }: AgentsSectionProps)
               profiles.reload()
               onAgentsChanged?.()
             }}
+            onDelete={!profile.is_default && onDeleteProfile
+              ? async () => {
+                  await onDeleteProfile(profile.name)
+                  profiles.reload()
+                  onAgentsChanged?.()
+                }
+              : undefined}
           />
         ))}
       </div>
@@ -95,6 +103,7 @@ function ProfileRow({
   expanded,
   onToggle,
   onSaved,
+  onDelete,
 }: {
   endpoint: HermesEndpoint
   profile: HermesProfile
@@ -102,6 +111,7 @@ function ProfileRow({
   expanded: boolean
   onToggle: () => void
   onSaved: () => void
+  onDelete?: () => Promise<void>
 }) {
   const [model, setModel] = useState(() => profile.model ?? '')
   const [provider, setProvider] = useState(() => profile.provider ?? '')
@@ -112,6 +122,8 @@ function ProfileRow({
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   const modelValue =
     providers
@@ -157,6 +169,19 @@ function ProfileRow({
       setError(errorMessage(reason))
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function remove() {
+    if (!onDelete) return
+    setDeleting(true)
+    setError('')
+    try {
+      await onDelete()
+    } catch (reason) {
+      setError(errorMessage(reason))
+      setDeleting(false)
+      setConfirmDelete(false)
     }
   }
 
@@ -260,6 +285,41 @@ function ProfileRow({
             {error ? <SettingsNotice tone="error">{error}</SettingsNotice> : null}
 
             <div className="settings-actions">
+              {onDelete ? (
+                confirmDelete ? (
+                  <div className="settings-delete-confirm">
+                    <span className="settings-row-danger">
+                      Delete the {profile.name} profile and its agent memory?
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={deleting}
+                      onClick={() => setConfirmDelete(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      icon={Trash2}
+                      disabled={deleting}
+                      onClick={() => void remove()}
+                    >
+                      {deleting ? 'Deleting…' : 'Delete agent'}
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={Trash2}
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    Delete agent
+                  </Button>
+                )
+              ) : null}
               <Button size="sm" variant="ghost" onClick={onToggle}>
                 Close
               </Button>

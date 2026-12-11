@@ -35,7 +35,10 @@ talks to `hermes serve` directly over REST and WebSocket — no browser proxy,
 no CORS, no bundled credentials.
 
 - **Projects and chats** — projects group sessions; loose chats stay in
-  **Recent**. Create projects and chats, rename, fork and delete sessions.
+  **Recent**. Server projects get a managed folder under
+  `~/User_Projects/<name>`; device projects use a folder you choose. Create
+  projects and chats, rename, fork and delete sessions. Deleting a project
+  removes its chats and scoped memory, and deletes the managed server folder.
 - **Streaming answers** — token streaming, tool steps, elapsed time and a
   stop button. The transcript keeps user and assistant messages in a
   readable serif face.
@@ -202,10 +205,30 @@ Storage on the server:
   chats/<chat>.md
 ```
 
-Extraction is asynchronous, every 4 turns or on an explicit “remember” /
+Extraction is asynchronous, every 5 turns or on an explicit “remember” /
 “запомни”, and at session end. It uses
 `opencode-go/deepseek-v4.1-flash` with `reasoning_effort: low` by default.
 Free models are opt-in through `$HERMES_HOME/scoped-memory.json`.
+
+Deletion is part of the contract:
+
+- deleting a chat removes its `chat` rows, counters and Markdown mirror;
+- deleting a project removes `project` memory for its workspace path and the
+  managed `~/User_Projects/<name>` folder (device folders stay on the device);
+- deleting a non-default Hermes profile removes its `agent` memory; the `mac`
+  profile shares the `default` agent scope, so deleting `mac` leaves that scope
+  intact.
+
+The management half is in
+[`integrations/hermes-scoped-memory-admin`](./integrations/hermes-scoped-memory-admin).
+It also exposes a CLI for maintenance:
+
+```bash
+hermes scoped-memory delete-chat <session-id>
+hermes scoped-memory delete-project <workspace-path>
+hermes scoped-memory delete-agent <profile>
+hermes scoped-memory cleanup --all
+```
 
 Useful commands:
 

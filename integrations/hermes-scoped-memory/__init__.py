@@ -24,6 +24,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import threading
@@ -151,6 +152,171 @@ def _atomic_write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+def _current_home() -> Path:
+    try:
+        from hermes_constants import get_hermes_home
+
+        return Path(get_hermes_home()).expanduser()
+    except Exception:
+        return Path.home() / ".hermes"
+
+
+def _paths_for_home(home: Path) -> tuple[dict[str, Any], Path, Path]:
+    config = dict(DEFAULT_CONFIG)
+    config.update(_read_json(home / "scoped-memory.json"))
+    db_path = Path(config.get("db_path") or home / "scoped-memory" / "memory.db").expanduser()
+    vault = Path(config.get("vault_path") or home / "second-brain").expanduser()
+    return config, db_path, vault
+
+
+def _open_db(db_path: Path) -> sqlite3.Connection:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path, timeout=8)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS deleted_sessions ("
+        "session_id TEXT PRIMARY KEY, deleted_at REAL NOT NULL)"
+    )
+    return conn
+
+
+def _resolve_project_key(cwd: str) -> tuple[str, str]:
+    if not cwd:
+        return "", ""
+    path = Path(cwd).expanduser()
+    root = path
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(path), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        if done.returncode == 0 and done.stdout.strip():
+            root = Path(done.stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        root = root.resolve()
+    except OSError:
+        pass
+    try:
+        home = Path.home().resolve()
+    except OSError:
+        home = Path.home()
+    try:
+        hermes_root = (Path.home() / ".hermes").resolve()
+    except OSError:
+        hermes_root = Path.home() / ".hermes"
+    if (
+        root == home
+        or root == hermes_root
+        or hermes_root in root.parents
+        or str(root) in ("/", "/home", "/Users")
+    ):
+        return "", ""
+    key = str(root)
+    return key, (root.name or key)
+
+
+def _folder_name_error(name: str) -> str | None:
+    if not name:
+        return "Project name is required."
+    if name in (".", ".."):
+        return "That folder name is not allowed."
+    if "/" in name or "\\" in name or "\x00" in name:
+        return "Project names cannot contain slashes."
+    if len(name) > 120:
+        return "Project name is too long."
+    return None
+
+
+def _drop_rows(conn: sqlite3.Connection, where: str, params: Iterable[Any]) -> int:
+    rowids = [int(row[0]) for row in conn.execute(f"SELECT rowid FROM entries WHERE {where}", tuple(params))]
+    for rowid in rowids:
+        try:
+            conn.execute("DELETE FROM entries_fts WHERE rowid=?", (rowid,))
+        except sqlite3.Error:
+            pass
+    conn.execute(f"DELETE FROM entries WHERE {where}", tuple(params))
+    return len(rowids)
+
+
+def _remove_chat_mirrors(vault: Path, keys: Iterable[str]) -> None:
+    for key in keys:
+        try:
+            (vault / "chats" / (_slugify(key, 32) + ".md")).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _delete_chat_memory(db_path: Path, vault: Path, session_ids: Iterable[str]) -> dict[str, Any]:
+    ids = sorted({str(session_id) for session_id in session_ids if session_id})
+    if not ids:
+        return {"ok": True, "entries": 0, "chats": []}
+    placeholders = ",".join("?" for _ in ids)
+    with _open_db(db_path) as conn:
+        conn.executemany(
+            "INSERT OR REPLACE INTO deleted_sessions(session_id, deleted_at) VALUES(?,?)",
+            [(session_id, _now()) for session_id in ids],
+        )
+        keys = {
+            str(row["scope_key"])
+            for row in conn.execute(
+                f"SELECT scope_key FROM entries WHERE scope='chat' AND (scope_key IN ({placeholders}) OR source_session IN ({placeholders}))",
+                (*ids, *ids),
+            )
+        }
+        keys.update(ids)
+        removed = _drop_rows(
+            conn,
+            f"scope='chat' AND (scope_key IN ({placeholders}) OR source_session IN ({placeholders}))",
+            (*ids, *ids),
+        )
+        conn.execute(
+            f"DELETE FROM counters WHERE chat_key IN ({','.join('?' for _ in keys)})",
+            tuple(keys),
+        )
+    _remove_chat_mirrors(vault, keys)
+    return {"ok": True, "entries": removed, "chats": sorted(keys)}
+
+
+def _delete_project_memory(db_path: Path, vault: Path, paths: Iterable[str], keys: Iterable[str] = ()) -> dict[str, Any]:
+    resolved: list[str] = [str(key) for key in keys if key]
+    for path in paths:
+        key, _name = _resolve_project_key(str(path or ""))
+        if key and key not in resolved:
+            resolved.append(key)
+    if not resolved:
+        return {"ok": True, "entries": 0, "keys": []}
+    removed = 0
+    with _open_db(db_path) as conn:
+        for key in resolved:
+            removed += _drop_rows(conn, "scope='project' AND scope_key=?", (key,))
+            conn.execute("DELETE FROM projects WHERE key=?", (key,))
+    for key in resolved:
+        try:
+            shutil.rmtree(vault / "projects" / _slugify(key), ignore_errors=True)
+        except OSError:
+            pass
+    return {"ok": True, "entries": removed, "keys": resolved}
+
+
+def _delete_agent_memory(db_path: Path, vault: Path, agent_key: str) -> dict[str, Any]:
+    if not agent_key:
+        return {"ok": True, "entries": 0, "agent": "", "skipped": "empty"}
+    with _open_db(db_path) as conn:
+        removed = _drop_rows(conn, "scope='agent' AND scope_key=?", (agent_key,))
+    try:
+        shutil.rmtree(vault / "agents" / _name_slug(agent_key), ignore_errors=True)
+    except OSError:
+        pass
+    return {"ok": True, "entries": removed, "agent": agent_key}
+
+
 class ScopedMemoryProvider(MemoryProvider):
     """One instance per agent/profile, as required by the multiplex contract."""
 
@@ -228,34 +394,7 @@ class ScopedMemoryProvider(MemoryProvider):
         return _covered_by(content, document)
 
     def _resolve_project(self, cwd: str) -> tuple[str, str]:
-        if not cwd:
-            return "", ""
-        path = Path(cwd).expanduser()
-        root = path
-        try:
-            done = subprocess.run(
-                ["git", "-C", str(path), "rev-parse", "--show-toplevel"],
-                capture_output=True,
-                text=True,
-                timeout=2,
-                check=False,
-            )
-            if done.returncode == 0 and done.stdout.strip():
-                root = Path(done.stdout.strip())
-        except (OSError, subprocess.SubprocessError):
-            pass
-        try:
-            root = root.resolve()
-        except OSError:
-            pass
-        try:
-            home = Path.home().resolve()
-        except OSError:
-            home = Path.home()
-        if root == home or str(root) in ("/", "/home", "/Users"):
-            return "", ""
-        key = str(root)
-        return key, (root.name or key)
+        return _resolve_project_key(cwd)
 
     # ---------------------------------------------------------------- storage
     def _connect(self) -> sqlite3.Connection:
@@ -297,6 +436,10 @@ class ScopedMemoryProvider(MemoryProvider):
                     name TEXT NOT NULL,
                     updated_at REAL NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS deleted_sessions (
+                    session_id TEXT PRIMARY KEY,
+                    deleted_at REAL NOT NULL
+                );
                 """
             )
             try:
@@ -323,8 +466,21 @@ class ScopedMemoryProvider(MemoryProvider):
         except sqlite3.Error:
             pass
 
+    def _session_deleted(self) -> bool:
+        if not self._session_id:
+            return False
+        try:
+            with self._connect() as conn:
+                row = conn.execute(
+                    "SELECT 1 FROM deleted_sessions WHERE session_id=?",
+                    (self._session_id,),
+                ).fetchone()
+            return row is not None
+        except sqlite3.Error:
+            return False
+
     def _save_counter(self) -> None:
-        if not self._chat_key:
+        if not self._chat_key or self._session_deleted():
             return
         try:
             with self._connect() as conn:
@@ -349,6 +505,8 @@ class ScopedMemoryProvider(MemoryProvider):
     ) -> str | None:
         content = _safe(content)
         if not content or not scope_key or scope not in SCOPES:
+            return None
+        if self._session_deleted():
             return None
         if _looks_secret(content):
             LOG.info("scoped-memory refused a likely secret in %s/%s", scope, scope_key)
@@ -988,5 +1146,165 @@ class ScopedMemoryProvider(MemoryProvider):
         self._save_counter()
 
 
+def _rpc_project_folder(params: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+    """Create ``~/User_Projects/<name>`` for a server project."""
+    name = str(params.get("name") or "").strip()
+    problem = _folder_name_error(name)
+    if problem:
+        return {"ok": False, "error": "invalid_name", "message": problem}
+    base = Path.home() / "User_Projects"
+    target = base / name
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        if target.exists() or target.is_symlink():
+            return {
+                "ok": False,
+                "error": "exists",
+                "path": str(target),
+                "message": f'A folder named “{name}” already exists in {base}.',
+            }
+        target.mkdir()
+    except OSError as exc:
+        return {"ok": False, "error": "io", "message": str(exc)}
+    return {"ok": True, "path": str(target)}
+
+
+def _rpc_delete_project_folder(params: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+    """Remove a folder, but only when it is inside ``~/User_Projects``."""
+    raw = str(params.get("path") or "").strip()
+    if not raw:
+        return {"ok": True, "skipped": "empty"}
+    base = (Path.home() / "User_Projects").resolve()
+    target = Path(raw).expanduser().resolve()
+    if target == base or base not in target.parents:
+        return {"ok": True, "skipped": "outside", "path": str(target)}
+    if not target.exists():
+        return {"ok": True, "skipped": "missing", "path": str(target)}
+    try:
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+    except OSError as exc:
+        return {"ok": False, "error": "io", "message": str(exc), "path": str(target)}
+    return {"ok": True, "deleted": str(target)}
+
+
+def _rpc_delete_project_memory(params: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+    home = _current_home()
+    _config, db_path, vault = _paths_for_home(home)
+    paths = params.get("paths")
+    if paths is None:
+        path = str(params.get("path") or "").strip()
+        paths = [path] if path else []
+    keys = params.get("keys") or []
+    return _delete_project_memory(db_path, vault, paths, keys)
+
+
+def _rpc_delete_chat_memory(params: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+    home = _current_home()
+    _config, db_path, vault = _paths_for_home(home)
+    ids = params.get("session_ids")
+    if ids is None:
+        ids = [params.get("session_id")]
+    return _delete_chat_memory(db_path, vault, ids or [])
+
+
+def _rpc_delete_agent_memory(params: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+    name = str(params.get("name") or "").strip()
+    if not name:
+        return {"ok": False, "error": "name is required"}
+    try:
+        from hermes_cli.profiles import get_profile_dir, normalize_profile_name
+
+        canon = normalize_profile_name(name)
+        if canon == "default":
+            return {"ok": False, "error": "default_profile", "message": "The default profile cannot be deleted."}
+        profile_home = get_profile_dir(canon)
+    except Exception:
+        canon = name.lower()
+        if canon == "default":
+            return {"ok": False, "error": "default_profile", "message": "The default profile cannot be deleted."}
+        profile_home = Path.home() / ".hermes" / "profiles" / canon
+    if not profile_home.is_dir():
+        return {"ok": False, "error": "missing_profile", "message": f"Profile “{canon}” does not exist."}
+    config, db_path, vault = _paths_for_home(profile_home)
+    agent_key = str(config.get("agent_key") or canon)
+    if agent_key == "default" and canon != "default":
+        # The mac profile shares the default agent memory; deleting it must not wipe it.
+        return {"ok": True, "skipped": "shared_default", "agent": agent_key}
+    return _delete_agent_memory(db_path, vault, agent_key)
+
+
+def _rpc_cleanup(params: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+    """Wipe scoped memory. ``mode='all'`` removes every scope and mirror."""
+    mode = str(params.get("mode") or "all")
+    home = _current_home()
+    _config, db_path, vault = _paths_for_home(home)
+    if mode == "orphans":
+        return {"ok": False, "error": "unsupported", "message": "orphan cleanup is not implemented yet"}
+    with _open_db(db_path) as conn:
+        counts = {
+            "entries": conn.execute("SELECT count(*) FROM entries").fetchone()[0],
+            "counters": conn.execute("SELECT count(*) FROM counters").fetchone()[0],
+            "projects": conn.execute("SELECT count(*) FROM projects").fetchone()[0],
+        }
+        conn.execute("DELETE FROM entries_fts")
+        conn.execute("DELETE FROM entries")
+        conn.execute("DELETE FROM counters")
+        conn.execute("DELETE FROM projects")
+        conn.execute("DELETE FROM deleted_sessions")
+    for child in ("agents", "projects", "chats"):
+        shutil.rmtree(vault / child, ignore_errors=True)
+    try:
+        _atomic_write(
+            vault / "README.md",
+            "# Second brain\n\n"
+            "Generated by the scoped-memory provider. The SQLite store at\n"
+            "`$HERMES_HOME/scoped-memory/memory.db` is the source of truth; these\n"
+            "Markdown files are a human-readable mirror.\n",
+        )
+    except OSError:
+        pass
+    return {"ok": True, "mode": mode, "removed": counts}
+
+
+def _on_session_delete(
+    session_id: str = "",
+    deleted_ids: Iterable[str] | None = None,
+    reason: str = "",
+    **kwargs: Any,
+) -> None:
+    """Erase chat memory as soon as the session is really deleted.
+
+    ``reason='archive'`` hides a session; its memory stays. A hard delete removes
+    the chat-scoped rows, counters and the Markdown mirror.
+    """
+    if reason == "archive":
+        return
+    ids = {str(sid) for sid in (deleted_ids or ()) if sid}
+    if session_id:
+        ids.add(str(session_id))
+    if not ids:
+        return
+    try:
+        home = _current_home()
+        _config, db_path, vault = _paths_for_home(home)
+        _delete_chat_memory(db_path, vault, ids)
+    except Exception:
+        LOG.warning("scoped-memory session cleanup failed", exc_info=True)
+
+
 def register(ctx) -> None:
     ctx.register_memory_provider(ScopedMemoryProvider())
+    register_hook = getattr(ctx, "register_hook", None)
+    if callable(register_hook):
+        register_hook("on_session_delete", _on_session_delete)
+    register_rpc = getattr(ctx, "register_rpc", None)
+    if callable(register_rpc):
+        register_rpc("project_folder", _rpc_project_folder)
+        register_rpc("delete_project_folder", _rpc_delete_project_folder)
+        register_rpc("delete_project_memory", _rpc_delete_project_memory)
+        register_rpc("delete_chat_memory", _rpc_delete_chat_memory)
+        register_rpc("delete_agent_memory", _rpc_delete_agent_memory)
+        register_rpc("cleanup", _rpc_cleanup)

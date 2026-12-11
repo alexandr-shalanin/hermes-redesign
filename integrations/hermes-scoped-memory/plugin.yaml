@@ -3,4 +3,5 @@ version: 0.1.0
 description: "Chat, project and agent scoped memory on top of Hermes built-in memory, with a Markdown second-brain mirror."
 hooks:
   - on_session_end
+  - on_session_delete
   - on_pre_compress

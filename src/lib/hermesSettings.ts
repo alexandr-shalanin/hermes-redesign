@@ -285,6 +285,13 @@ export const saveProfileModel = (
     json('PUT', { provider, model }),
   )
 
+export const deleteProfile = (endpoint: HermesEndpoint, name: string) =>
+  request<{ ok?: boolean }>(
+    endpoint,
+    `/api/profiles/${encodeURIComponent(name)}`,
+    { method: 'DELETE' },
+  )
+
 export const fetchSkills = (endpoint: HermesEndpoint) =>
   request<HermesSkill[]>(endpoint, '/api/skills')
 

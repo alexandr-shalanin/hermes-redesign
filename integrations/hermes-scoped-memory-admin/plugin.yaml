@@ -1,0 +1,5 @@
+name: scoped-memory-admin
+version: 0.1.0
+description: "Management RPCs and retention hooks for the scoped-memory provider."
+hooks:
+  - on_session_delete

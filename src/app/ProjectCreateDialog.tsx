@@ -221,7 +221,7 @@ export function ProjectCreateDialog({ onClose, onCreate }: ProjectCreateDialogPr
               value={location}
               onChange={setLocation}
               options={[
-                { value: 'cloud', label: 'Cloud' },
+                { value: 'cloud', label: 'Server' },
                 { value: 'device', label: 'This device' },
               ]}
             />
@@ -256,7 +256,11 @@ export function ProjectCreateDialog({ onClose, onCreate }: ProjectCreateDialogPr
             />
           </label>
           {location === 'cloud' ? (
-            <p className="field-hint project-create-note">The project stays with your Hermes account and isn’t tied to a folder on this computer.</p>
+            <p className="field-hint project-create-note">
+              Creates <code>~/User_Projects/{trimmed || '<name>'}</code> on the Hermes
+              server. Chats and tools run on the server. If that folder already
+              exists, the project is not created.
+            </p>
           ) : (
             <div className="project-create-field">
               <span>Folder</span>

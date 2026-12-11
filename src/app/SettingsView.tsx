@@ -70,6 +70,7 @@ interface SettingsViewProps {
   onSave: () => void
   onDisconnect: () => void
   onBackToApp: () => void
+  onDeleteProfile: (name: string) => Promise<void>
 }
 
 const SECTION_ITEMS: {
@@ -129,6 +130,7 @@ export function SettingsView({
   onSave,
   onDisconnect,
   onBackToApp,
+  onDeleteProfile,
 }: SettingsViewProps) {
   const [section, setSection] = useState<SettingsSection>('connection')
   const [showToken, setShowToken] = useState(false)
@@ -249,7 +251,7 @@ export function SettingsView({
 
               {section === 'agents' ? (
                 liveEndpoint ? (
-                  <AgentsSection endpoint={liveEndpoint} />
+                  <AgentsSection endpoint={liveEndpoint} onDeleteProfile={onDeleteProfile} />
                 ) : (
                   <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
                 )

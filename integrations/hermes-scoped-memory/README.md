@@ -29,12 +29,6 @@ assistant, at low reasoning effort:
 }
 ```
 
-Free models (`nemotron-3.5-lightning-free`, `mimo-v2.6-flash-free`,
-`hy4-flash-free`, `big-pickle`) work and return valid JSON, but on this account
-they hit `Free usage limit reached` after a few calls. Set
-`extraction_model` in `$HERMES_HOME/scoped-memory.json` if you want to retry a
-free model; the fallback stays `opencode-go/deepseek-v4.1-flash` with low effort.
-
 ## Install
 
 ```bash
@@ -43,8 +37,26 @@ cp __init__.py plugin.yaml "$HERMES_HOME/plugins/scoped-memory/"
 hermes config set memory.provider scoped-memory
 ```
 
-Restart `hermes serve` / the gateway, then start a new session. Existing
-running sessions may need a reload to pick up the provider.
+Also install the management plugin, which provides retention hooks and the
+`hermes scoped-memory` maintenance command:
+
+```bash
+mkdir -p "$HERMES_HOME/plugins/scoped-memory-admin"
+cp ../hermes-scoped-memory-admin/__init__.py ../hermes-scoped-memory-admin/plugin.yaml \
+  "$HERMES_HOME/plugins/scoped-memory-admin/"
+hermes plugins enable scoped-memory-admin
+```
+
+Restart `hermes serve` / the gateway, then start a new session.
+
+## Deletion
+
+- `session.delete` removes the chat rows, counters and chat mirror.
+- `hermes scoped-memory delete-project <path>` removes project memory and the
+  projects-table row.
+- `hermes scoped-memory delete-agent <profile>` removes agent memory, unless
+  the profile shares the `default` agent key (the `mac` profile does).
+- `hermes scoped-memory cleanup --all` wipes every scope and mirror.
 
 ## Tools
 

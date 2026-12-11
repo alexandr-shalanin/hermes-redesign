@@ -77,7 +77,7 @@
 
 .chats-sidebar .chats-project {
   height: 42px;
-  padding-inline: 10px 54px;
+  padding-inline: 10px 80px;
   font-weight: var(--weight-label);
   color: var(--text-1);
 }
@@ -94,10 +94,10 @@
   translate: 0 -50%;
 }
 
-.chats-project-add {
+.chats-project-add,
+.chats-project-menu {
   position: absolute;
   top: 50%;
-  right: 28px;
   translate: 0 -50%;
   display: grid;
   place-items: center;
@@ -116,13 +116,23 @@
     opacity var(--dur-1) var(--ease);
 }
 
-.chats-project-add:hover {
+.chats-project-add {
+  right: 30px;
+}
+
+.chats-project-menu {
+  right: 54px;
+}
+
+.chats-project-add:hover,
+.chats-project-menu:hover {
   background: var(--surface-3);
   color: var(--text-1);
   opacity: 1;
 }
 
-.chats-project-add:focus-visible {
+.chats-project-add:focus-visible,
+.chats-project-menu:focus-visible {
   opacity: 1;
 }
 
