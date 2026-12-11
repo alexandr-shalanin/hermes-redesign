@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
+import { getUiScale } from '../lib/useAppearance'
 import {
   ChevronDown,
   Cloud,
@@ -64,8 +65,9 @@ export function ChatsSidebar({
     menuChatId.current = id
     menu.showPopover()
     const { width, height } = menu.getBoundingClientRect()
-    menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - width - 8))}px`
-    menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - height - 8))}px`
+    const scale = getUiScale()
+    menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - width - 8 * scale) / scale)}px`
+    menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - height - 8 * scale) / scale)}px`
     menu.querySelector('button')?.focus({ preventScroll: true })
   }
 

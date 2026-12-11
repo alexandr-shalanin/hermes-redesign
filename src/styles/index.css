@@ -8,6 +8,7 @@
 @import "./sidebar-resize.css";
 @import "./workspace.css";
 @import "./status-preview.css";
+@import "./appearance.css";
 
 /* Map design tokens into Tailwind utilities (bg-s1, text-t2, rounded-lg…). */
 @theme inline {

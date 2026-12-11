@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { getUiScale } from '../lib/useAppearance'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import {
   ChevronDown,
@@ -101,14 +102,15 @@ export function AgentsSidebar({
     event.preventDefault()
     event.stopPropagation()
     const rect = event.currentTarget.getBoundingClientRect()
+    const scale = getUiScale()
     const keyboard = event.clientX === 0 && event.clientY === 0
-    const x = keyboard ? rect.left + 36 : event.clientX
-    const y = keyboard ? rect.top + 18 : event.clientY
+    const x = keyboard ? rect.left / scale + 36 : event.clientX / scale
+    const y = keyboard ? rect.top / scale + 18 : event.clientY / scale
     const left = Math.max(
       8,
-      Math.min(x, window.innerWidth - MENU_WIDTH - 8),
+      Math.min(x, window.innerWidth / scale - MENU_WIDTH - 8),
     )
-    const top = Math.max(8, Math.min(y, window.innerHeight - 212))
+    const top = Math.max(8, Math.min(y, window.innerHeight / scale - 212))
     setMenu({ agent, top, left })
   }
 

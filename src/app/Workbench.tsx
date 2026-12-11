@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { PanelLeft, Search } from 'lucide-react'
 import { useTheme } from '../lib/useTheme'
+import { useAppearance } from '../lib/useAppearance'
+import { useWallpapers } from '../lib/useWallpapers'
 import {
   AGENTS,
   LOOSE_CHATS,
@@ -392,12 +394,15 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
 
 export function Workbench() {
   const { pref, resolved, setPref } = useTheme()
+  const { appearance, updateAppearance } = useAppearance()
+  const wallpapers = useWallpapers()
+  const wallpaper = wallpapers.items.find((item) => item.id === appearance.wallpaperId)
   const [tab, setTab] = useState<AppTab>(() =>
     DESKTOP && !opensDemo() && !readStoredConnection() ? 'settings' : 'chats',
   )
   const [sidebarOpen, setSidebarOpen] = useState(() => !isNarrow())
   const [workspaceOpen, setWorkspaceOpen] = useState(false)
-  const sidebar = useSidebarWidth(tab === 'chats' && workspaceOpen)
+  const sidebar = useSidebarWidth(tab === 'chats' && workspaceOpen, appearance.uiScale / 100)
   const [searchOpen, setSearchOpen] = useState(false)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     desktop: true,
@@ -2291,6 +2296,9 @@ export function Workbench() {
           <SettingsView
             pref={pref}
             resolved={resolved}
+            appearance={appearance}
+            wallpapers={wallpapers}
+            onAppearanceChange={updateAppearance}
             serverUrl={serverUrl}
             token={token}
             connection={connection}
@@ -2314,6 +2322,7 @@ export function Workbench() {
           <ChatsView
             key={threadKey}
             title={activeChat.title}
+            wallpaper={wallpaper}
             project={activeChat.project ?? draftProject?.name}
             isNew={isNewChat}
             preview={!live}

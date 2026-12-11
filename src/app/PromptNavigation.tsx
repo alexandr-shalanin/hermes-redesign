@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { getUiScale } from '../lib/useAppearance'
 import type { ChatMessage } from './data'
 
 export interface ChatPrompt {
@@ -148,8 +149,9 @@ export function TopicRail({ topics, activeId, onSelect }: TopicRailProps) {
       const bounds = content.getBoundingClientRect()
       const halfHeight = tooltip.offsetHeight / 2
       const center = marker.offsetTop + marker.offsetHeight / 2 - list.scrollTop
-      const min = bounds.top - top + halfHeight + 8
-      const max = bounds.bottom - top - halfHeight - 8
+      const scale = getUiScale()
+      const min = (bounds.top - top) / scale + halfHeight + 8
+      const max = (bounds.bottom - top) / scale - halfHeight - 8
       tooltip.style.top = `${Math.max(min, Math.min(center, max))}px`
     }
     positionPreview()

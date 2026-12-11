@@ -9,7 +9,6 @@ import {
   Palette,
   Plug,
   Server,
-  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Users,
@@ -17,7 +16,8 @@ import {
 import { Button } from '../ui/Button'
 import { FieldHint, TextField } from '../ui/Inputs'
 import { MonoTag, StatusDot } from '../ui/Badge'
-import { Segmented } from '../ui/Segmented'
+import type { Appearance } from '../lib/useAppearance'
+import type { useWallpapers } from '../lib/useWallpapers'
 import type { ResolvedTheme, ThemePref } from '../lib/useTheme'
 import type { HermesEndpoint } from '../lib/hermes'
 import { ModelsSection } from './settings/ModelsSection'
@@ -25,6 +25,7 @@ import { AgentsSection } from './settings/AgentsSection'
 import { CapabilitiesSection } from './settings/CapabilitiesSection'
 import { ServerSection } from './settings/ServerSection'
 import { AdvancedSection } from './settings/AdvancedSection'
+import { AppearanceSection } from './settings/AppearanceSection'
 import type { IconComponent } from '../ui/types'
 
 export type ConnectionState =
@@ -45,6 +46,9 @@ type SettingsSection =
 interface SettingsViewProps {
   pref: ThemePref
   resolved: ResolvedTheme
+  appearance: Appearance
+  wallpapers: ReturnType<typeof useWallpapers>
+  onAppearanceChange: (patch: Partial<Appearance>) => void
   serverUrl: string
   token: string
   connection: ConnectionState
@@ -61,12 +65,6 @@ interface SettingsViewProps {
   onSave: () => void
   onDisconnect: () => void
 }
-
-const THEME_OPTIONS = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-] as const
 
 const SECTION_ITEMS: {
   id: SettingsSection
@@ -86,6 +84,9 @@ const SECTION_ITEMS: {
 export function SettingsView({
   pref,
   resolved,
+  appearance,
+  wallpapers,
+  onAppearanceChange,
   serverUrl,
   token,
   connection,
@@ -231,33 +232,13 @@ export function SettingsView({
 
             {section === 'appearance' ? (
               <>
-                <section className="settings-card">
-                  <div className="settings-card-head">
-                    <h2 className="t-h3">Appearance</h2>
-                    <p className="t-caption">
-                      System follows the OS. Light and Dark stay until you switch back.
-                    </p>
-                  </div>
-                  <Segmented
-                    label="Theme"
-                    full
-                    options={THEME_OPTIONS}
-                    value={pref}
-                    onChange={onPrefChange}
-                  />
-                </section>
-
-                <section className="settings-card settings-security">
-                  <ShieldCheck size={18} strokeWidth={1.5} />
-                  <div>
-                    <h2 className="t-h3">Local first</h2>
-                    <p className="t-caption">
-                      The gateway, the models and the transcripts live on your machine.
-                      This client talks to your server directly and never forwards the
-                      token anywhere else.
-                    </p>
-                  </div>
-                </section>
+                <AppearanceSection
+                  pref={pref}
+                  onPrefChange={onPrefChange}
+                  appearance={appearance}
+                  onAppearanceChange={onAppearanceChange}
+                  wallpapers={wallpapers}
+                />
 
                 <footer className="settings-foot">
                   <span className="t-caption">Hermes desktop · front-end preview</span>

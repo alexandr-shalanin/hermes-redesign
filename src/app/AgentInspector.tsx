@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { getUiScale } from '../lib/useAppearance'
 import type {
   CSSProperties,
   ChangeEvent,
@@ -96,19 +97,21 @@ export function AgentInspector({
       return
     }
     const rect = event.currentTarget.getBoundingClientRect()
-    const width = Math.min(EDITOR_WIDTH, window.innerWidth - 24)
+    const scale = getUiScale()
+    const viewportWidth = window.innerWidth / scale
+    const width = Math.min(EDITOR_WIDTH, viewportWidth - 24)
     const left = Math.max(
       12,
       Math.min(
-        rect.left + rect.width / 2 - width / 2,
-        window.innerWidth - width - 12,
+        (rect.left + rect.width / 2) / scale - width / 2,
+        viewportWidth - width - 12,
       ),
     )
     const top = Math.max(
       12,
       Math.min(
-        rect.bottom + 10,
-        window.innerHeight - EDITOR_ESTIMATED_HEIGHT - 12,
+        rect.bottom / scale + 10,
+        window.innerHeight / scale - EDITOR_ESTIMATED_HEIGHT - 12,
       ),
     )
     setEditor({ left, top, width })

@@ -1,6 +1,8 @@
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, Check, ChevronRight, CircleAlert, Images, PanelRight, Paperclip, Pencil, Plus, Square, SquareTerminal, Workflow, Wrench, X } from 'lucide-react'
 import type { ContextUsage } from '../lib/hermes'
+import { getUiScale } from '../lib/useAppearance'
+import type { Wallpaper } from '../lib/useWallpapers'
 import { HermesMark } from '../ui/HermesMark'
 import { AssistantMessage, CodeBlock, CopySwapIcon, Streaming, UserMessage } from '../ui/Chat'
 import { AttachmentChips } from './FileAttachment'
@@ -12,6 +14,7 @@ import { ContextMeter } from './ContextMeter'
 import { demoContext } from './chatDemo'
 import type { Chat, ChatAttachment, ChatMessage, ChatModel, ChatRun, ChatRunResult, ModelGroup } from './data'
 import { collectChatPrompts, collectChatTopics, TopicRail } from './PromptNavigation'
+import { WallpaperImage } from './WallpaperImage'
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 const stageIcons: Partial<Record<ChatRun['stage'], typeof Pencil>> = {
@@ -191,6 +194,7 @@ const ThreadMessage = memo(function ThreadMessage({
 })
 
 interface ChatsViewProps {
+  wallpaper?: Wallpaper
   title: string
   project?: string
   isNew: boolean
@@ -236,6 +240,7 @@ interface ChatsViewProps {
 }
 
 export function ChatsView({
+  wallpaper,
   title,
   project,
   isNew,
@@ -328,7 +333,8 @@ export function ChatsView({
     const prompt = document.getElementById(`chat-prompt-${id}`)
     if (!viewport || !prompt) return
     followLatest.current = false
-    viewport.scrollTop += prompt.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 16
+    const distance = prompt.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+    viewport.scrollTop += distance / getUiScale() - 16
     setSelectedPromptId(id)
   }
 
@@ -363,7 +369,8 @@ export function ChatsView({
         </IconButton>
       </header>
 
-      <div className="chats-content">
+      <div className={`chats-content${wallpaper ? ' has-wallpaper' : ''}`}>
+        {wallpaper ? <WallpaperImage wallpaper={wallpaper} className="wallpaper-chat-layer" /> : null}
         <div
           className="chat-scroll"
           ref={scrollRef}

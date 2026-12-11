@@ -44,7 +44,13 @@ export default function WorkspaceTerminal({ endpoint, cwd, visible, light }: {
     if (!session || session.endpoint !== endpoint || !host) return
 
     const controller = new AbortController()
-    const terminal = new Terminal({ fontFamily: 'Cascadia Mono, Consolas, monospace', fontSize: 13, scrollback: 2500, disableStdin: true })
+    const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+    const terminal = new Terminal({
+      fontFamily: 'Cascadia Mono, Consolas, monospace',
+      fontSize: Math.round(rootFontSize * 13 / 16),
+      scrollback: 2500,
+      disableStdin: true,
+    })
     const fitter = new FitAddon()
     terminal.loadAddon(fitter)
     terminal.open(host)
