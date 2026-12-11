@@ -39,7 +39,6 @@ export function AppearanceSection({
 
   return (
     <div className="appearance">
-      <h2 className="t-h2">Appearance</h2>
       <div className="appearance-nav">
         <Segmented label="Appearance sections" full options={APPEARANCE_PANELS} value={panel} onChange={setPanel} />
       </div>

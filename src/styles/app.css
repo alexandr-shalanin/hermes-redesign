@@ -77,6 +77,11 @@
   gap: 3px;
 }
 
+/* The settings page has its own back link and navigation rail. */
+.settings-shell .app-left-toolbar {
+  display: none;
+}
+
 .app-sidebar {
   flex: none;
   inline-size: var(--chats-sidebar-width);
@@ -340,31 +345,96 @@
   overflow-y: auto;
 }
 
-.settings-layout {
+.settings-page {
   display: grid;
-  grid-template-columns: 188px minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: 244px minmax(0, 1fr);
+  align-items: start;
+  gap: 56px;
   width: 100%;
-  max-width: 952px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 28px 24px 32px;
+  padding: 44px 40px 72px;
+}
+
+.settings-rail {
+  position: sticky;
+  top: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+.settings-back {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  height: 30px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease);
+}
+
+.settings-back:hover {
+  color: var(--text-1);
+}
+
+.settings-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  color: var(--text-3);
+  transition: border-color var(--dur-1) var(--ease);
+}
+
+.settings-search:focus-within {
+  border-color: var(--border-emphasis);
+}
+
+.settings-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  font-size: 0.8125rem;
+}
+
+.settings-search input::placeholder {
+  color: var(--text-3);
 }
 
 .settings-nav {
-  position: sticky;
-  top: 0;
   display: flex;
-  align-self: start;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.settings-nav-group {
+  display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-top: 2px;
 }
 
 .settings-nav-item {
   display: flex;
   align-items: center;
-  gap: 9px;
-  height: 34px;
+  gap: 10px;
+  height: 36px;
   padding: 0 10px;
   border: 0;
   border-radius: var(--r-sm);
@@ -389,7 +459,7 @@
 }
 
 .settings-nav-item.is-active {
-  background: var(--surface-3);
+  background: var(--surface-2);
   color: var(--text-1);
   font-weight: 500;
 }
@@ -411,10 +481,55 @@
   letter-spacing: 0.04em;
 }
 
+.settings-nav-empty {
+  margin: 0;
+  padding: 4px 10px;
+  color: var(--text-3);
+  font-size: 0.75rem;
+}
+
+.settings-rail-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  color: var(--text-3);
+}
+
+.settings-content {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+  max-width: 780px;
+}
+
+.settings-content-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.settings-title {
+  margin: 0;
+  color: var(--text-1);
+  font-size: 1.5rem;
+  font-weight: var(--weight-heading);
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.settings-content-head .t-caption {
+  max-width: 52ch;
+  margin-top: 4px;
+}
+
 .settings-body {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   width: 100%;
   min-width: 0;
 }
@@ -423,7 +538,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px;
+  padding: 18px 20px;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--surface-1);
@@ -525,6 +640,102 @@
 
 .settings-saved {
   min-height: 16px;
+}
+
+.settings-connection-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-connection-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.settings-connection-status .t-caption {
+  color: var(--text-3);
+}
+
+.settings-connection-foot .settings-actions {
+  margin-left: auto;
+  flex-wrap: nowrap;
+}
+
+.settings-connection .settings-row-action {
+  width: min(320px, 46%);
+}
+
+.settings-connection .settings-row-action .field,
+.settings-connection .settings-row-action .field-action {
+  width: 100%;
+}
+
+.settings-inline-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 980px) {
+  .settings-page {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    padding: 28px 22px 52px;
+  }
+
+  .settings-rail {
+    position: static;
+  }
+
+  .settings-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .settings-nav-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .settings-nav-group + .settings-nav-group {
+    padding-top: 0;
+  }
+
+  .settings-rail-foot {
+    display: none;
+  }
+
+  .settings-content {
+    max-width: none;
+  }
+
+  .settings-content-head {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .settings-row {
+    flex-wrap: wrap;
+  }
+
+  .settings-connection .settings-row-action {
+    width: 100%;
+  }
+
+  .settings-connection-foot .settings-actions {
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
 }
 
 .settings-actions .btn-primary {
@@ -680,10 +891,10 @@
 .settings-row-list {
   display: flex;
   flex-direction: column;
+  margin: 0 -20px;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--bg-elevated);
+  border-radius: 0;
+  background: transparent;
 }
 
 .settings-row-list.is-scrollable {
@@ -694,10 +905,14 @@
 .settings-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 10px 12px;
+  gap: 16px;
+  min-height: 58px;
+  padding: 13px 20px;
   border-bottom: 1px solid var(--border);
+}
+
+.settings-row:first-child {
+  border-top: 1px solid var(--border);
 }
 
 .settings-row:last-child {
@@ -715,18 +930,18 @@
 
 .settings-row-title {
   color: var(--text-1);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 500;
-  line-height: 1.125rem;
+  line-height: 1.25rem;
 }
 
 .settings-row-description {
-  margin-top: 2px;
+  margin-top: 3px;
   overflow-wrap: anywhere;
   color: var(--text-3);
   font-size: 0.75rem;
   font-weight: var(--weight-text);
-  line-height: 1rem;
+  line-height: 1.05rem;
 }
 
 .settings-row-meta {

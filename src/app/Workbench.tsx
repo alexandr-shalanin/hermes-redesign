@@ -2316,6 +2316,7 @@ export function Workbench() {
             onTest={testLiveConnection}
             onSave={saveConnection}
             onDisconnect={disconnect}
+            onBackToApp={() => changeTab('chats')}
           />
         ) : tab === 'chats' ? (
           <ChatsView

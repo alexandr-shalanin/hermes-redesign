@@ -1,21 +1,24 @@
 import { useState } from 'react'
 import {
+  ArrowLeft,
+  ArrowUpRight,
   Check,
   Cpu,
   Eye,
   EyeOff,
   FileCode2,
+  Info,
   LoaderCircle,
   Palette,
   Plug,
+  Search,
   Server,
   SlidersHorizontal,
-  Sparkles,
   Users,
 } from 'lucide-react'
 import { Button } from '../ui/Button'
-import { FieldHint, TextField } from '../ui/Inputs'
-import { MonoTag, StatusDot } from '../ui/Badge'
+import { TextField } from '../ui/Inputs'
+import { StatusDot } from '../ui/Badge'
 import type { Appearance } from '../lib/useAppearance'
 import type { useWallpapers } from '../lib/useWallpapers'
 import type { ResolvedTheme, ThemePref } from '../lib/useTheme'
@@ -26,6 +29,7 @@ import { CapabilitiesSection } from './settings/CapabilitiesSection'
 import { ServerSection } from './settings/ServerSection'
 import { AdvancedSection } from './settings/AdvancedSection'
 import { AppearanceSection } from './settings/AppearanceSection'
+import { SettingsRow } from './settings/SettingsParts'
 import type { IconComponent } from '../ui/types'
 
 export type ConnectionState =
@@ -42,6 +46,7 @@ type SettingsSection =
   | 'server'
   | 'advanced'
   | 'appearance'
+  | 'about'
 
 interface SettingsViewProps {
   pref: ThemePref
@@ -64,6 +69,7 @@ interface SettingsViewProps {
   onTest: () => void
   onSave: () => void
   onDisconnect: () => void
+  onBackToApp: () => void
 }
 
 const SECTION_ITEMS: {
@@ -73,13 +79,33 @@ const SECTION_ITEMS: {
   liveOnly?: boolean
 }[] = [
   { id: 'connection', label: 'Connection', icon: Plug },
+  { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'models', label: 'Models', icon: Cpu, liveOnly: true },
   { id: 'agents', label: 'Agents', icon: Users, liveOnly: true },
   { id: 'tools', label: 'Skills & tools', icon: SlidersHorizontal, liveOnly: true },
   { id: 'server', label: 'Server', icon: Server, liveOnly: true },
   { id: 'advanced', label: 'Advanced', icon: FileCode2, liveOnly: true },
-  { id: 'appearance', label: 'Appearance', icon: Palette },
+  { id: 'about', label: 'About', icon: Info },
 ]
+
+const SECTION_GROUPS: SettingsSection[][] = [
+  ['connection', 'appearance'],
+  ['models', 'agents', 'tools', 'server', 'advanced'],
+  ['about'],
+]
+
+const SECTION_COPY: Record<SettingsSection, string> = {
+  connection: 'Point the desktop app at your Hermes backend.',
+  appearance: 'Theme, type, scale and wallpapers.',
+  models: 'Models, providers and auxiliary tasks.',
+  agents: 'Hermes profiles, models and SOUL files.',
+  tools: 'Skills, MCP servers and toolsets.',
+  server: 'Gateway health, usage and logs.',
+  advanced: 'Raw config and environment variables.',
+  about: 'Version, documentation and links.',
+}
+
+const REPO_URL = 'https://github.com/alexandr-shalanin/hermes-redesign'
 
 export function SettingsView({
   pref,
@@ -102,22 +128,23 @@ export function SettingsView({
   onTest,
   onSave,
   onDisconnect,
+  onBackToApp,
 }: SettingsViewProps) {
   const [section, setSection] = useState<SettingsSection>('connection')
   const [showToken, setShowToken] = useState(false)
+  const [query, setQuery] = useState('')
   const checking = connection.kind === 'checking'
   const canSave = serverUrl.trim().length > 0 && !checking
   const liveEndpoint = live ? endpoint : null
   const activeSection = SECTION_ITEMS.find((item) => item.id === section) ?? SECTION_ITEMS[0]
 
-  const tag =
-    connection.kind === 'ok'
-      ? 'connected'
-      : connection.kind === 'error'
-        ? 'error'
-        : checking
-          ? 'checking'
-          : 'offline'
+  const needle = query.trim().toLowerCase()
+  const groups = SECTION_GROUPS.map((ids) =>
+    ids
+      .map((id) => SECTION_ITEMS.find((item) => item.id === id))
+      .filter((item): item is (typeof SECTION_ITEMS)[number] => Boolean(item))
+      .filter((item) => !needle || `${item.label} ${SECTION_COPY[item.id]}`.toLowerCase().includes(needle)),
+  ).filter((items) => items.length > 0)
 
   function chooseSection(id: SettingsSection) {
     setSection(id)
@@ -126,112 +153,133 @@ export function SettingsView({
 
   return (
     <div className="settings-view">
-      <header className="settings-head">
-        <div className="settings-head-inner">
-          <div className="chat-head-main">
-            <h1 className="t-h2">Settings</h1>
-            <div className="t-caption">
-              {live && connection.kind === 'ok'
-                ? connection.detail
-                : `Local client · ${resolved === 'dark' ? 'dark theme' : 'light theme'}`}
-            </div>
-          </div>
-          <MonoTag>{tag}</MonoTag>
-        </div>
-      </header>
-
       <div className="settings-scroll">
-        <div className="settings-layout">
-          <nav className="settings-nav" aria-label="Settings sections">
-            {SECTION_ITEMS.map((item) => {
-              const Icon = item.icon
-              const disabled = item.liveOnly && !liveEndpoint
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`settings-nav-item${section === item.id ? ' is-active' : ''}`}
-                  aria-current={section === item.id ? 'page' : undefined}
-                  disabled={disabled}
-                  onClick={() => chooseSection(item.id)}
-                >
-                  <Icon size={16} strokeWidth={1.5} />
-                  <span>{item.label}</span>
-                  {disabled ? <span className="settings-nav-hint">offline</span> : null}
-                </button>
-              )
-            })}
-          </nav>
+        <div className="settings-page">
+          <aside className="settings-rail">
+            <button type="button" className="settings-back" onClick={onBackToApp}>
+              <ArrowLeft size={15} strokeWidth={1.6} aria-hidden="true" />
+              Back to app
+            </button>
 
-          <div className="settings-body">
-            {section === 'connection' ? (
-              <ConnectionPanel
-                serverUrl={serverUrl}
-                token={token}
-                showToken={showToken}
-                checking={checking}
-                connection={connection}
-                savedAt={savedAt}
-                live={live}
-                proxyTarget={proxyTarget}
-                proxyUrl={proxyUrl}
-                envToken={envToken}
-                canSave={canSave}
-                onShowToken={() => setShowToken((value) => !value)}
-                onServerUrlChange={onServerUrlChange}
-                onTokenChange={onTokenChange}
-                onTest={onTest}
-                onSave={onSave}
-                onDisconnect={onDisconnect}
-                onUseProxy={() => {
-                  onServerUrlChange(proxyUrl)
-                  onTokenChange(envToken)
-                }}
+            <label className="settings-search">
+              <Search size={15} strokeWidth={1.6} aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                placeholder="Search"
+                aria-label="Search settings"
+                onChange={(event) => setQuery(event.target.value)}
               />
-            ) : null}
+            </label>
 
-            {section === 'models' ? (
-              liveEndpoint ? (
-                <ModelsSection endpoint={liveEndpoint} />
-              ) : (
-                <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
-              )
-            ) : null}
+            <nav className="settings-nav" aria-label="Settings sections">
+              {groups.map((items, index) => (
+                <div className="settings-nav-group" key={index}>
+                  {items.map((item) => {
+                    const Icon = item.icon
+                    const disabled = Boolean(item.liveOnly && !liveEndpoint)
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`settings-nav-item${section === item.id ? ' is-active' : ''}`}
+                        aria-current={section === item.id ? 'page' : undefined}
+                        disabled={disabled}
+                        onClick={() => chooseSection(item.id)}
+                      >
+                        <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
+                        <span>{item.label}</span>
+                        {disabled ? <span className="settings-nav-hint">offline</span> : null}
+                      </button>
+                    )
+                  })}
+                </div>
+              ))}
+              {groups.length === 0 ? <p className="settings-nav-empty">No settings found.</p> : null}
+            </nav>
 
-            {section === 'agents' ? (
-              liveEndpoint ? (
-                <AgentsSection endpoint={liveEndpoint} />
-              ) : (
-                <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
-              )
-            ) : null}
+            <div className="settings-rail-foot">
+              <span className="t-caption">Hermes Desktop · v0.2.0 Beta 1</span>
+            </div>
+          </aside>
 
-            {section === 'tools' ? (
-              liveEndpoint ? (
-                <CapabilitiesSection endpoint={liveEndpoint} />
-              ) : (
-                <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
-              )
-            ) : null}
+          <main className="settings-content">
+            <header className="settings-content-head">
+              <div>
+                <h1 className="settings-title">Settings</h1>
+                <p className="t-caption">
+                  Customize the connection, models, agents and the desktop shell.
+                </p>
+              </div>
+            </header>
 
-            {section === 'server' ? (
-              liveEndpoint ? (
-                <ServerSection endpoint={liveEndpoint} />
-              ) : (
-                <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
-              )
-            ) : null}
+            <div className="settings-body">
+              {section === 'connection' ? (
+                <ConnectionPanel
+                  serverUrl={serverUrl}
+                  token={token}
+                  showToken={showToken}
+                  checking={checking}
+                  connection={connection}
+                  savedAt={savedAt}
+                  live={live}
+                  proxyTarget={proxyTarget}
+                  proxyUrl={proxyUrl}
+                  canSave={canSave}
+                  onShowToken={() => setShowToken((value) => !value)}
+                  onServerUrlChange={onServerUrlChange}
+                  onTokenChange={onTokenChange}
+                  onTest={onTest}
+                  onSave={onSave}
+                  onDisconnect={onDisconnect}
+                  onUseProxy={() => {
+                    onServerUrlChange(proxyUrl)
+                    onTokenChange(envToken)
+                  }}
+                />
+              ) : null}
 
-            {section === 'advanced' ? (
-              liveEndpoint ? (
-                <AdvancedSection endpoint={liveEndpoint} />
-              ) : (
-                <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
-              )
-            ) : null}
+              {section === 'models' ? (
+                liveEndpoint ? (
+                  <ModelsSection endpoint={liveEndpoint} />
+                ) : (
+                  <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
+                )
+              ) : null}
 
-            {section === 'appearance' ? (
-              <>
+              {section === 'agents' ? (
+                liveEndpoint ? (
+                  <AgentsSection endpoint={liveEndpoint} />
+                ) : (
+                  <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
+                )
+              ) : null}
+
+              {section === 'tools' ? (
+                liveEndpoint ? (
+                  <CapabilitiesSection endpoint={liveEndpoint} />
+                ) : (
+                  <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
+                )
+              ) : null}
+
+              {section === 'server' ? (
+                liveEndpoint ? (
+                  <ServerSection endpoint={liveEndpoint} />
+                ) : (
+                  <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
+                )
+              ) : null}
+
+              {section === 'advanced' ? (
+                liveEndpoint ? (
+                  <AdvancedSection endpoint={liveEndpoint} />
+                ) : (
+                  <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
+                )
+              ) : null}
+
+              {section === 'appearance' ? (
                 <AppearanceSection
                   pref={pref}
                   resolved={resolved}
@@ -240,17 +288,11 @@ export function SettingsView({
                   onAppearanceChange={onAppearanceChange}
                   wallpapers={wallpapers}
                 />
+              ) : null}
 
-                <footer className="settings-foot">
-                  <span className="t-caption">Hermes desktop · front-end preview</span>
-                  <a className="settings-link" href="/styleguide">
-                    <Palette size={14} strokeWidth={1.5} />
-                    Design system
-                  </a>
-                </footer>
-              </>
-            ) : null}
-          </div>
+              {section === 'about' ? <AboutPanel /> : null}
+            </div>
+          </main>
         </div>
       </div>
     </div>
@@ -275,6 +317,56 @@ function OfflinePanel({ section, onConnect }: { section: string; onConnect: () =
   )
 }
 
+function AboutPanel() {
+  return (
+    <section className="settings-card">
+      <div className="settings-card-head">
+        <h2 className="t-h3">Hermes Desktop</h2>
+        <p className="t-caption">v0.2.0 Beta 1 · Tauri 2 · React 19</p>
+      </div>
+      <div className="settings-row-list">
+        <SettingsRow
+          title="Documentation"
+          description="Install, connect a backend and develop locally."
+          action={
+            <a className="settings-link" href={`${REPO_URL}#readme`} target="_blank" rel="noreferrer">
+              README <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
+            </a>
+          }
+        />
+        <SettingsRow
+          title="Releases"
+          description="macOS, Windows and Linux builds."
+          action={
+            <a className="settings-link" href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer">
+              GitHub releases <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
+            </a>
+          }
+        />
+        <SettingsRow
+          title="Report an issue"
+          description="Bugs and feature requests."
+          action={
+            <a className="settings-link" href={`${REPO_URL}/issues`} target="_blank" rel="noreferrer">
+              Open an issue <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
+            </a>
+          }
+        />
+        <SettingsRow
+          title="Design system"
+          description="Tokens, components and mascot status previews."
+          action={
+            <span className="settings-inline-links">
+              <a className="settings-link" href="/styleguide">Style guide</a>
+              <a className="settings-link" href="/statuses">Statuses</a>
+            </span>
+          }
+        />
+      </div>
+    </section>
+  )
+}
+
 function ConnectionPanel({
   serverUrl,
   token,
@@ -285,7 +377,6 @@ function ConnectionPanel({
   live,
   proxyTarget,
   proxyUrl,
-  envToken,
   canSave,
   onShowToken,
   onServerUrlChange,
@@ -304,7 +395,6 @@ function ConnectionPanel({
   live: boolean
   proxyTarget: string
   proxyUrl: string
-  envToken: string
   canSave: boolean
   onShowToken: () => void
   onServerUrlChange: (value: string) => void
@@ -315,172 +405,156 @@ function ConnectionPanel({
   onUseProxy: () => void
 }) {
   const usingProxy = Boolean(proxyUrl) && serverUrl.replace(/\/+$/, '') === proxyUrl
+  const statusDetail = checking
+    ? `Trying ${serverUrl.trim() || 'the address'}…`
+    : connection.kind === 'ok'
+      ? connection.detail
+      : connection.kind === 'error'
+        ? connection.message
+        : 'No check has run in this session.'
 
   return (
     <>
-      {proxyTarget ? (
-        <section className="settings-card settings-proxy">
-          <div className="settings-proxy-head">
-            <MonoTag>dev proxy</MonoTag>
-            <code>{proxyTarget}</code>
-          </div>
+      <section className="settings-card settings-connection">
+        <div className="settings-card-head">
+          <h2 className="t-h3">Gateway</h2>
           <p className="t-caption">
-            The dev server forwards <code>/hermes</code> to this address, so the browser
-            never makes a cross-origin call. This is the easiest way to reach a home
-            server over Tailscale.
+            The desktop app talks to the Hermes backend over REST and WebSocket.
+            The token is attached to every request and stays on this machine.
           </p>
+        </div>
+
+        <div className="settings-row-list">
+          <SettingsRow
+            title="Server address"
+            description={
+              <>
+                The backend started by <code>hermes serve</code> on 9119 or 9120.
+                A Tailscale address works too.
+              </>
+            }
+            action={
+              <TextField
+                value={serverUrl}
+                aria-label="Server address"
+                inputMode="url"
+                spellCheck={false}
+                autoComplete="off"
+                placeholder="http://100.x.y.z:9120"
+                onChange={(event) => onServerUrlChange(event.target.value)}
+              />
+            }
+          />
+
+          <SettingsRow
+            title="Access token"
+            description={
+              <>
+                <code>HERMES_DASHBOARD_SESSION_TOKEN</code>. On a loopback backend you
+                can leave it empty and let the app read the token from the server page.
+              </>
+            }
+            action={
+              <div className="field-action">
+                <input
+                  className="field"
+                  type={showToken ? 'text' : 'password'}
+                  value={token}
+                  aria-label="Access token"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="Paste a session token"
+                  onChange={(event) => onTokenChange(event.target.value)}
+                />
+                <button
+                  type="button"
+                  className="field-reveal"
+                  aria-label={showToken ? 'Hide token' : 'Show token'}
+                  aria-pressed={showToken}
+                  onClick={onShowToken}
+                >
+                  {showToken ? (
+                    <EyeOff size={15} strokeWidth={1.5} />
+                  ) : (
+                    <Eye size={15} strokeWidth={1.5} />
+                  )}
+                </button>
+              </div>
+            }
+          />
+
+          {proxyTarget ? (
+            <SettingsRow
+              title="Dev proxy"
+              description={
+                <>
+                  Vite forwards <code>/hermes</code> to <code>{proxyTarget}</code>, so the
+                  browser preview never makes a cross-origin call.
+                </>
+              }
+              action={
+                <Button
+                  size="sm"
+                  variant={usingProxy ? 'secondary' : 'primary'}
+                  icon={usingProxy ? Check : Plug}
+                  disabled={usingProxy}
+                  onClick={onUseProxy}
+                >
+                  {usingProxy ? 'Using proxy' : 'Use proxy address'}
+                </Button>
+              }
+            />
+          ) : null}
+        </div>
+
+        <div className="settings-connection-foot">
+          <div className="settings-connection-status">
+            {checking ? (
+              <span className="status">
+                <LoaderCircle size={13} strokeWidth={1.5} className="spin" />
+                Checking…
+              </span>
+            ) : (
+              <StatusDot
+                tone={
+                  connection.kind === 'ok'
+                    ? 'success'
+                    : connection.kind === 'error'
+                      ? 'danger'
+                      : 'idle'
+                }
+              >
+                {connection.kind === 'ok'
+                  ? 'Connected'
+                  : connection.kind === 'error'
+                    ? 'Connection failed'
+                    : 'Not connected'}
+              </StatusDot>
+            )}
+            <span className="t-caption">{statusDetail}</span>
+            {savedAt ? <span className="settings-saved t-caption">Saved · {savedAt}</span> : null}
+          </div>
           <div className="settings-actions">
             <Button
               size="sm"
-              variant={usingProxy ? 'secondary' : 'primary'}
-              icon={usingProxy ? Check : Plug}
-              disabled={usingProxy}
-              onClick={onUseProxy}
+              variant="secondary"
+              icon={checking ? LoaderCircle : Plug}
+              aria-busy={checking}
+              disabled={checking}
+              onClick={onTest}
             >
-              {usingProxy ? 'Using proxy' : 'Use proxy address'}
+              {checking ? 'Testing…' : 'Test connection'}
             </Button>
-            <span className="t-caption">
-              {envToken ? 'A token from HERMES_TOKEN is ready to use.' : 'Token: set HERMES_TOKEN or paste one below.'}
-            </span>
-          </div>
-        </section>
-      ) : null}
-
-      <section className="settings-card">
-        <div className="settings-card-head">
-          <h2 className="t-h3">Connection</h2>
-          <p className="t-caption">
-            Point the client at the Hermes backend. The token is attached to every
-            request and stays on this machine.
-          </p>
-        </div>
-
-        <div className="settings-fields">
-          <div className="settings-field">
-            <label className="settings-label" htmlFor="server-url">
-              Server address
-            </label>
-            <TextField
-              id="server-url"
-              value={serverUrl}
-              inputMode="url"
-              spellCheck={false}
-              autoComplete="off"
-              placeholder="http://100.x.y.z:9120"
-              onChange={(event) => onServerUrlChange(event.target.value)}
-            />
-            <FieldHint>
-              The backend started by <code>hermes serve</code> (9119) or the webapp
-              listener (9120). A Tailscale address works. This client needs the
-              WebSocket, not just REST.
-            </FieldHint>
-          </div>
-
-          <div className="settings-field">
-            <label className="settings-label" htmlFor="access-token">
-              Access token
-            </label>
-            <div className="field-action">
-              <input
-                id="access-token"
-                className="field"
-                type={showToken ? 'text' : 'password'}
-                value={token}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="Paste the dashboard session token"
-                onChange={(event) => onTokenChange(event.target.value)}
-              />
-              <button
-                type="button"
-                className="field-reveal"
-                aria-label={showToken ? 'Hide token' : 'Show token'}
-                aria-pressed={showToken}
-                onClick={onShowToken}
-              >
-                {showToken ? (
-                  <EyeOff size={15} strokeWidth={1.5} />
-                ) : (
-                  <Eye size={15} strokeWidth={1.5} />
-                )}
-              </button>
-            </div>
-            <FieldHint>
-              <code>HERMES_DASHBOARD_SESSION_TOKEN</code> from the server's{' '}
-              <code>.env</code>. On a loopback backend you can leave it empty: the app
-              reads the per-process token from the server page. Remote tokens stay in
-              this browser for the preview.
-            </FieldHint>
-          </div>
-        </div>
-
-        <div
-          className={`conn-status${connection.kind === 'error' ? ' is-error' : ''}`}
-          aria-live="polite"
-        >
-          {checking ? (
-            <span className="status">
-              <LoaderCircle size={13} strokeWidth={1.5} className="spin" />
-              Checking the gateway…
-            </span>
-          ) : (
-            <StatusDot
-              tone={
-                connection.kind === 'ok'
-                  ? 'success'
-                  : connection.kind === 'error'
-                    ? 'danger'
-                    : 'idle'
-              }
-            >
-              {connection.kind === 'ok'
-                ? 'Connected'
-                : connection.kind === 'error'
-                  ? 'Connection failed'
-                  : 'Not connected'}
-            </StatusDot>
-          )}
-          <p className="conn-detail">
-            {checking
-              ? `Trying ${serverUrl.trim() || 'the address'}…`
-              : connection.kind === 'ok'
-                ? connection.detail
-                : connection.kind === 'error'
-                  ? connection.message
-                  : 'No check has run in this session. The client keeps showing demo data until a gateway answers.'}
-          </p>
-        </div>
-
-        <div className="settings-actions">
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={checking ? LoaderCircle : Plug}
-            aria-busy={checking}
-            disabled={checking}
-            onClick={onTest}
-          >
-            {checking ? 'Testing…' : 'Test connection'}
-          </Button>
-          <span className="settings-saved t-caption">
-            {savedAt ? `Saved · ${savedAt}` : ''}
-          </span>
-          {live ? (
-            <Button size="sm" variant="secondary" disabled={checking} onClick={onDisconnect}>
-              Disconnect
+            {live ? (
+              <Button size="sm" variant="secondary" disabled={checking} onClick={onDisconnect}>
+                Disconnect
+              </Button>
+            ) : null}
+            <Button size="sm" variant="primary" disabled={!canSave} onClick={onSave}>
+              Save
             </Button>
-          ) : null}
-          <Button size="sm" variant="primary" disabled={!canSave} onClick={onSave}>
-            Save
-          </Button>
+          </div>
         </div>
-
-        <p className="settings-note">
-          <Sparkles size={13} strokeWidth={1.5} /> Direct browser calls only work when
-          the backend trusts this page's origin (
-          <code>HERMES_DESKTOP_DEV_SERVER=http://localhost:5173</code>). With the dev
-          proxy above that is not needed.
-        </p>
       </section>
     </>
   )
