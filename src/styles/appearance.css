@@ -18,27 +18,55 @@ html {
 [data-classic-theme="night-owl"] {
   --font-ui: "Source Sans 3 Variable", system-ui, sans-serif;
   --font-message: "Source Serif 4 Variable", Georgia, serif;
+  --bg: var(--owl-sky);
+  --bg-elevated: color-mix(in srgb, var(--owl-sky), var(--owl-ink) 35%);
+  --surface-1: color-mix(in srgb, var(--owl-sky), var(--owl-ash) 45%);
+  --surface-2: color-mix(in srgb, var(--owl-sky), var(--owl-ash) 75%);
+  --surface-3: color-mix(in srgb, var(--owl-ash), var(--owl-slate) 35%);
+  --border: color-mix(in srgb, var(--owl-stone) 17%, transparent);
+  --border-strong: color-mix(in srgb, var(--owl-stone) 29%, transparent);
+  --border-emphasis: color-mix(in srgb, var(--owl-stone) 45%, transparent);
   --text-1: var(--owl-light);
   --text-2: color-mix(in srgb, var(--owl-stone), var(--owl-light) 42%);
   --text-3: color-mix(in srgb, var(--owl-stone), var(--owl-light) 16%);
   --text-4: color-mix(in srgb, var(--owl-slate), var(--owl-stone) 40%);
   --inverse-bg: var(--owl-stone);
   --inverse-text: var(--owl-ink);
+  --pill-bg: var(--surface-1);
+  --bubble-assistant: var(--bg-elevated);
+  --bubble-user: var(--surface-3);
+  --bubble-user-text: var(--owl-light);
   --focus-ring: var(--owl-stone);
   --focus-halo: color-mix(in srgb, var(--owl-stone) 16%, transparent);
-  --classic-accent-fill: color-mix(in srgb, var(--owl-sky), var(--owl-slate) 53%);
+  --classic-accent-fill: color-mix(in srgb, var(--owl-ash), var(--owl-stone) 16%);
 }
 
 [data-theme="light"][data-classic-theme="night-owl"] {
+  --bg: color-mix(in srgb, white, var(--owl-sky) 7%);
+  --bg-elevated: color-mix(in srgb, white, var(--owl-sky) 13%);
+  --surface-1: color-mix(in srgb, white, var(--owl-stone) 22%);
+  --surface-2: color-mix(in srgb, white, var(--owl-slate) 24%);
+  --surface-3: color-mix(in srgb, white, var(--owl-slate) 36%);
+  --border: color-mix(in srgb, var(--owl-sky) 12%, transparent);
+  --border-strong: color-mix(in srgb, var(--owl-sky) 21%, transparent);
+  --border-emphasis: color-mix(in srgb, var(--owl-sky) 30%, transparent);
   --text-1: var(--owl-sky);
   --text-2: var(--owl-ash);
   --text-3: color-mix(in srgb, var(--owl-slate), var(--owl-ash) 22%);
   --text-4: var(--owl-slate);
   --inverse-bg: var(--owl-sky);
   --inverse-text: var(--owl-light);
+  --pill-bg: color-mix(in srgb, white, var(--owl-sky) 4%);
+  --bubble-user-text: var(--owl-sky);
+  --mascot-eye: var(--bg);
   --focus-ring: var(--owl-slate);
   --focus-halo: color-mix(in srgb, var(--owl-sky) 14%, transparent);
-  --classic-accent-fill: color-mix(in srgb, var(--owl-stone) 27%, var(--bg));
+  --classic-accent-fill: color-mix(in srgb, var(--owl-stone) 44%, var(--bg));
+}
+
+[data-classic-theme="night-owl"] .glass {
+  background-color: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
+  border-color: var(--border);
 }
 
 [data-classic-theme="night-owl"] :is(.settings-nav-item.is-active, .tree-item.is-selected, .seg-thumb) {
@@ -177,13 +205,25 @@ html {
 }
 
 .appearance-theme-sample[data-preview-theme="default"] {
+  background: #303035;
+  color: #e8e2d4;
   font-family: "Anthropic Serif", "Noto Serif Cyrillic", Georgia, serif;
+}
+
+[data-theme="light"] .appearance-theme-sample[data-preview-theme="default"] {
+  background: #ebebee;
+  color: #0a0a0a;
 }
 
 .appearance-theme-sample[data-preview-theme="night-owl"] {
   background: var(--owl-sky);
   color: var(--owl-light);
   font-family: "Source Serif 4 Variable", Georgia, serif;
+}
+
+[data-theme="light"] .appearance-theme-sample[data-preview-theme="night-owl"] {
+  background: color-mix(in srgb, white, var(--owl-sky) 13%);
+  color: var(--owl-sky);
 }
 
 .appearance-theme-type {

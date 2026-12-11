@@ -79,7 +79,7 @@ export function AppearanceSection({
         <section className="settings-card">
           <div className="settings-card-head">
             <h3 className="t-h3">Classic themes</h3>
-            <p className="t-caption">Choose the colors for text and accents.</p>
+            <p className="t-caption">Choose a color palette and typeface.</p>
           </div>
           <div className="appearance-theme-grid" role="group" aria-label="Classic theme">
             <ThemeChoice
