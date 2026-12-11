@@ -89,6 +89,11 @@ html {
   font-weight: var(--weight-label);
 }
 
+[data-classic-theme="night-owl"] .chats-composer .model-pill {
+  font-family: "Century Gothic", "Jost Variable", var(--font-ui);
+  font-weight: 700;
+}
+
 .appearance {
   display: grid;
   gap: 14px;
