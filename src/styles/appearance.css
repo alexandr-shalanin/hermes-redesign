@@ -13,11 +13,14 @@ html {
   --owl-ash: #414049;
   --owl-ink: #030303;
   --owl-light: #f0ecea;
+  --owl-font-message: "Century Gothic Paneuropean Light", "Jost Variable", sans-serif;
+  --owl-weight-message: 300;
 }
 
 [data-classic-theme="night-owl"] {
   --font-ui: "Source Sans 3 Variable", system-ui, sans-serif;
-  --font-message: "Source Serif 4 Variable", Georgia, serif;
+  --font-message: var(--owl-font-message);
+  --weight-message: var(--owl-weight-message);
   --bg: var(--owl-sky);
   --bg-elevated: color-mix(in srgb, var(--owl-sky), var(--owl-ink) 35%);
   --surface-1: color-mix(in srgb, var(--owl-sky), var(--owl-ash) 45%);
@@ -75,6 +78,15 @@ html {
 
 [data-classic-theme="night-owl"] ::selection {
   background: var(--classic-accent-fill);
+}
+
+[data-classic-theme="night-owl"] .agent-screen-chat :is(.msg-user .t-body, .msg-assistant .msg-blocks p, .composer-input) {
+  font-family: var(--font-message);
+  font-weight: var(--weight-message);
+}
+
+[data-classic-theme="night-owl"] :is(.chats-markdown, .agent-screen-chat .msg-blocks) strong {
+  font-weight: var(--weight-label);
 }
 
 .appearance {
@@ -143,7 +155,7 @@ html {
 
 .appearance-text-example p {
   color: var(--text-1);
-  font: var(--weight-text) 1rem/1.5 var(--font-message);
+  font: var(--weight-message) 1rem/1.5 var(--font-message);
 }
 
 .appearance-theme-grid,
@@ -218,7 +230,8 @@ html {
 .appearance-theme-sample[data-preview-theme="night-owl"] {
   background: var(--owl-sky);
   color: var(--owl-light);
-  font-family: "Source Serif 4 Variable", Georgia, serif;
+  font-family: var(--owl-font-message);
+  font-weight: var(--owl-weight-message);
 }
 
 [data-theme="light"] .appearance-theme-sample[data-preview-theme="night-owl"] {
@@ -358,7 +371,7 @@ html {
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--bg);
-  font: var(--weight-text) 0.875rem/1.45 var(--font-message);
+  font: var(--weight-message) 0.875rem/1.45 var(--font-message);
 }
 
 .wallpaper-preview-prompt {

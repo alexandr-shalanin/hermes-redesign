@@ -486,6 +486,7 @@
   margin: 3px 0 0;
   color: var(--text-2);
   font-family: var(--font-message);
+  font-weight: var(--weight-message);
   -webkit-line-clamp: 3;
 }
 
@@ -576,7 +577,7 @@
 .chats-main .composer-input,
 .chats-markdown {
   font-family: var(--font-message);
-  font-weight: var(--weight-text);
+  font-weight: var(--weight-message);
   line-height: 1.65;
 }
 

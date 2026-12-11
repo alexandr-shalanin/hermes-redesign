@@ -53,6 +53,7 @@
   --font-ui: "Anthropic Sans", "Golos Text Cyrillic", "Source Sans 3 Variable", system-ui, sans-serif;
   --font-message: "Anthropic Serif", "Noto Serif Cyrillic", "Source Serif 4 Variable", Georgia, serif;
   --weight-text: 500;
+  --weight-message: var(--weight-text);
   --weight-label: 600;
   --weight-heading: 650;
 
