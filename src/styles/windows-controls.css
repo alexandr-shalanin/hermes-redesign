@@ -1,0 +1,65 @@
+.desktop-windows {
+  --windows-control-size: 30px;
+  --windows-controls-inset: 10px;
+  --windows-controls-space: calc(3 * var(--windows-control-size) + var(--windows-controls-inset) + 10px);
+}
+
+.windows-drag-region {
+  position: fixed;
+  inset: 4px var(--windows-controls-space) auto 8px;
+  z-index: 49;
+  height: 10px;
+  user-select: none;
+}
+
+.windows-controls {
+  position: fixed;
+  inset: 17px var(--windows-controls-inset) auto auto;
+  z-index: 51;
+  display: flex;
+  gap: 2px;
+}
+
+.windows-controls button {
+  display: grid;
+  width: var(--windows-control-size);
+  height: var(--windows-control-size);
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-2);
+}
+
+.windows-controls button:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.windows-controls .windows-close:hover {
+  background: var(--danger);
+  color: white;
+}
+
+.desktop-windows .page-top,
+.desktop-windows .settings-head,
+.desktop-windows .chats-shell:not(:has(.chat-workspace[data-open="true"])) .chats-head,
+.desktop-windows .workspace-head,
+.desktop-windows .agent-panel-head {
+  padding-inline-end: var(--windows-controls-space);
+}
+
+.desktop-windows .workspace-head {
+  container: windows-workspace-header / inline-size;
+}
+
+@container windows-workspace-header (max-width: 265px) {
+  .desktop-windows .workspace-tabs button {
+    font-size: 0;
+    padding-inline: 7px;
+  }
+
+  .desktop-windows .workspace-file-count {
+    display: none;
+  }
+}
