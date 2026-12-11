@@ -15,15 +15,14 @@ import type { AgentStatus } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
 import { mergeToolOnlyMessages, splitMessageParts } from './chatGroups'
 import { MessageMenu, useMessageMenu } from './MessageMenu'
-import { ToolRun } from './ToolRun'
 import type { Agent, ChatMessage, ChatModel, MessageQuote, MessageReaction, ModelGroup } from './data'
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 
-function ReplyText({ text, streaming }: { text: string; streaming?: boolean }) {
+function ReplyText({ text }: { text: string }) {
   return (
     <Suspense fallback={<div className="chats-markdown chats-markdown-fallback">{text}</div>}>
-      <ChatMarkdown text={text} streaming={streaming} />
+      <ChatMarkdown text={text} />
     </Suspense>
   )
 }
@@ -38,9 +37,6 @@ interface ChatViewProps {
   model: string
   modelGroups?: ModelGroup[]
   modelNote?: ReactNode
-  liveText?: string
-  liveTools?: { name: string; result?: string; duration?: string }[]
-  activeTool?: string
   reactions?: Record<string, MessageReaction>
   onReactMessage?: (id: string, emoji: string) => void
   onOpenAgent?: () => void
@@ -59,9 +55,6 @@ export function ChatView({
   model,
   modelGroups,
   modelNote,
-  liveText,
-  liveTools,
-  activeTool,
   reactions,
   onReactMessage,
   onOpenAgent,
@@ -88,11 +81,9 @@ export function ChatView({
   useEffect(() => {
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [messages.length, pending, liveText, liveTools?.length])
+  }, [messages.length, pending])
 
   const shownMessages = useMemo(() => mergeToolOnlyMessages(messages), [messages])
-  const liveToolList = liveTools ?? []
-  const hasLiveActivity = liveToolList.length > 0 || Boolean(activeTool)
 
   return (
     <>
@@ -161,18 +152,18 @@ export function ChatView({
                   )
                 }
 
-                const { tools, content } = splitMessageParts(message.blocks)
+                const { content } = splitMessageParts(message.blocks)
+                if (!content.length) return null
 
                 return (
                   <AssistantMessage
                     key={message.id}
                     name={assistantName}
                     time={message.time}
-                    activity={tools.length ? <ToolRun tools={tools} /> : undefined}
                     reaction={reactions?.[message.id]}
                     onContextMenu={(event) => messageMenu.open(event, message)}
                   >
-                    {content.length ? content.map((block, index) => {
+                    {content.map((block, index) => {
                       if (block.kind === 'text') {
                         return <ReplyText key={index} text={block.text} />
                       }
@@ -183,35 +174,23 @@ export function ChatView({
                           code={block.code}
                         />
                       )
-                    }) : null}
+                    })}
                   </AssistantMessage>
                 )
               })}
 
-          {liveText || hasLiveActivity ? (
-            <AssistantMessage
-              name={assistantName}
-              activity={hasLiveActivity ? (
-                <ToolRun tools={liveToolList} activeTool={activeTool} />
-              ) : undefined}
-            >
-              {liveText ? (
-                <ReplyText text={liveText} streaming />
-              ) : null}
-            </AssistantMessage>
-          ) : null}
-
           {pending ? (
             agentChat && agent ? (
-              <div className="agent-status-line">
+              <div
+                className="agent-status-line"
+                role="status"
+                aria-label={liveStatusInfo.label}
+              >
                 <AgentStatusOrb
                   agent={agent}
                   status={liveStatus}
                   size={32}
                 />
-                <span className="agent-status-text" role="status">
-                  {liveStatusInfo.label}
-                </span>
               </div>
             ) : (
               <Streaming />

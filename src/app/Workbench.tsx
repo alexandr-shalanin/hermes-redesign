@@ -2795,9 +2795,6 @@ export function Workbench() {
                 agentChat
                 messages={messages}
                 pending={Boolean(activeAgentTurn) || pendingKey === threadKey}
-                liveText={activeAgentTurn?.text}
-                liveTools={activeAgentTurn?.tools}
-                activeTool={activeAgentTurn?.stage === 'Using tool' ? activeAgentTurn.tool : undefined}
                 reactions={messageReactions}
                 onReactMessage={toggleMessageReaction}
                 model={model}
