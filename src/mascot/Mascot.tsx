@@ -33,6 +33,8 @@ interface MascotProps {
 }
 
 const FRAME_MS = 16
+/** Keep sampling until a status morph and any one-shot pose finish. */
+const ONE_SHOT_MS = 2600
 /** Seconds (and matching delay) the eyes take to drift back to rest. */
 const GAZE_RETURN = 0.24
 const GAZE_RETURN_MS = GAZE_RETURN * 1000
@@ -89,7 +91,9 @@ export function Mascot({
   const [tracking, setTracking] = useState(false)
   const [returning, setReturning] = useState(false)
   const [settling, setSettling] = useState(false)
+  const [transitioning, setTransitioning] = useState(false)
   const shapeRef = useRef(look.shape)
+  const motionRef = useRef(motion)
   const [frame, setFrame] = useState<BotFrame>(() =>
     makeFrame(look, motion, expression),
   )
@@ -140,9 +144,19 @@ export function Mascot({
   useEffect(() => {
     const engine = engineRef.current
     if (!engine) return
+    const changed = motionRef.current !== motion
+    motionRef.current = motion
     engine.setState(motion, clockRef.current, clockRef.current)
     setFrame(engine.sample(clockRef.current))
-  }, [motion])
+    // A static avatar still has to finish the morph and any one-shot pose
+    // (a wink, the alert glyph). Without this window the loop stops on the
+    // first frame of the new state and the mascot looks frozen until hover.
+    if (!changed || animated || paused) return
+    setTransitioning(true)
+    const timer = window.setTimeout(() => setTransitioning(false), ONE_SHOT_MS)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [motion, paused])
 
   useEffect(() => {
     const engine = engineRef.current
@@ -354,7 +368,7 @@ export function Mascot({
   }, [followCursor, followZone, followPadding, paused])
 
   useEffect(() => {
-    if ((!animated && !tracking && !returning && !settling) || paused) return
+    if ((!animated && !tracking && !returning && !settling && !transitioning) || paused) return
 
     let raf = 0
     let last = performance.now()
@@ -378,7 +392,7 @@ export function Mascot({
 
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [animated, paused, tracking, returning, settling])
+  }, [animated, paused, tracking, returning, settling, transitioning])
 
   return (
     <span

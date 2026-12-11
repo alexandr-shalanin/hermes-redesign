@@ -1,32 +1,28 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import {
   AssistantMessage,
   CodeBlock,
-  InlineCode,
   Streaming,
   ToolRow,
   UserMessage,
 } from '../ui/Chat'
 import { ChatComposer } from './ChatComposer'
 import { HermesMark } from '../ui/HermesMark'
-import { AgentAvatar } from './AgentAvatar'
+import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
+import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
+import { agentBubbleTone } from './agentLook'
 import type { Agent, ChatMessage, ChatModel, ModelGroup } from './data'
 
-function RichText({ text }: { text: string }) {
-  const parts = text.split('`')
+const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 
+function ReplyText({ text, streaming }: { text: string; streaming?: boolean }) {
   return (
-    <>
-      {parts.map((part, index) =>
-        index % 2 === 1 ? (
-          <InlineCode key={index}>{part}</InlineCode>
-        ) : (
-          <span key={index}>{part}</span>
-        ),
-      )}
-    </>
+    <Suspense fallback={<div className="chats-markdown chats-markdown-fallback">{text}</div>}>
+      <ChatMarkdown text={text} streaming={streaming} />
+    </Suspense>
   )
 }
 
@@ -39,11 +35,13 @@ interface ChatViewProps {
   pending: boolean
   model: string
   modelGroups?: ModelGroup[]
+  modelNote?: ReactNode
   liveText?: string
   liveTools?: { name: string; result?: string; duration?: string }[]
   onOpenAgent?: () => void
   onModelChange?: (model: string) => void
   onSend: (text: string) => void
+  onStop?: () => void
 }
 
 export function ChatView({
@@ -55,16 +53,23 @@ export function ChatView({
   pending,
   model,
   modelGroups,
+  modelNote,
   liveText,
   liveTools,
   onOpenAgent,
   onModelChange,
   onSend,
+  onStop,
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const assistantName = agent?.name ?? 'Hermes'
   const [draft, setDraft] = useState('')
   const [attachments, setAttachments] = useState<File[]>([])
+  const bubbleTone = agentChat && agent
+    ? (agentBubbleTone(agent.mascot.color) as CSSProperties)
+    : undefined
+  const liveStatus = agentStatus === 'idle' ? 'thinking' : agentStatus
+  const liveStatusInfo = AGENT_STATUS[liveStatus]
   const chatModel: ChatModel = {
     id: model,
     label: model === 'hermes-agent' ? 'Default model' : model,
@@ -90,6 +95,7 @@ export function ChatView({
             status={agentStatus}
             size={20}
             animated={false}
+            paused
           />
           <span className="chat-pill-name">{title}</span>
           <ChevronRight
@@ -111,6 +117,7 @@ export function ChatView({
       <div className="chat-scroll" ref={scrollRef}>
         <div
           className={`chat-thread${messages.length === 0 ? ' is-empty' : ''}`}
+          style={bubbleTone}
           aria-live="polite"
         >
               {messages.length === 0 ? (
@@ -139,11 +146,7 @@ export function ChatView({
                   >
                     {message.blocks.map((block, index) => {
                       if (block.kind === 'text') {
-                        return (
-                          <p key={index}>
-                            <RichText text={block.text} />
-                          </p>
-                        )
+                        return <ReplyText key={index} text={block.text} />
                       }
                       if (block.kind === 'tool') {
                         return (
@@ -170,9 +173,7 @@ export function ChatView({
           {liveText || liveTools?.length ? (
             <AssistantMessage name={assistantName}>
               {liveText ? (
-                <p>
-                  <RichText text={liveText} />
-                </p>
+                <ReplyText text={liveText} streaming />
               ) : null}
               {liveTools?.map((tool, index) => (
                 <ToolRow
@@ -185,12 +186,28 @@ export function ChatView({
             </AssistantMessage>
           ) : null}
 
-          {pending ? <Streaming /> : null}
+          {pending ? (
+            agentChat && agent ? (
+              <div className="agent-status-line">
+                <AgentStatusOrb
+                  agent={agent}
+                  status={liveStatus}
+                  size={32}
+                />
+                <span className="agent-status-text" role="status">
+                  {liveStatusInfo.label}
+                </span>
+              </div>
+            ) : (
+              <Streaming />
+            )
+          ) : null}
         </div>
       </div>
 
-      <div className="chat-foot">
+      <div className="chat-foot" style={bubbleTone}>
         <div className="chat-compose">
+          {modelNote ? <p className="chat-model-note">{modelNote}</p> : null}
           <ChatComposer
             value={draft}
             onChange={setDraft}
@@ -206,7 +223,7 @@ export function ChatView({
             refreshingModels={false}
             blocked={pending}
             autoFocus={false}
-            pending={false}
+            pending={pending}
             stopping={false}
             onModelChange={(choice) => onModelChange?.(choice.id)}
             onSend={(text) => {
@@ -216,7 +233,7 @@ export function ChatView({
               setDraft('')
               setAttachments([])
             }}
-            onStop={() => {}}
+            onStop={() => onStop?.()}
           />
           <div className="chat-hint">
             Enter sends · Shift + Enter adds a line

@@ -6,9 +6,19 @@ import '@fontsource-variable/source-serif-4'
 import '@fontsource-variable/source-serif-4/wght-italic.css'
 import './styles/index.css'
 import App from './App'
+import { setTransportFetch } from './lib/transport'
 
 if ('__TAURI_INTERNALS__' in window) {
+  const [{ fetch }, { installDesktopWebSocket }] = await Promise.all([
+    import('@tauri-apps/plugin-http'),
+    import('./lib/desktopWebSocket'),
+  ])
+  setTransportFetch(fetch as typeof globalThis.fetch)
+  await installDesktopWebSocket()
   document.documentElement.classList.add('desktop-shell')
+  if (/Macintosh|Mac OS X/.test(navigator.userAgent)) {
+    document.documentElement.classList.add('desktop-macos')
+  }
 }
 
 createRoot(document.getElementById('root')!).render(

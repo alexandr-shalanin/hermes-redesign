@@ -1,0 +1,254 @@
+.status-page {
+  min-height: 100vh;
+  background: var(--bg);
+}
+
+.status-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 12px 32px;
+}
+
+.status-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.status-brand > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.status-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.status-main {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 40px 32px 120px;
+}
+
+.status-title {
+  margin: 10px 0 10px;
+}
+
+.status-lede {
+  max-width: 580px;
+  margin: 0;
+}
+
+.status-section {
+  margin-top: 44px;
+  padding-top: 32px;
+  border-top: 1px solid var(--border);
+}
+
+.status-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.status-section-head h2 {
+  margin: 0;
+}
+
+.status-section-head p {
+  margin: 4px 0 0;
+}
+
+.status-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.status-cycle,
+.status-chip {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-full);
+  background: var(--surface-1);
+  color: var(--text-2);
+  font-family: inherit;
+  transition:
+    background-color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+
+.status-cycle {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.status-cycle:hover,
+.status-cycle.is-on {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+
+.status-progress {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* Chat-turn stage */
+.status-stage {
+  display: grid;
+  place-items: center;
+  min-height: 280px;
+  padding: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--bg);
+}
+
+.status-turn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  width: min(640px, 100%);
+}
+
+.status-bubble {
+  align-self: flex-end;
+  max-width: 84%;
+  padding: 11px 16px;
+  border-radius: 20px 20px 6px 20px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: var(--weight-text);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.status-line {
+  min-height: 28px;
+  padding-left: 0;
+}
+
+/* Chips */
+.status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.status-chip {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.status-chip:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.status-chip.is-active {
+  border-color: var(--border-emphasis);
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+
+/* Grid */
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
+
+.status-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface-1);
+}
+
+.status-card.is-calm {
+  background: var(--bg-elevated);
+}
+
+.status-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.status-card-name {
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-card-meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+}
+
+.status-kind {
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.status-card-body {
+  display: flex;
+  align-items: center;
+  min-height: 72px;
+  padding: 16px 14px;
+  background: var(--bg);
+}
+
+@media (max-width: 720px) {
+  .status-header {
+    padding: 10px 16px;
+  }
+
+  .status-main {
+    padding: 28px 16px 80px;
+  }
+
+  .status-stage {
+    padding: 20px;
+  }
+
+  .status-header-actions .btn {
+    display: none;
+  }
+}

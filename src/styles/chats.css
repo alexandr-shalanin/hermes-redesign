@@ -71,11 +71,59 @@
   white-space: nowrap;
 }
 
+.chats-project-row {
+  position: relative;
+}
+
 .chats-sidebar .chats-project {
   height: 42px;
-  padding-inline: 10px;
+  padding-inline: 10px 54px;
   font-weight: var(--weight-label);
   color: var(--text-1);
+}
+
+.chats-project-row:is(:hover, :focus-within) .chats-project {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.chats-project-row .tree-chevron {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  translate: 0 -50%;
+}
+
+.chats-project-add {
+  position: absolute;
+  top: 50%;
+  right: 28px;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-3);
+  opacity: 0.72;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease),
+    opacity var(--dur-1) var(--ease);
+}
+
+.chats-project-add:hover {
+  background: var(--surface-3);
+  color: var(--text-1);
+  opacity: 1;
+}
+
+.chats-project-add:focus-visible {
+  opacity: 1;
 }
 
 .chats-sidebar .chats-project-chats {
@@ -149,6 +197,17 @@
   line-height: 1.25;
 }
 
+.chat-head-project {
+  margin: 1px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: var(--weight-text);
+  line-height: 15px;
+}
+
 .chats-search-dialog {
   --search-inset: min(12dvh, 96px);
   width: min(720px, calc(100vw - 28px));
@@ -174,7 +233,6 @@
   overflow: hidden;
   border: 1px solid var(--border-strong);
   border-radius: var(--r-lg);
-  background: var(--bg-elevated);
   box-shadow: 0 20px 70px rgb(0 0 0 / 30%);
   animation: chats-search-in 180ms var(--ease-calm) both;
 }
@@ -633,6 +691,12 @@
 
 .chats-markdown > * + * {
   margin-top: 12px;
+}
+
+/* Keep subheadings close to the list they introduce. */
+.chats-markdown > :is(h1, h2, h3, h4, h5, h6) + :is(ul, ol),
+.chats-markdown > p + :is(ul, ol) {
+  margin-top: 4px;
 }
 
 .chats-markdown :is(h1, h2, h3, h4, h5, h6) {

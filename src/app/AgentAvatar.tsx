@@ -8,6 +8,8 @@ interface AgentAvatarProps {
   status?: AgentStatus
   size?: number
   animated?: boolean
+  /** Freeze the avatar on its current pose: no loop, no morphs. */
+  paused?: boolean
   lively?: boolean
   /** Follow the pointer with the eyes; `row` activates over the whole list row. */
   followCursor?: 'self' | 'row' | 'panel'
@@ -20,6 +22,7 @@ export function AgentAvatar({
   status = 'idle',
   size = 36,
   animated,
+  paused,
   lively = false,
   followCursor,
   className,
@@ -48,6 +51,7 @@ export function AgentAvatar({
       expression={info.expression}
       size={size}
       animated={animated ?? info.active}
+      paused={paused}
       lively={lively}
       followCursor={Boolean(followCursor)}
       followZone={

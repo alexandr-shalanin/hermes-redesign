@@ -5,6 +5,7 @@ import {
   Cloud,
   Folder,
   FolderPlus,
+  Laptop,
   Plus,
 } from 'lucide-react'
 import { ChatActionsMenu } from './ChatActions'
@@ -22,6 +23,7 @@ interface ChatsSidebarProps {
   onToggleProject: (id: string) => void
   onSelectChat: (id: string) => void
   onNewChat: () => void
+  onNewChatInProject: (project: Project) => void
   onNewProject: () => void
   onRequestRename: (id: string) => void
   onForkChat: (id: string) => void
@@ -39,6 +41,7 @@ export function ChatsSidebar({
   onToggleProject,
   onSelectChat,
   onNewChat,
+  onNewChatInProject,
   onNewProject,
   onRequestRename,
   onForkChat,
@@ -146,26 +149,39 @@ export function ChatsSidebar({
               {projects.map((project) => {
                 const isOpen = Boolean(expanded[project.id])
                 return (
-                  <li key={project.id}>
-                    <button
-                      type="button"
-                      className="tree-item chats-project"
-                      aria-expanded={isOpen}
-                      title={project.name}
-                      onClick={() => onToggleProject(project.id)}
-                    >
-                      {project.location === 'cloud' ? (
-                        <Cloud size={15} strokeWidth={1.6} />
-                      ) : (
-                        <Folder size={15} strokeWidth={1.6} />
-                      )}
-                      <span className="tree-label">{project.name}</span>
-                      <ChevronDown
-                        size={14}
-                        strokeWidth={1.75}
-                        className={`tree-chevron${isOpen ? '' : ' is-closed'}`}
-                      />
-                    </button>
+                  <li key={project.id} className="chats-project-group">
+                    <div className="chats-project-row">
+                      <button
+                        type="button"
+                        className="tree-item chats-project"
+                        aria-expanded={isOpen}
+                        title={project.name}
+                        onClick={() => onToggleProject(project.id)}
+                      >
+                        {project.location === 'cloud' ? (
+                          <Cloud size={15} strokeWidth={2} />
+                        ) : project.profile === 'mac' ? (
+                          <Laptop size={15} strokeWidth={2} />
+                        ) : (
+                          <Folder size={15} strokeWidth={2} />
+                        )}
+                        <span className="tree-label">{project.name}</span>
+                        <ChevronDown
+                          size={14}
+                          strokeWidth={1.75}
+                          className={`tree-chevron${isOpen ? '' : ' is-closed'}`}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        className="chats-project-add"
+                        aria-label={`New chat in ${project.name}`}
+                        title="New chat"
+                        onClick={() => onNewChatInProject(project)}
+                      >
+                        <Plus size={14} strokeWidth={2} />
+                      </button>
+                    </div>
                     <div
                       className={`chats-project-body${isOpen ? ' is-open' : ''}`}
                       aria-hidden={!isOpen}

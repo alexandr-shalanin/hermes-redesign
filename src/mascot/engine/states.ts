@@ -173,16 +173,20 @@ export const STATES: StateDef[] = [
     baseBody: false,
     blinkIn: false,
     pose: (t) => {
-      // Course mesuree : -0.087 -> +0.732 en 1.5 s, ease-in-out, micro-overshoot.
-      const p = clamp(t / 1.5);
-      const travel = easings.easeInOutCubic(p) * 0.82 - 0.087;
-      const back = t > 1.6 ? clamp((t - 1.6) / 0.4) : 0;
-      const x = travel * (1 - back) + 0.1 * back;
+      // A pen draws a stroke, lifts, and starts again on a steady beat. The
+      // loop is used by the Writing status; the lift hides the jump back.
+      const cycle = 2.2
+      const local = t % cycle
+      const draw = easings.easeInOutCubic(clamp(local / 1.5)) * 0.82 - 0.087
+      const lift = clamp((local - 1.55) / 0.45)
+      const x = draw * (1 - lift) + 0.1 * lift
+      const fade = clamp(local / 0.14) * clamp((cycle - local) / 0.22)
       // Vibration secondaire a 2.5 Hz, barre et point en opposition de phase.
-      const buzz = Math.sin(t * 2.5 * TAU) * 0.005;
+      const buzz = Math.sin(local * 2.5 * TAU) * 0.005
       const tilt = (17.7 * Math.PI) / 180;
       return base({
         sil: barItalic({ rot: tilt, cx: x, cy: -0.325 - buzz }),
+        bodyAlpha: fade,
         eyeAlpha: 0,
         dots: [
           {
@@ -192,7 +196,7 @@ export const STATES: StateDef[] = [
             r: 0.118,
             d: TEAR,
             rot: (tilt * 180) / Math.PI,
-            opacity: 1,
+            opacity: fade,
           },
         ],
       });
@@ -373,9 +377,9 @@ export const STATES: StateDef[] = [
           id: `sw${i}`,
           seed: s,
           t,
-          // ils entrent l'un apres l'autre puis s'effacent avant la fin du bloc,
-          // pour que la reprise au repos se fasse sur une image deja propre
-          opacity: clamp((t - i * 0.06) / 0.14) * clamp((1.22 - t) / 0.34),
+          // The rings stay: this motion runs for a whole file read, not a
+          // one-shot entrance. They keep turning around the body.
+          opacity: clamp((t - i * 0.06) / 0.14),
         })),
       }),
   },

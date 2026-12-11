@@ -15,6 +15,10 @@ export interface Project {
   name: string
   chats: Chat[]
   location?: 'cloud' | 'device'
+  /** Workspace path. For a Mac project this is a logical key, not a server path. */
+  path?: string
+  /** Hermes profile that runs this project's chats: default or mac. */
+  profile?: string
 }
 
 export interface Agent {

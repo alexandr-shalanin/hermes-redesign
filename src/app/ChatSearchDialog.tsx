@@ -83,7 +83,7 @@ export function ChatSearchDialog({ chats, prompts, onSelectChat, onSelectPrompt,
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="chats-search-surface">
+      <div className="glass chats-search-surface">
         <div className="chats-search-input">
           <Search size={20} strokeWidth={1.6} aria-hidden="true" />
           <input

@@ -7,6 +7,7 @@ export interface CreateProjectInput {
   name: string
   path: string
   location: 'cloud' | 'device'
+  runtime: 'server' | 'mac'
 }
 
 interface ProjectCreateDialogProps {
@@ -51,6 +52,7 @@ async function listFolders(handle: DirHandle) {
 export function ProjectCreateDialog({ onClose, onCreate }: ProjectCreateDialogProps) {
   const [name, setName] = useState('')
   const [location, setLocation] = useState<'cloud' | 'device'>('device')
+  const [runtime, setRuntime] = useState<'server' | 'mac'>('server')
   const [path, setPath] = useState('')
   const [pathDirty, setPathDirty] = useState(false)
   const [stack, setStack] = useState<{ name: string; handle: DirHandle }[]>([])
@@ -171,6 +173,7 @@ export function ProjectCreateDialog({ onClose, onCreate }: ProjectCreateDialogPr
         name: trimmed,
         location,
         path: location === 'device' ? path.trim() : '',
+        runtime: location === 'device' ? runtime : 'server',
       })
       setClosing(true)
       closeTimer.current = window.setTimeout(onClose, 180)
@@ -223,6 +226,24 @@ export function ProjectCreateDialog({ onClose, onCreate }: ProjectCreateDialogPr
               ]}
             />
           </div>
+          {location === 'device' ? (
+            <div className="project-create-field">
+              <span>Runs on</span>
+              <Segmented
+                full
+                label="Project runtime"
+                value={runtime}
+                onChange={setRuntime}
+                options={[
+                  { value: 'server', label: 'Server' },
+                  { value: 'mac', label: 'Mac' },
+                ]}
+              />
+              <span className="field-hint project-create-note">
+                Mac routes terminal and file tools to the Mac over SSH; chats and memory stay on the server.
+              </span>
+            </div>
+          ) : null}
           <label className="project-create-field">
             <span>Name</span>
             <input
@@ -299,6 +320,10 @@ export function ProjectCreateDialog({ onClose, onCreate }: ProjectCreateDialogPr
               ) : (
                 <span className="field-hint">Choose a folder, open one inside it, or create a new folder there. Edit the path if it should include the drive.</span>
               )}
+              <span className="field-hint project-create-note">
+                A path on your Mac works as a logical project key: chats and memory live on the
+                server, your files stay on the Mac. File tools need a mounted/synced copy.
+              </span>
             </div>
           )}
           {error ? <p className="project-create-error" role="alert">{error}</p> : null}

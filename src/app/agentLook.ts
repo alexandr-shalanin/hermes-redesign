@@ -36,6 +36,51 @@ export function agentColorLabel(color: string): string {
   return color === AGENT_MONO_COLOR ? 'Theme contrast' : color
 }
 
+/* Readable pairing for a user bubble painted in the agent's colour. */
+export interface AgentBubbleTone {
+  '--agent-bubble-bg': string
+  '--agent-bubble-text': string
+}
+
+function relativeLuminance(hex: string): number {
+  const value = Number.parseInt(hex.slice(1), 16)
+  const channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255]
+  const linear = channels.map((channel) => {
+    const srgb = channel / 255
+    return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+}
+
+function contrastRatio(a: string, b: string): number {
+  const [light, dark] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x)
+  return (light + 0.05) / (dark + 0.05)
+}
+
+/**
+ * Picks near-black or white text by contrast. Checked against every palette
+ * colour: each pairing clears 4.5:1, including white on blue and ink on amber.
+ */
+export function agentBubbleTone(color: string): AgentBubbleTone {
+  if (color === AGENT_MONO_COLOR) {
+    return {
+      '--agent-bubble-bg': 'var(--agent-mono)',
+      '--agent-bubble-text': 'var(--inverse-text)',
+    }
+  }
+
+  const ink = '#0a0a0a'
+  const paper = '#ffffff'
+  if (!/^#[0-9a-f]{6}$/i.test(color)) {
+    return { '--agent-bubble-bg': color, '--agent-bubble-text': paper }
+  }
+
+  return {
+    '--agent-bubble-bg': color,
+    '--agent-bubble-text': contrastRatio(color, ink) >= contrastRatio(color, paper) ? ink : paper,
+  }
+}
+
 export function defaultMascot(): MascotLook {
   return { ...DEFAULT_LOOK, eyeGeometry: { ...DEFAULT_LOOK.eyeGeometry } }
 }

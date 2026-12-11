@@ -303,6 +303,9 @@ export default function StyleGuide() {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            <a className="btn btn-ghost btn-sm" href="/statuses">
+              Statuses
+            </a>
             <a className="btn btn-ghost btn-sm" href="/">
               Open app
             </a>

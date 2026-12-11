@@ -5,14 +5,16 @@ interface SwitchProps {
   checked: boolean
   onChange: (checked: boolean) => void
   disabled?: boolean
+  hideLabel?: boolean
 }
 
-export function Switch({ label, checked, onChange, disabled }: SwitchProps) {
+export function Switch({ label, checked, onChange, disabled, hideLabel }: SwitchProps) {
   return (
     <label className="control-row">
       <input
         type="checkbox"
         role="switch"
+        aria-label={label}
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
@@ -20,7 +22,7 @@ export function Switch({ label, checked, onChange, disabled }: SwitchProps) {
       <span className="switch" aria-hidden="true">
         <span className="switch-thumb" />
       </span>
-      <span>{label}</span>
+      {hideLabel ? null : <span>{label}</span>}
     </label>
   )
 }

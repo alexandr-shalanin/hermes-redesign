@@ -17,7 +17,7 @@ import { SHAPE_LABELS } from '../mascot/mascot-catalog'
 import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import type { Agent } from './data'
-import { AgentAvatar } from './AgentAvatar'
+import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
 import { AutoSizeInput } from './AutoSizeInput'
 import {
   AGENT_COLORS,
@@ -160,7 +160,7 @@ export function AgentInspector({
                 agent={agent}
                 status={status}
                 size={104}
-                animated={false}
+                animated={AGENT_STATUS[status].active}
                 followCursor="panel"
               />
               <span className="agent-avatar-veil" aria-hidden="true">
@@ -211,10 +211,7 @@ export function AgentInspector({
               <div className="agent-panel-section">
                 <div className="t-eyebrow agent-panel-overline">Status</div>
                 <div className="agent-status-card">
-                  <span
-                    className={`agent-status-dot${isWorking(status) ? ' is-live' : ''}`}
-                    aria-hidden="true"
-                  />
+                  <AgentStatusOrb agent={agent} status={status} size={26} />
                   <span className="agent-status-copy">
                     <span className="agent-status-title">
                       {AGENT_STATUS[status].label}

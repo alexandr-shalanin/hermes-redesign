@@ -7,6 +7,8 @@
  * the backend's own page on loopback (`hermes serve` mints one per start).
  */
 
+import { transportFetch } from './transport'
+
 export interface HermesEndpoint {
   url: string
   token: string
@@ -30,6 +32,25 @@ export interface HermesSessionPreview {
   provider?: string | null
   source?: string
   cwd?: string | null
+  profile_name?: string | null
+  profile?: string | null
+}
+
+export interface HermesSessionRecord extends HermesSessionPreview {
+  created_source?: string | null
+  user_id?: string | null
+  session_key?: string | null
+  chat_type?: string | null
+  profile_name?: string | null
+  profile?: string | null
+  is_default_profile?: boolean
+  archived?: boolean
+  hidden?: number
+}
+
+export interface HermesSessionList {
+  sessions: HermesSessionRecord[]
+  total?: number
 }
 
 export interface HermesProject {
@@ -37,6 +58,7 @@ export interface HermesProject {
   label?: string | null
   path?: string | null
   isNoProject?: boolean
+  isAuto?: boolean
   sessionCount?: number
   previewSessions?: HermesSessionPreview[]
 }
@@ -131,7 +153,7 @@ function authHeaders(endpoint: HermesEndpoint): HeadersInit {
     : {}
 }
 
-async function request<T>(
+export async function request<T>(
   endpoint: HermesEndpoint,
   path: string,
   init?: RequestInit,
@@ -146,10 +168,11 @@ async function request<T>(
 
   let response: Response
   try {
-    response = await fetch(`${base}${path}`, { ...init, headers })
+    response = await transportFetch(`${base}${path}`, { ...init, headers })
   } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
     throw new HermesRequestError(
-      'Could not reach the server. Check the address, that the backend is running, and that this page is allowed by CORS.',
+      `Could not reach the server. Check the address, that the backend is running, and that this page is allowed by CORS.${detail ? ` (${detail})` : ''}`,
       undefined,
       error,
     )
@@ -209,7 +232,7 @@ export function isLoopbackUrl(value: string): boolean {
 export async function discoverLocalToken(url: string): Promise<string | null> {
   if (!isLoopback(url)) return null
   try {
-    const response = await fetch(`${normalizeUrl(url)}/`, {
+    const response = await transportFetch(`${normalizeUrl(url)}/`, {
       headers: { Accept: 'text/html' },
     })
     if (!response.ok) return null
@@ -233,8 +256,21 @@ export async function testConnection(
   const base = normalizeUrl(url)
   if (!base) throw new HermesRequestError('Enter the server address first.')
 
-  const status = await fetchStatus({ url: base, token: '' })
-  let workingToken = token.trim()
+  const supplied = token.trim()
+  let status: HermesStatus
+  try {
+    status = await fetchStatus({ url: base, token: supplied })
+  } catch (error) {
+    // A public status endpoint should still answer with a stale token. Some
+    // gated deployments reject any Authorization they cannot verify, so retry
+    // without one before declaring the server unreachable.
+    if (!supplied || !(error instanceof HermesRequestError) || ![401, 403].includes(error.status ?? 0)) {
+      throw error
+    }
+    status = await fetchStatus({ url: base, token: '' })
+  }
+
+  let workingToken = supplied
   let discovered: string | null = null
 
   if (!workingToken && isLoopback(base)) {
@@ -288,13 +324,26 @@ export async function fetchProjectTree(
   )
 }
 
+export async function fetchSessions(
+  endpoint: HermesEndpoint,
+  limit = 100,
+  profile?: string,
+): Promise<HermesSessionList> {
+  const query = new URLSearchParams({ limit: String(limit) })
+  if (profile) query.set('profile', profile)
+  return request<HermesSessionList>(endpoint, `/api/sessions?${query}`)
+}
+
 export async function fetchHistory(
   endpoint: HermesEndpoint,
   sessionId: string,
+  profile?: string,
 ): Promise<HermesHistory> {
+  const query = new URLSearchParams({ inline_images: 'false' })
+  if (profile) query.set('profile', profile)
   return request<HermesHistory>(
     endpoint,
-    `/api/sessions/${encodeURIComponent(sessionId)}/messages?inline_images=false`,
+    `/api/sessions/${encodeURIComponent(sessionId)}/messages?${query}`,
   )
 }
 

@@ -192,6 +192,7 @@ const ThreadMessage = memo(function ThreadMessage({
 
 interface ChatsViewProps {
   title: string
+  project?: string
   isNew: boolean
   preview: boolean
   sidebarOpen: boolean
@@ -236,6 +237,7 @@ interface ChatsViewProps {
 
 export function ChatsView({
   title,
+  project,
   isNew,
   preview,
   sidebarOpen,
@@ -281,6 +283,7 @@ export function ChatsView({
   const threadRef = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
   const [awayFromLatest, setAwayFromLatest] = useState(false)
+  const [hasOverflow, setHasOverflow] = useState(false)
   const [selectedPromptId, setSelectedPromptId] = useState<string>()
   const prompts = useMemo(() => collectChatPrompts(messages), [messages])
   const topics = useMemo(() => collectChatTopics(prompts), [prompts])
@@ -291,11 +294,19 @@ export function ChatsView({
     const viewport = scrollRef.current
     const thread = threadRef.current
     if (!viewport || !thread) return
+    const measureOverflow = () => {
+      const styles = getComputedStyle(thread)
+      const padding = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom)
+      const contentHeight = thread.scrollHeight - padding
+      setHasOverflow(contentHeight > viewport.clientHeight + 2)
+    }
     const observer = new ResizeObserver(() => {
       if (followLatest.current) viewport.scrollTop = viewport.scrollHeight
+      measureOverflow()
     })
     observer.observe(viewport)
     observer.observe(thread)
+    measureOverflow()
     return () => observer.disconnect()
   }, [])
 
@@ -329,6 +340,7 @@ export function ChatsView({
       <header className="chat-head chats-head">
         <div className="chat-head-main">
           <h1 title={title}>{title}</h1>
+          {project ? <p className="chat-head-project" title={project}>{project}</p> : null}
         </div>
         {!sidebarOpen && !isNew ? (
           <IconButton small className="chats-header-new" label="New chat" title="New chat" onClick={onNewChat}>
@@ -399,7 +411,9 @@ export function ChatsView({
             ) : null}
           </div>
         </div>
-        <TopicRail topics={topics} activeId={activeTopicId} onSelect={jumpToPrompt} />
+        {hasOverflow && topics.length >= 2 ? (
+          <TopicRail topics={topics} activeId={activeTopicId} onSelect={jumpToPrompt} />
+        ) : null}
         {awayFromLatest && hasMessages ? (
           <button type="button" className="chats-jump" onClick={jumpToLatest}>
             <ArrowDown size={15} strokeWidth={1.6} />
