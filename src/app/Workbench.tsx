@@ -2381,6 +2381,7 @@ export function Workbench() {
                 pending={Boolean(activeAgentTurn) || pendingKey === threadKey}
                 liveText={activeAgentTurn?.text}
                 liveTools={activeAgentTurn?.tools}
+                activeTool={activeAgentTurn?.stage === 'Using tool' ? activeAgentTurn.tool : undefined}
                 model={model}
                 modelGroups={modelGroups}
                 modelNote={

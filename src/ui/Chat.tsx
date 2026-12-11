@@ -6,12 +6,14 @@ export function AssistantMessage({
   name = 'Hermes',
   time,
   className,
+  activity,
   children,
 }: {
   name?: string | null
   time?: string
   className?: string
-  children: ReactNode
+  activity?: ReactNode
+  children?: ReactNode
 }) {
   return (
     <div
@@ -25,7 +27,8 @@ export function AssistantMessage({
           {time ? <span className="t-caption tnum">{time}</span> : null}
         </div>
       ) : null}
-      <div className="t-body msg-blocks">{children}</div>
+      {activity ? <div className="msg-activity">{activity}</div> : null}
+      {children ? <div className="t-body msg-blocks">{children}</div> : null}
     </div>
   )
 }
@@ -110,6 +113,22 @@ export function MemoryLine({ tools }: { tools: ToolCallSummary[] }) {
       title={detail}
     >
       <Icon size={13} strokeWidth={1.75} aria-hidden="true" />
+      <span className="memory-line-label">{label}</span>
+    </span>
+  )
+}
+
+/** Shown while the agent is still inside a memory tool call. */
+export function MemoryActivity({ name }: { name: string }) {
+  const label = MEMORY_WRITE.test(name)
+    ? 'Memory · updating…'
+    : MEMORY_READ.test(name)
+      ? 'Memory · reading…'
+      : 'Memory · working…'
+
+  return (
+    <span className="memory-line is-pending" role="status">
+      <Brain size={13} strokeWidth={1.75} aria-hidden="true" />
       <span className="memory-line-label">{label}</span>
     </span>
   )

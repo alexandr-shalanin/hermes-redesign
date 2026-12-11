@@ -39,6 +39,33 @@ export function groupToolCalls(tools: ToolCallSummary[]): ToolGroup[] {
   return groups
 }
 
+/** Memory calls sit above the bubble, so keep them apart from the reply body. */
+export function splitMessageBlocks(blocks: MessageBlock[]): {
+  activity: ToolCallSummary[][]
+  content: MessageBlock[]
+} {
+  const activity: ToolCallSummary[][] = []
+  const content: MessageBlock[] = []
+  for (const group of groupMessageBlocks(blocks)) {
+    if (group.kind === 'memory') activity.push(group.tools)
+    else content.push(group.block)
+  }
+  return { activity, content }
+}
+
+export function splitToolCalls(tools: ToolCallSummary[]): {
+  activity: ToolCallSummary[][]
+  content: ToolCallSummary[]
+} {
+  const activity: ToolCallSummary[][] = []
+  const content: ToolCallSummary[] = []
+  for (const group of groupToolCalls(tools)) {
+    if (group.kind === 'memory') activity.push(group.tools)
+    else content.push(group.tool)
+  }
+  return { activity, content }
+}
+
 /** Tool-only assistant messages render as one quiet line, so fold them into
  *  the reply that follows and keep the activity next to the message. */
 export function mergeToolOnlyMessages(messages: ChatMessage[]): ChatMessage[] {

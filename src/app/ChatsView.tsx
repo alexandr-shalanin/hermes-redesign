@@ -1,16 +1,16 @@
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, Check, ChevronRight, CircleAlert, Images, PanelRight, Paperclip, Pencil, Plus, Square, SquareTerminal, Workflow, Wrench, X } from 'lucide-react'
+import { ArrowDown, Brain, Check, ChevronRight, CircleAlert, Images, PanelRight, Paperclip, Pencil, Plus, Square, SquareTerminal, Workflow, Wrench, X } from 'lucide-react'
 import type { ContextUsage } from '../lib/hermes'
 import { getUiScale } from '../lib/useAppearance'
 import type { Wallpaper } from '../lib/useWallpapers'
 import { HermesMark } from '../ui/HermesMark'
-import { AssistantMessage, CodeBlock, CopySwapIcon, MemoryLine, Streaming, UserMessage } from '../ui/Chat'
+import { AssistantMessage, CodeBlock, CopySwapIcon, isMemoryTool, MemoryActivity, MemoryLine, Streaming, UserMessage } from '../ui/Chat'
 import { AttachmentChips } from './FileAttachment'
 import { IconButton } from '../ui/IconButton'
 import { ChatActions } from './ChatActions'
 import { ChatComposer } from './ChatComposer'
 import { ChatSearchDialog } from './ChatSearchDialog'
-import { groupMessageBlocks, groupToolCalls, mergeToolOnlyMessages } from './chatGroups'
+import { mergeToolOnlyMessages, splitMessageBlocks, splitToolCalls } from './chatGroups'
 import { ContextMeter } from './ContextMeter'
 import { demoContext } from './chatDemo'
 import type { Chat, ChatAttachment, ChatMessage, ChatModel, ChatRun, ChatRunResult, ModelGroup } from './data'
@@ -41,6 +41,7 @@ interface ToolDetailsProps {
 }
 
 function toolIcon(name: string) {
+  if (isMemoryTool(name)) return Brain
   if (/(?:terminal|shell|command|execute|exec)/i.test(name)) return SquareTerminal
   if (/(?:image|vision|screenshot)/i.test(name)) return Images
   if (/(?:edit|patch|write|replace)/i.test(name)) return Pencil
@@ -181,12 +182,17 @@ const ThreadMessage = memo(function ThreadMessage({
     )
   }
 
+  const { activity, content } = splitMessageBlocks(message.blocks)
+
   return (
-    <AssistantMessage name={null}>
+    <AssistantMessage
+      name={null}
+      activity={activity.length ? activity.map((tools, index) => (
+        <MemoryLine key={index} tools={tools} />
+      )) : undefined}
+    >
       {message.run ? <FinishedStatus run={message.run} /> : null}
-      {groupMessageBlocks(message.blocks).map((group, index) => {
-        if (group.kind === 'memory') return <MemoryLine key={index} tools={group.tools} />
-        const block = group.block
+      {content.map((block, index) => {
         if (block.kind === 'text') return <ReplyText key={index} text={block.text} />
         if (block.kind === 'tool') return <ToolDetails key={index} {...block} />
         return <CodeBlock key={index} language={block.language} code={block.code} />
@@ -296,6 +302,8 @@ export function ChatsView({
   const prompts = useMemo(() => collectChatPrompts(messages), [messages])
   const topics = useMemo(() => collectChatTopics(prompts), [prompts])
   const shownMessages = useMemo(() => mergeToolOnlyMessages(messages), [messages])
+  const liveSplit = splitToolCalls(liveTools ?? [])
+  const activeMemoryTool = run?.stage === 'Using tool' && run.tool && isMemoryTool(run.tool) ? run.tool : undefined
   const activeTopicId = topics.find((topic) => selectedPromptId && topic.promptIds.includes(selectedPromptId))?.id ?? topics.at(-1)?.id
   const usage = useMemo(() => preview ? demoContext(messages, liveText) : context, [preview, context, messages, liveText])
 
@@ -410,17 +418,23 @@ export function ChatsView({
             {run ? (
               <div className="chats-working-turn">
                 <WorkingStatus run={run} />
-                {liveText || liveTools?.length ? (
+                {liveText || liveSplit.content.length || liveSplit.activity.length || activeMemoryTool ? (
                   <div className="chats-assistant-in">
-                    <AssistantMessage name={null}>
+                    <AssistantMessage
+                      name={null}
+                      activity={liveSplit.activity.length || activeMemoryTool ? (
+                        <>
+                          {liveSplit.activity.map((tools, index) => (
+                            <MemoryLine key={index} tools={tools} />
+                          ))}
+                          {activeMemoryTool ? <MemoryActivity name={activeMemoryTool} /> : null}
+                        </>
+                      ) : undefined}
+                    >
                       {liveText ? <ReplyText text={liveText} streaming /> : null}
-                      {liveTools ? groupToolCalls(liveTools).map((group, index) =>
-                        group.kind === 'memory' ? (
-                          <MemoryLine key={index} tools={group.tools} />
-                        ) : (
-                          <ToolDetails key={index} {...group.tool} />
-                        ),
-                      ) : null}
+                      {liveSplit.content.map((tool, index) => (
+                        <ToolDetails key={index} {...tool} />
+                      ))}
                     </AssistantMessage>
                   </div>
                 ) : null}

@@ -4,6 +4,8 @@ import { ChevronRight } from 'lucide-react'
 import {
   AssistantMessage,
   CodeBlock,
+  isMemoryTool,
+  MemoryActivity,
   MemoryLine,
   Streaming,
   ToolRow,
@@ -15,7 +17,7 @@ import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
 import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
-import { groupMessageBlocks, groupToolCalls, mergeToolOnlyMessages } from './chatGroups'
+import { mergeToolOnlyMessages, splitMessageBlocks, splitToolCalls } from './chatGroups'
 import type { Agent, ChatMessage, ChatModel, ModelGroup } from './data'
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
@@ -40,6 +42,7 @@ interface ChatViewProps {
   modelNote?: ReactNode
   liveText?: string
   liveTools?: { name: string; result?: string; duration?: string }[]
+  activeTool?: string
   onOpenAgent?: () => void
   onModelChange?: (model: string) => void
   onSend: (text: string) => void
@@ -58,6 +61,7 @@ export function ChatView({
   modelNote,
   liveText,
   liveTools,
+  activeTool,
   onOpenAgent,
   onModelChange,
   onSend,
@@ -83,6 +87,17 @@ export function ChatView({
   }, [messages.length, pending, liveText, liveTools?.length])
 
   const shownMessages = useMemo(() => mergeToolOnlyMessages(messages), [messages])
+  const activeMemoryTool = activeTool && isMemoryTool(activeTool) ? activeTool : undefined
+  const { activity: liveMemory, content: liveToolContent } = splitToolCalls(liveTools ?? [])
+  const liveActivity = (
+    <>
+      {liveMemory.map((tools, index) => (
+        <MemoryLine key={index} tools={tools} />
+      ))}
+      {activeMemoryTool ? <MemoryActivity name={activeMemoryTool} /> : null}
+    </>
+  )
+  const hasLiveActivity = liveMemory.length > 0 || Boolean(activeMemoryTool)
 
   return (
     <>
@@ -133,27 +148,33 @@ export function ChatView({
                 </div>
               ) : null}
 
-              {shownMessages.map((message) =>
-                message.role === 'user' ? (
-                  <UserMessage key={message.id}>
-                    {message.blocks
-                      .map((block) =>
-                        block.kind === 'text' ? block.text : '',
-                      )
-                      .join('\n')}
-                  </UserMessage>
-                ) : (
+              {shownMessages.map((message) => {
+                if (message.role === 'user') {
+                  return (
+                    <UserMessage key={message.id}>
+                      {message.blocks
+                        .map((block) =>
+                          block.kind === 'text' ? block.text : '',
+                        )
+                        .join('\n')}
+                    </UserMessage>
+                  )
+                }
+
+                const { activity, content } = splitMessageBlocks(message.blocks)
+                const toolOnly = content.length > 0 && content.every((block) => block.kind === 'tool')
+
+                return (
                   <AssistantMessage
                     key={message.id}
                     name={assistantName}
                     time={message.time}
-                    className={message.blocks.every((block) => block.kind === 'tool') ? 'is-tool-only' : undefined}
+                    className={toolOnly ? 'is-tool-only' : undefined}
+                    activity={activity.length ? activity.map((tools, index) => (
+                      <MemoryLine key={index} tools={tools} />
+                    )) : undefined}
                   >
-                    {groupMessageBlocks(message.blocks).map((group, index) => {
-                      if (group.kind === 'memory') {
-                        return <MemoryLine key={index} tools={group.tools} />
-                      }
-                      const block = group.block
+                    {content.length ? content.map((block, index) => {
                       if (block.kind === 'text') {
                         return <ReplyText key={index} text={block.text} />
                       }
@@ -174,33 +195,28 @@ export function ChatView({
                           code={block.code}
                         />
                       )
-                    })}
+                    }) : null}
                   </AssistantMessage>
-                ),
-              )}
+                )
+              })}
 
-          {liveText || liveTools?.length ? (
+          {liveText || liveToolContent.length || hasLiveActivity ? (
             <AssistantMessage
               name={assistantName}
-              className={!liveText && liveTools?.length ? 'is-tool-only' : undefined}
+              className={!liveText && liveToolContent.length ? 'is-tool-only' : undefined}
+              activity={hasLiveActivity ? liveActivity : undefined}
             >
               {liveText ? (
                 <ReplyText text={liveText} streaming />
               ) : null}
-              {liveTools
-                ? groupToolCalls(liveTools).map((group, index) =>
-                    group.kind === 'memory' ? (
-                      <MemoryLine key={index} tools={group.tools} />
-                    ) : (
-                      <ToolRow
-                        key={index}
-                        name={group.tool.name}
-                        result={group.tool.result}
-                        duration={group.tool.duration}
-                      />
-                    ),
-                  )
-                : null}
+              {liveToolContent.map((tool, index) => (
+                <ToolRow
+                  key={index}
+                  name={tool.name}
+                  result={tool.result}
+                  duration={tool.duration}
+                />
+              ))}
             </AssistantMessage>
           ) : null}
 

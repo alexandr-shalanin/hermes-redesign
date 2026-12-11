@@ -747,18 +747,15 @@ textarea.field {
   align-items: center;
   gap: 6px;
   max-width: 100%;
+  height: 16px;
   color: var(--text-3);
   font-family: var(--font-ui);
   font-size: 0.75rem;
-  line-height: 1rem;
-  transition: color var(--dur-1) var(--ease);
-}
-
-.memory-line:hover {
-  color: var(--text-2);
+  line-height: 1;
 }
 
 .memory-line svg {
+  display: block;
   flex: none;
   color: var(--text-3);
 }
@@ -772,6 +769,22 @@ textarea.field {
 .memory-line.is-error,
 .memory-line.is-error svg {
   color: var(--danger);
+}
+
+.msg-activity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.agent-screen-chat .chat-thread .msg-activity {
+  padding-inline: 16px;
+}
+
+.chats-thread .msg-activity {
+  padding-inline: 1px;
 }
 
 .stream {
