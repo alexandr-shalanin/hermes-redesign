@@ -12,7 +12,7 @@ export function Avatar({ label, initials, icon: Icon, size = 28 }: AvatarProps) 
   const style: CSSProperties = {
     width: size,
     height: size,
-    fontSize: Math.max(9, Math.round(size * 0.38)),
+    fontSize: `${Math.max(9, Math.round(size * 0.38)) / 16}rem`,
   }
 
   return (

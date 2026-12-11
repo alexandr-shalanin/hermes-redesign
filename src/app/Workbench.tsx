@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { PanelLeft, Search } from 'lucide-react'
 import { useTheme } from '../lib/useTheme'
+import { useAppearance } from '../lib/useAppearance'
+import { useWallpapers } from '../lib/useWallpapers'
 import {
   AGENTS,
   LOOSE_CHATS,
@@ -392,12 +394,15 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
 
 export function Workbench() {
   const { pref, resolved, setPref } = useTheme()
+  const { appearance, updateAppearance } = useAppearance(resolved)
+  const wallpapers = useWallpapers()
+  const wallpaper = wallpapers.items.find((item) => item.id === appearance.wallpaperId)
   const [tab, setTab] = useState<AppTab>(() =>
     DESKTOP && !opensDemo() && !readStoredConnection() ? 'settings' : 'chats',
   )
   const [sidebarOpen, setSidebarOpen] = useState(() => !isNarrow())
   const [workspaceOpen, setWorkspaceOpen] = useState(false)
-  const sidebar = useSidebarWidth(tab === 'chats' && workspaceOpen)
+  const sidebar = useSidebarWidth(tab === 'chats' && workspaceOpen, appearance.uiScale / 100)
   const [searchOpen, setSearchOpen] = useState(false)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     desktop: true,
@@ -557,6 +562,7 @@ export function Workbench() {
         ? activeChat.id
         : null
     : null
+  const historyKey = historyId && (tab === 'agents' ? `${threadKey}:${historyId}` : threadKey)
   const messages = threads[threadKey] ?? []
   const agentSessionModel = agentSessionId ? chatModelPicks[agentSessionId]?.id : undefined
   const model = live
@@ -1072,8 +1078,7 @@ export function Workbench() {
   }, [])
 
   useEffect(() => {
-    if (!endpoint || !historyId) return
-    const historyKey = tab === 'agents' ? `agent:${activeAgent.id}:${historyId}` : `chat:${historyId}`
+    if (!endpoint || !historyId || !historyKey) return
     if (historyLoadedRef.current.has(historyKey)) return
     let cancelled = false
     setHistoryError(null)
@@ -1088,7 +1093,7 @@ export function Workbench() {
         }))
         setThreads((current) => ({
           ...current,
-          [tab === 'agents' ? `agent:${activeAgent.id}` : `chat:${historyId}`]: mapHistory(history.messages),
+          [threadKey]: mapHistory(history.messages),
         }))
       })
       .catch((error) => {
@@ -1099,7 +1104,7 @@ export function Workbench() {
     return () => {
       cancelled = true
     }
-  }, [endpoint, historyId, historyAttempt, tab, activeAgent.id])
+  }, [endpoint, historyId, historyKey, historyAttempt, threadKey])
 
   useEffect(() => {
     if (!live || tab !== 'agents' || !endpoint || !agentSessionId) return
@@ -1700,7 +1705,7 @@ export function Workbench() {
       return
     }
 
-    historyLoadedRef.current.delete(id)
+    historyLoadedRef.current.delete(`chat:${id}`)
     unpublishedChatIds.current.delete(id)
     setSessionProjects((current) => {
       if (!(id in current)) return current
@@ -1819,11 +1824,13 @@ export function Workbench() {
     return turn
   }
 
-  function moveDraftThread(chatId: string) {
+  function moveDraftThread(turn: ChatTurn, chatId: string) {
+    const draftKey = turn.threadKey
+    const nextKey = `chat:${chatId}`
+    turn.chatId = chatId
+    turn.threadKey = nextKey
     setSelectedChatId((current) => current === null ? chatId : current)
     setThreads((current) => {
-      const draftKey = 'chat:' + DRAFT_ID
-      const nextKey = 'chat:' + chatId
       const next = {
         ...current,
         [nextKey]: [...(current[nextKey] ?? []), ...(current[draftKey] ?? [])],
@@ -1863,8 +1870,6 @@ export function Workbench() {
           return
         }
         const newId = created.stored_session_id
-        turn.chatId = newId
-        turn.threadKey = `chat:${newId}`
         turn.runtime = created.session_id
         runtimeRef.current.set(newId, created.session_id)
         if (projectForTurn) {
@@ -1881,11 +1886,11 @@ export function Workbench() {
         }
         const usage = readContextUsage(created.info?.usage)
         if (usage) saveContext(newId, usage)
-        historyLoadedRef.current.add(newId)
+        historyLoadedRef.current.add(`chat:${newId}`)
         unpublishedChatIds.current.add(newId)
         setDraftProject(null)
         setLooseChats((current) => [{ id: newId, title: 'New chat', time: '' }, ...current])
-        moveDraftThread(newId)
+        moveDraftThread(turn, newId)
         if (modelChoice) setChatModelPicks((current) => ({ ...current, [newId]: modelChoice }))
         publishTurn(turn)
       } else {
@@ -1997,8 +2002,7 @@ export function Workbench() {
         setLooseChats((current) => [{ id, title, time: '' }, ...current])
       }
       setChatModelPicks((current) => ({ ...current, [id]: selectedModel }))
-      turn.chatId = id
-      moveDraftThread(id)
+      moveDraftThread(turn, id)
     }
     playPreviewTurn(turn)
   }
@@ -2184,7 +2188,7 @@ export function Workbench() {
   const activeChatTurn = chatTurn?.chatId === activeChat.id ? chatTurn : undefined
   const activeAgentTurn = tab === 'agents' && chatTurn?.threadKey === threadKey ? chatTurn : undefined
   const activeHistoryError = historyError?.id === historyId ? historyError.message : undefined
-  const loadingHistory = Boolean(historyId && !historyLoadedRef.current.has(historyId) && !activeHistoryError)
+  const loadingHistory = Boolean(historyKey && !historyLoadedRef.current.has(historyKey) && !activeHistoryError)
   const hasSidebar = tab !== 'settings'
   const sidebarVisible = hasSidebar && sidebarOpen
   const toggleSidebarLabel = tab === 'agents'
@@ -2291,6 +2295,9 @@ export function Workbench() {
           <SettingsView
             pref={pref}
             resolved={resolved}
+            appearance={appearance}
+            wallpapers={wallpapers}
+            onAppearanceChange={updateAppearance}
             serverUrl={serverUrl}
             token={token}
             connection={connection}
@@ -2314,6 +2321,7 @@ export function Workbench() {
           <ChatsView
             key={threadKey}
             title={activeChat.title}
+            wallpaper={wallpaper}
             project={activeChat.project ?? draftProject?.name}
             isNew={isNewChat}
             preview={!live}

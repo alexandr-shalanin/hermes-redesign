@@ -14,7 +14,7 @@
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-1);
-  font-size: 21px;
+  font-size: 1.3125rem;
   font-weight: var(--weight-heading);
   letter-spacing: -0.02em;
   line-height: 1.15;
@@ -41,8 +41,8 @@
   inset: auto;
   top: var(--app-nav-menu-top);
   min-inline-size: 0;
-  inline-size: min(216px, calc(100vw - 24px));
-  max-block-size: calc(100dvh - var(--app-nav-menu-top) - 8px);
+  inline-size: min(216px, calc(var(--app-vw) - 24px));
+  max-block-size: calc(var(--app-vh) - var(--app-nav-menu-top) - 8px);
   margin: 0;
   overflow: auto;
   color: var(--text-1);

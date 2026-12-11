@@ -1,5 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import '@fontsource-variable/jost'
+import '@fontsource-variable/jost/wght-italic.css'
 import '@fontsource-variable/source-sans-3'
 import '@fontsource-variable/source-sans-3/wght-italic.css'
 import '@fontsource-variable/source-serif-4'

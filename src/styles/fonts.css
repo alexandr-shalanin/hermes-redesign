@@ -1,4 +1,14 @@
 @font-face {
+  font-family: "Century Gothic Paneuropean Light";
+  src: local("Century Gothic Paneuropean Light"),
+    local("CenturyGothicPaneuropean-Light"),
+    local("Century Gothic Paneuropean W1G Light"),
+    local("CenturyGothicPaneuropeanW1G-Light");
+  font-style: normal;
+  font-weight: 300;
+}
+
+@font-face {
   font-family: "Anthropic Sans";
   src: url("../assets/fonts/anthropic-sans.woff2") format("woff2");
   font-style: normal;

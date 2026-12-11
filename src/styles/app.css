@@ -9,7 +9,7 @@
   --app-toolbar-width: 192px;
   position: relative;
   display: flex;
-  height: 100dvh;
+  height: var(--app-vh);
   overflow: hidden;
   background: var(--bg);
 }
@@ -21,7 +21,7 @@
 }
 
 .desktop-macos {
-  --desktop-titlebar-height: 28px;
+  --desktop-titlebar-height: calc(28px / var(--app-scale, 1));
 }
 
 .desktop-macos .app-sidebar,
@@ -155,8 +155,8 @@
   padding: 0 8px;
   border-radius: var(--r-sm);
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
   text-decoration: none;
   transition:
     background-color var(--dur-1) var(--ease),
@@ -183,8 +183,8 @@
 
 .tree-time {
   color: var(--text-3);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 0.6875rem;
+  line-height: 1rem;
   font-feature-settings: "tnum" 1;
 }
 
@@ -214,9 +214,9 @@
   bottom: calc(100% + 10px);
   left: 0;
   z-index: 40;
-  width: min(320px, calc(100vw - 48px));
+  width: min(320px, calc(var(--app-vw) - 48px));
   min-width: 0;
-  max-height: min(420px, 62vh);
+  max-height: min(420px, calc(0.62 * var(--app-vh)));
   overflow-y: auto;
 }
 
@@ -258,8 +258,8 @@
 
 .model-item-name {
   overflow: hidden;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -267,8 +267,8 @@
 .model-item-note {
   overflow: hidden;
   color: var(--text-3);
-  font-size: 11px;
-  line-height: 15px;
+  font-size: 0.6875rem;
+  line-height: 0.9375rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -281,8 +281,8 @@
 .model-foot {
   margin: 5px 8px 6px;
   color: var(--text-3);
-  font-size: 11px;
-  line-height: 15px;
+  font-size: 0.6875rem;
+  line-height: 0.9375rem;
 }
 
 /* ------------------------------ Dialogs ---------------------------- */
@@ -370,8 +370,8 @@
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-2);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
   text-align: left;
   transition:
     background-color var(--dur-1) var(--ease),
@@ -405,8 +405,8 @@
 .settings-nav-hint {
   margin-left: auto;
   color: var(--text-4);
-  font-size: 10px;
-  line-height: 12px;
+  font-size: 0.625rem;
+  line-height: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -453,9 +453,9 @@
 .settings-label {
   margin-bottom: 6px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .field-action {
@@ -508,8 +508,8 @@
 .conn-detail {
   margin: 0;
   color: var(--text-3);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
 }
 
 .conn-status.is-error .conn-detail {
@@ -540,27 +540,15 @@
   padding-top: 12px;
   border-top: 1px solid var(--border);
   color: var(--text-3);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 0.6875rem;
+  line-height: 1rem;
 }
 
 .settings-note code,
 .field-hint code {
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 11px;
-}
-
-.settings-security {
-  flex-direction: row;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.settings-security > svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--text-3);
+  font-size: 0.6875rem;
 }
 
 .settings-foot {
@@ -580,8 +568,8 @@
   padding: 0 8px;
   border-radius: var(--r-sm);
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
   text-decoration: none;
   transition:
     background-color var(--dur-1) var(--ease),
@@ -628,8 +616,8 @@
   gap: 8px;
   min-height: 30px;
   color: var(--text-3);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
 }
 
 .settings-state.is-error {
@@ -648,8 +636,8 @@
 .settings-inline-note {
   margin: 0;
   color: var(--success);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
 }
 
 .settings-inline-note.is-error {
@@ -676,9 +664,9 @@
 .settings-metric-value {
   overflow: hidden;
   color: var(--text-1);
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: var(--weight-heading);
-  line-height: 24px;
+  line-height: 1.5rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -727,26 +715,26 @@
 
 .settings-row-title {
   color: var(--text-1);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 1.125rem;
 }
 
 .settings-row-description {
   margin-top: 2px;
   overflow-wrap: anywhere;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: var(--weight-text);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .settings-row-meta {
   flex: none;
   max-width: 46%;
   color: var(--text-3);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
   text-align: right;
 }
 
@@ -782,15 +770,15 @@
 .settings-row-danger {
   display: block;
   color: var(--danger);
-  font-size: 11px;
-  line-height: 15px;
+  font-size: 0.6875rem;
+  line-height: 0.9375rem;
 }
 
 .settings-empty {
   padding: 18px 12px;
   color: var(--text-3);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
   text-align: center;
 }
 
@@ -814,8 +802,8 @@
   justify-content: flex-end;
   gap: 4px 10px;
   color: var(--text-3);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
 }
 
 .settings-tool-list {
@@ -832,14 +820,14 @@
   background: var(--surface-1);
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 14px;
+  font-size: 0.625rem;
+  line-height: 0.875rem;
 }
 
 .settings-redacted {
   color: var(--text-4);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .settings-inline-form {
@@ -913,7 +901,7 @@
   border-radius: var(--r-full);
   background: var(--surface-3);
   color: var(--text-1);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
@@ -929,9 +917,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 1.125rem;
 }
 
 .settings-profile-name .t-caption {
@@ -958,8 +946,8 @@
 .settings-soul,
 .settings-yaml {
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
   tab-size: 2;
 }
 
@@ -982,8 +970,8 @@ textarea.settings-yaml {
   background: var(--bg-elevated);
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 0.6875rem;
+  line-height: 1rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -994,27 +982,27 @@ textarea.settings-yaml {
   align-items: center;
   gap: 8px;
   color: var(--text-3);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
 }
 
 .settings-path {
   overflow-wrap: anywhere;
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .settings-dirty {
   color: var(--warning);
-  font-size: 11px;
-  line-height: 14px;
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
 }
 
 .settings-model-name {
   color: var(--text-1);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .settings-offline {
@@ -1060,7 +1048,7 @@ textarea.settings-yaml {
   overflow-wrap: anywhere;
   color: var(--text-1);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .settings-proxy .settings-actions .btn-primary {
@@ -1070,7 +1058,7 @@ textarea.settings-yaml {
 .settings-proxy .t-caption code {
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .settings-env-toggle {
@@ -1101,8 +1089,8 @@ textarea.settings-yaml {
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-2);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
   text-align: left;
   transition:
     background-color var(--dur-1) var(--ease),
@@ -1137,8 +1125,8 @@ textarea.settings-yaml {
 .agent-status-text {
   overflow: hidden;
   color: var(--text-3);
-  font-size: 11px;
-  line-height: 15px;
+  font-size: 0.6875rem;
+  line-height: 0.9375rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1238,8 +1226,8 @@ textarea.settings-yaml {
   border-bottom: 1px solid var(--border);
   background: var(--bg-elevated);
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
 }
 
 .agent-activity-glyph {
@@ -1265,7 +1253,7 @@ textarea.settings-yaml {
   max-width: 45%;
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1382,8 +1370,8 @@ textarea.settings-yaml {
   align-items: center;
   gap: 6px;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
 }
 
 .agent-hero-copy {
@@ -1429,23 +1417,23 @@ textarea.settings-yaml {
 .chat-hint {
   margin-top: 8px;
   color: var(--text-3);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
   text-align: center;
 }
 
 .chat-model-note {
   margin: 0 0 8px;
   color: var(--text-3);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 0.6875rem;
+  line-height: 1rem;
   text-align: center;
 }
 
 .chat-model-note code {
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 /* --------------------------- Overlay mode -------------------------- */
@@ -1627,7 +1615,7 @@ textarea.settings-yaml {
   border: 0;
   border-radius: var(--r-full);
   background: var(--surface-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .agent-search .field:hover,
@@ -1738,9 +1726,9 @@ textarea.settings-yaml {
 
 .agent-name {
   overflow: hidden;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 1.125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1748,8 +1736,8 @@ textarea.settings-yaml {
 .agent-line {
   overflow: hidden;
   color: var(--text-3);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1779,7 +1767,7 @@ textarea.settings-yaml {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1791,7 +1779,7 @@ textarea.settings-yaml {
   display: flex;
   flex-direction: column;
   width: min(440px, 100%);
-  max-height: 92vh;
+  max-height: calc(0.92 * var(--app-vh));
   overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: 20px;
@@ -1833,9 +1821,9 @@ textarea.settings-yaml {
 
 .agent-create-name {
   max-width: 100%;
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 600;
-  line-height: 26px;
+  line-height: 1.625rem;
 }
 
 .agent-create-name input {
@@ -1973,8 +1961,8 @@ textarea.settings-yaml {
 .agent-status-text {
   overflow: hidden;
   color: transparent;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
   white-space: nowrap;
   text-overflow: ellipsis;
   background-image: linear-gradient(
@@ -2140,8 +2128,8 @@ textarea.settings-yaml {
   background: var(--pill-bg);
   box-shadow: var(--pill-shadow);
   color: var(--text-1);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
@@ -2170,9 +2158,9 @@ textarea.settings-yaml {
   background: transparent;
   color: var(--text-1);
   font-family: inherit;
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 600;
-  line-height: 26px;
+  line-height: 1.625rem;
   text-align: center;
   transition: background-color var(--dur-1) var(--ease);
 }
@@ -2207,9 +2195,9 @@ textarea.settings-yaml {
 
 .agent-name-input {
   max-width: 100%;
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 600;
-  line-height: 26px;
+  line-height: 1.625rem;
 }
 
 .agent-name-input input {
@@ -2245,8 +2233,8 @@ textarea.settings-yaml {
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
   transition:
     background-color var(--dur-1) var(--ease),
     color var(--dur-1) var(--ease);
@@ -2288,9 +2276,9 @@ textarea.settings-yaml {
 
 .agent-field-label {
   color: var(--text-3);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 500;
-  line-height: 15px;
+  line-height: 0.9375rem;
 }
 
 .agent-field-value {
@@ -2308,8 +2296,8 @@ textarea.settings-yaml {
   background: transparent;
   color: var(--text-1);
   font-family: inherit;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
   text-align: center;
   white-space: pre-wrap;
   transition: background-color var(--dur-1) var(--ease);
@@ -2353,8 +2341,8 @@ textarea.settings-yaml {
   background: var(--surface-2);
   color: var(--text-1);
   font: inherit;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
   text-align: center;
   outline: none;
   box-shadow: none;
@@ -2409,15 +2397,15 @@ textarea.settings-yaml {
 
 .agent-status-title {
   color: var(--text-1);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 1.125rem;
 }
 
 .agent-status-sub {
   color: var(--text-3);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
 }
 
 .agent-library-search {
@@ -2453,16 +2441,16 @@ textarea.settings-yaml {
 
 .agent-library-title {
   color: var(--text-1);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 1.125rem;
 }
 
 .agent-library-empty p {
   max-width: 28ch;
   margin: 0;
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 0.75rem;
+  line-height: 1.0625rem;
 }
 
 /* -------------------------- Avatar editor -------------------------- */
@@ -2470,7 +2458,7 @@ textarea.settings-yaml {
 .avatar-editor {
   position: fixed;
   z-index: 70;
-  max-height: calc(100vh - 24px);
+  max-height: calc(var(--app-vh) - 24px);
   overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: 18px;
@@ -2519,9 +2507,9 @@ textarea.settings-yaml {
   border-radius: 8px;
   background: var(--surface-2);
   color: var(--text-1);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 1.125rem;
 }
 
 .avatar-editor-action {
@@ -2532,8 +2520,8 @@ textarea.settings-yaml {
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
   transition:
     background-color var(--dur-1) var(--ease),
     color var(--dur-1) var(--ease);
@@ -2633,7 +2621,7 @@ textarea.settings-yaml {
     right: 0;
     bottom: 0;
     z-index: 35;
-    width: min(384px, calc(100vw - 80px));
+    width: min(384px, calc(var(--app-vw) - 80px));
     box-shadow: -18px 0 48px rgba(0, 0, 0, 0.32);
   }
 
@@ -2735,9 +2723,9 @@ textarea.settings-yaml {
 
 .chat-pill-name {
   overflow: hidden;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 1.125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2946,14 +2934,14 @@ textarea.settings-yaml {
   border-radius: 18px;
   background: var(--bubble-assistant);
   color: var(--text-1);
-  font-size: 14px;
-  line-height: 21px;
+  font-size: 0.875rem;
+  line-height: 1.3125rem;
 }
 
 .agent-screen-chat .chat-thread .msg-assistant .msg-blocks p {
   font-family: var(--font-message);
-  font-size: 14px;
-  line-height: 21px;
+  font-size: 0.875rem;
+  line-height: 1.3125rem;
 }
 
 .agent-screen-chat .chat-thread .msg-assistant,
@@ -2972,8 +2960,8 @@ textarea.settings-yaml {
 
 .agent-screen-chat .chat-thread .msg-user .t-body {
   color: inherit;
-  font-size: 14px;
-  line-height: 21px;
+  font-size: 0.875rem;
+  line-height: 1.3125rem;
 }
 
 /* The send control carries the agent colour; the tone picked for the bubble

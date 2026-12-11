@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { Check, ChevronDown, Moon, Settings, Sun } from 'lucide-react'
 import type { ResolvedTheme } from '../lib/useTheme'
+import { getUiScale } from '../lib/useAppearance'
 
 export type AppTab = 'chats' | 'agents' | 'settings'
 
@@ -32,8 +33,9 @@ export function AppNavigation({
     const menu = menuRef.current
     if (!menu || menu.matches(':popover-open')) return
     const { left, bottom } = trigger.getBoundingClientRect()
-    menu.style.left = `${Math.max(8, left)}px`
-    menu.style.setProperty('--app-nav-menu-top', `${bottom + 6}px`)
+    const scale = getUiScale()
+    menu.style.left = `${Math.max(8, left / scale)}px`
+    menu.style.setProperty('--app-nav-menu-top', `${bottom / scale + 6}px`)
   }
 
   function choose(action: () => void) {

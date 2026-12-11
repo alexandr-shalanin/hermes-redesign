@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { getUiScale } from '../lib/useAppearance'
 
 const DEFAULT_SIDEBAR_WIDTH = 296
 const MIN_SIDEBAR_WIDTH = 216
@@ -17,7 +18,7 @@ function readSidebarWidth() {
   return DEFAULT_SIDEBAR_WIDTH
 }
 
-export function useSidebarWidth(workspaceOpen = false) {
+export function useSidebarWidth(workspaceOpen = false, scale = 1) {
   const [preferredWidth, setPreferredWidth] = useState(readSidebarWidth)
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth)
 
@@ -35,8 +36,9 @@ export function useSidebarWidth(workspaceOpen = false) {
 
   // The left drawer overlays the conversation below 901px, and the workspace
   // overlays it below 1121px. Only visible sidebars in the layout reserve space.
-  const workspaceWidth = workspaceOpen && viewportWidth > 1120 ? Math.min(420, viewportWidth * 0.37) : 0
-  const availableWidth = viewportWidth <= 900 ? viewportWidth - 24 : viewportWidth - workspaceWidth - 340
+  const layoutWidth = viewportWidth / scale
+  const workspaceWidth = workspaceOpen && viewportWidth > 1120 ? Math.min(420, layoutWidth * 0.37) : 0
+  const availableWidth = viewportWidth <= 900 ? layoutWidth - 24 : layoutWidth - workspaceWidth - 340
   const maxWidth = Math.max(0, Math.min(MAX_SIDEBAR_WIDTH, Math.floor(availableWidth)))
   const minWidth = Math.min(MIN_SIDEBAR_WIDTH, maxWidth)
   const width = Math.min(preferredWidth, maxWidth)
@@ -88,7 +90,7 @@ export function SidebarResizeHandle({ width, minWidth, maxWidth, onResize, contr
       }}
       onPointerMove={(event) => {
         const start = drag.current
-        if (start?.pointerId === event.pointerId) onResize(start.width + event.clientX - start.x)
+        if (start?.pointerId === event.pointerId) onResize(start.width + (event.clientX - start.x) / getUiScale())
       }}
       onPointerUp={(event) => finishDrag(event.pointerId)}
       onPointerCancel={(event) => finishDrag(event.pointerId)}

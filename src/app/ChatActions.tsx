@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { GitBranch, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
+import { getUiScale } from '../lib/useAppearance'
 
 interface ChatActionsProps {
   disabled?: boolean
@@ -68,10 +69,12 @@ export function ChatActions({ disabled, ...actions }: ChatActionsProps) {
           const menu = menuRef.current
           if (!menu) return
           const trigger = event.currentTarget.getBoundingClientRect()
-          const width = Math.min(window.innerWidth - 16, 184)
-          const left = Math.max(8, Math.min(trigger.right - width, window.innerWidth - width - 8))
+          const scale = getUiScale()
+          const viewportWidth = window.innerWidth / scale
+          const width = Math.min(viewportWidth - 16, 184)
+          const left = Math.max(8, Math.min(trigger.right / scale - width, viewportWidth - width - 8))
           menu.style.left = `${left}px`
-          menu.style.top = `${Math.min(trigger.bottom + 5, window.innerHeight - 132)}px`
+          menu.style.top = `${Math.min(trigger.bottom / scale + 5, window.innerHeight / scale - 132)}px`
         }}
       >
         <MoreHorizontal size={17} strokeWidth={1.6} />

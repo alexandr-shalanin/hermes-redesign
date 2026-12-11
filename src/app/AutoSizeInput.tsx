@@ -35,7 +35,7 @@ export function AutoSizeInput({
     if (!measure) return
     const next = Math.min(
       maxWidth,
-      Math.max(minWidth, Math.ceil(measure.getBoundingClientRect().width) + padding),
+      Math.max(minWidth, measure.offsetWidth + padding),
     )
     setWidth((current) => (current === next ? current : next))
   }, [text, padding, minWidth, maxWidth])
