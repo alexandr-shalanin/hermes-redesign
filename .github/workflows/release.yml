@@ -63,15 +63,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: v0.2.0-beta.1
-          releaseName: "Hermes Desktop v0.2.0 Beta 1"
+          tagName: v0.2.0-beta.2
+          releaseName: "Hermes Desktop v0.2.0 Beta 2"
           releaseDraft: false
           prerelease: true
           args: ${{ matrix.args }}
           releaseBody: |
             <img src="https://raw.githubusercontent.com/alexandr-shalanin/hermes-redesign/main/docs/chats.png" alt="Hermes Desktop" width="100%">
 
-            **Hermes Desktop v0.2.0 Beta 1** — a calm, native-feeling client for Hermes Agent on macOS, Windows and Linux.
+            **Hermes Desktop v0.2.0 Beta 2** — a calm, native-feeling client for Hermes Agent on macOS, Windows and Linux.
 
             Projects, chats, agents, models and scoped memory in one window, talking directly to your Hermes gateway over REST and WebSocket.
 
@@ -84,6 +84,14 @@ jobs:
             | Linux | `.AppImage` and `.deb` |
 
             > Builds are unsigned. On macOS use **System Settings → Privacy & Security → Open Anyway**; on Windows SmartScreen may ask for confirmation.
+
+            ## What's new in Beta 2
+
+            - **Message actions** — right-click any message for a contextual menu with **Reply**, **Copy** and reactions. Replies quote the original message in the composer and in the sent bubble.
+            - **Reactions** — react to AI replies with ❤️ 👍 🔥 😂 🎉. The agent can react back: a closing “thanks” may get a reaction instead of a reply, and wins get a 🔥 plus an answer.
+            - **Agent chat polish** — assistant bubbles use a comfortable reading width, long words wrap instead of overflowing, and the agent pill sits at the top of the macOS window.
+            - **Desktop chrome** — the right Workspace panel border now runs unbroken to the title bar, headers line up with the left sidebar, and the agent inspector opens and closes with a smooth width transition instead of snapping the chat.
+            - **Quieter tool activity** — tool calls collapse into one expandable line above the answer.
 
             ## Highlights
 

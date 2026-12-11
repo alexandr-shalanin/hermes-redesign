@@ -12,7 +12,7 @@ Projects, chats, agents, models and scoped memory — in one window on macOS, Wi
 
 ## Download
 
-The current beta is **v0.2.0 Beta 1**. Grab the build for your platform from the
+The current beta is **v0.2.0 Beta 2**. Grab the build for your platform from the
 [releases page](https://github.com/alexandr-shalanin/hermes-redesign/releases).
 
 | Platform | Package |
@@ -42,6 +42,10 @@ no CORS, no bundled credentials.
 - **Streaming answers** — token streaming, tool steps, elapsed time and a
   stop button. The transcript keeps user and assistant messages in a
   readable serif face.
+- **Message actions and reactions** — right-click any message to reply,
+  copy or react. Replies quote the original in the composer and in the
+  sent bubble; the agent can react to your messages with a like, a heart
+  or a fire.
 - **Model picker and Orchestrator** — search the gateway model catalog and
   switch models per chat. Mixture-of-Agents presets from the gateway appear
   as Orchestrator options.
