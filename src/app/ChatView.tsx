@@ -4,11 +4,7 @@ import { ChevronRight } from 'lucide-react'
 import {
   AssistantMessage,
   CodeBlock,
-  isMemoryTool,
-  MemoryActivity,
-  MemoryLine,
   Streaming,
-  ToolRow,
   UserMessage,
 } from '../ui/Chat'
 import { ChatComposer } from './ChatComposer'
@@ -17,7 +13,8 @@ import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
 import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
-import { mergeToolOnlyMessages, splitMessageBlocks, splitToolCalls } from './chatGroups'
+import { mergeToolOnlyMessages, splitMessageParts } from './chatGroups'
+import { ToolRun } from './ToolRun'
 import type { Agent, ChatMessage, ChatModel, ModelGroup } from './data'
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
@@ -87,17 +84,8 @@ export function ChatView({
   }, [messages.length, pending, liveText, liveTools?.length])
 
   const shownMessages = useMemo(() => mergeToolOnlyMessages(messages), [messages])
-  const activeMemoryTool = activeTool && isMemoryTool(activeTool) ? activeTool : undefined
-  const { activity: liveMemory, content: liveToolContent } = splitToolCalls(liveTools ?? [])
-  const liveActivity = (
-    <>
-      {liveMemory.map((tools, index) => (
-        <MemoryLine key={index} tools={tools} />
-      ))}
-      {activeMemoryTool ? <MemoryActivity name={activeMemoryTool} /> : null}
-    </>
-  )
-  const hasLiveActivity = liveMemory.length > 0 || Boolean(activeMemoryTool)
+  const liveToolList = liveTools ?? []
+  const hasLiveActivity = liveToolList.length > 0 || Boolean(activeTool)
 
   return (
     <>
@@ -161,32 +149,18 @@ export function ChatView({
                   )
                 }
 
-                const { activity, content } = splitMessageBlocks(message.blocks)
-                const toolOnly = content.length > 0 && content.every((block) => block.kind === 'tool')
+                const { tools, content } = splitMessageParts(message.blocks)
 
                 return (
                   <AssistantMessage
                     key={message.id}
                     name={assistantName}
                     time={message.time}
-                    className={toolOnly ? 'is-tool-only' : undefined}
-                    activity={activity.length ? activity.map((tools, index) => (
-                      <MemoryLine key={index} tools={tools} />
-                    )) : undefined}
+                    activity={tools.length ? <ToolRun tools={tools} /> : undefined}
                   >
                     {content.length ? content.map((block, index) => {
                       if (block.kind === 'text') {
                         return <ReplyText key={index} text={block.text} />
-                      }
-                      if (block.kind === 'tool') {
-                        return (
-                          <ToolRow
-                            key={index}
-                            name={block.name}
-                            result={block.result}
-                            duration={block.duration}
-                          />
-                        )
                       }
                       return (
                         <CodeBlock
@@ -200,23 +174,16 @@ export function ChatView({
                 )
               })}
 
-          {liveText || liveToolContent.length || hasLiveActivity ? (
+          {liveText || hasLiveActivity ? (
             <AssistantMessage
               name={assistantName}
-              className={!liveText && liveToolContent.length ? 'is-tool-only' : undefined}
-              activity={hasLiveActivity ? liveActivity : undefined}
+              activity={hasLiveActivity ? (
+                <ToolRun tools={liveToolList} activeTool={activeTool} />
+              ) : undefined}
             >
               {liveText ? (
                 <ReplyText text={liveText} streaming />
               ) : null}
-              {liveToolContent.map((tool, index) => (
-                <ToolRow
-                  key={index}
-                  name={tool.name}
-                  result={tool.result}
-                  duration={tool.duration}
-                />
-              ))}
             </AssistantMessage>
           ) : null}
 

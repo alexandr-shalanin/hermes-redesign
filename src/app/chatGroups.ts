@@ -2,25 +2,6 @@ import type { ToolCallSummary } from '../ui/Chat'
 import { isMemoryTool } from '../ui/Chat'
 import type { ChatMessage, MessageBlock } from './data'
 
-export type MessageGroup =
-  | { kind: 'memory'; tools: ToolCallSummary[] }
-  | { kind: 'block'; block: MessageBlock }
-
-/** Fold runs of memory calls into a single quiet line. */
-export function groupMessageBlocks(blocks: MessageBlock[]): MessageGroup[] {
-  const groups: MessageGroup[] = []
-  for (const block of blocks) {
-    if (block.kind === 'tool' && isMemoryTool(block.name)) {
-      const last = groups.at(-1)
-      if (last?.kind === 'memory') last.tools.push(block)
-      else groups.push({ kind: 'memory', tools: [block] })
-      continue
-    }
-    groups.push({ kind: 'block', block })
-  }
-  return groups
-}
-
 export type ToolGroup =
   | { kind: 'memory'; tools: ToolCallSummary[] }
   | { kind: 'tool'; tool: ToolCallSummary }
@@ -39,31 +20,18 @@ export function groupToolCalls(tools: ToolCallSummary[]): ToolGroup[] {
   return groups
 }
 
-/** Memory calls sit above the bubble, so keep them apart from the reply body. */
-export function splitMessageBlocks(blocks: MessageBlock[]): {
-  activity: ToolCallSummary[][]
-  content: MessageBlock[]
+/** One tool run per message: tool calls sit above the reply, text stays in the bubble. */
+export function splitMessageParts(blocks: MessageBlock[]): {
+  tools: ToolCallSummary[]
+  content: Exclude<MessageBlock, { kind: 'tool' }>[]
 } {
-  const activity: ToolCallSummary[][] = []
-  const content: MessageBlock[] = []
-  for (const group of groupMessageBlocks(blocks)) {
-    if (group.kind === 'memory') activity.push(group.tools)
-    else content.push(group.block)
+  const tools: ToolCallSummary[] = []
+  const content: Exclude<MessageBlock, { kind: 'tool' }>[] = []
+  for (const block of blocks) {
+    if (block.kind === 'tool') tools.push(block)
+    else content.push(block)
   }
-  return { activity, content }
-}
-
-export function splitToolCalls(tools: ToolCallSummary[]): {
-  activity: ToolCallSummary[][]
-  content: ToolCallSummary[]
-} {
-  const activity: ToolCallSummary[][] = []
-  const content: ToolCallSummary[] = []
-  for (const group of groupToolCalls(tools)) {
-    if (group.kind === 'memory') activity.push(group.tools)
-    else content.push(group.tool)
-  }
-  return { activity, content }
+  return { tools, content }
 }
 
 /** Tool-only assistant messages render as one quiet line, so fold them into

@@ -1,16 +1,17 @@
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, Brain, Check, ChevronRight, CircleAlert, Images, PanelRight, Paperclip, Pencil, Plus, Square, SquareTerminal, Workflow, Wrench, X } from 'lucide-react'
+import { ArrowDown, Check, CircleAlert, PanelRight, Paperclip, Pencil, Plus, Square, SquareTerminal, Workflow, X } from 'lucide-react'
 import type { ContextUsage } from '../lib/hermes'
 import { getUiScale } from '../lib/useAppearance'
 import type { Wallpaper } from '../lib/useWallpapers'
 import { HermesMark } from '../ui/HermesMark'
-import { AssistantMessage, CodeBlock, CopySwapIcon, isMemoryTool, MemoryActivity, MemoryLine, Streaming, UserMessage } from '../ui/Chat'
+import { AssistantMessage, CodeBlock, CopySwapIcon, Streaming, UserMessage } from '../ui/Chat'
 import { AttachmentChips } from './FileAttachment'
 import { IconButton } from '../ui/IconButton'
 import { ChatActions } from './ChatActions'
 import { ChatComposer } from './ChatComposer'
 import { ChatSearchDialog } from './ChatSearchDialog'
-import { mergeToolOnlyMessages, splitMessageBlocks, splitToolCalls } from './chatGroups'
+import { mergeToolOnlyMessages, splitMessageParts } from './chatGroups'
+import { ToolRun, toolIcon } from './ToolRun'
 import { ContextMeter } from './ContextMeter'
 import { demoContext } from './chatDemo'
 import type { Chat, ChatAttachment, ChatMessage, ChatModel, ChatRun, ChatRunResult, ModelGroup } from './data'
@@ -31,41 +32,6 @@ function ReplyText({ text, streaming }: { text: string; streaming?: boolean }) {
     <Suspense fallback={<div className="chats-markdown chats-markdown-fallback">{text}</div>}>
       <ChatMarkdown text={text} streaming={streaming} />
     </Suspense>
-  )
-}
-
-interface ToolDetailsProps {
-  name: string
-  result?: string
-  duration?: string
-}
-
-function toolIcon(name: string) {
-  if (isMemoryTool(name)) return Brain
-  if (/(?:terminal|shell|command|execute|exec)/i.test(name)) return SquareTerminal
-  if (/(?:image|vision|screenshot)/i.test(name)) return Images
-  if (/(?:edit|patch|write|replace)/i.test(name)) return Pencil
-  return Wrench
-}
-
-function ToolDetails({ name, result, duration }: ToolDetailsProps) {
-  const Icon = toolIcon(name)
-  const label = (
-    <>
-      <Icon size={14} strokeWidth={1.5} />
-      <span className="chats-tool-name">{name}</span>
-      {duration ? <span className="chats-tool-duration">{duration}</span> : null}
-    </>
-  )
-  if (!result) return <div className="chats-tool chats-tool-label">{label}</div>
-  return (
-    <details className="chats-tool">
-      <summary className="chats-tool-label">
-        <ChevronRight className="chats-tool-chevron" size={14} strokeWidth={1.5} />
-        {label}
-      </summary>
-      <div className="chats-tool-result">{result}</div>
-    </details>
   )
 }
 
@@ -182,19 +148,16 @@ const ThreadMessage = memo(function ThreadMessage({
     )
   }
 
-  const { activity, content } = splitMessageBlocks(message.blocks)
+  const { tools, content } = splitMessageParts(message.blocks)
 
   return (
     <AssistantMessage
       name={null}
-      activity={activity.length ? activity.map((tools, index) => (
-        <MemoryLine key={index} tools={tools} />
-      )) : undefined}
+      activity={tools.length ? <ToolRun tools={tools} /> : undefined}
     >
       {message.run ? <FinishedStatus run={message.run} /> : null}
       {content.map((block, index) => {
         if (block.kind === 'text') return <ReplyText key={index} text={block.text} />
-        if (block.kind === 'tool') return <ToolDetails key={index} {...block} />
         return <CodeBlock key={index} language={block.language} code={block.code} />
       })}
       <ReplyActions text={text} time={message.time} />
@@ -224,7 +187,7 @@ interface ChatsViewProps {
   changingModel: boolean
   refreshingModels: boolean
   liveText?: string
-  liveTools?: ToolDetailsProps[]
+  liveTools?: { name: string; result?: string; duration?: string }[]
   draft: string
   attachments: File[]
   onDraftChange: (value: string) => void
@@ -302,8 +265,7 @@ export function ChatsView({
   const prompts = useMemo(() => collectChatPrompts(messages), [messages])
   const topics = useMemo(() => collectChatTopics(prompts), [prompts])
   const shownMessages = useMemo(() => mergeToolOnlyMessages(messages), [messages])
-  const liveSplit = splitToolCalls(liveTools ?? [])
-  const activeMemoryTool = run?.stage === 'Using tool' && run.tool && isMemoryTool(run.tool) ? run.tool : undefined
+  const activeTool = run?.stage === 'Using tool' ? run.tool : undefined
   const activeTopicId = topics.find((topic) => selectedPromptId && topic.promptIds.includes(selectedPromptId))?.id ?? topics.at(-1)?.id
   const usage = useMemo(() => preview ? demoContext(messages, liveText) : context, [preview, context, messages, liveText])
 
@@ -418,23 +380,15 @@ export function ChatsView({
             {run ? (
               <div className="chats-working-turn">
                 <WorkingStatus run={run} />
-                {liveText || liveSplit.content.length || liveSplit.activity.length || activeMemoryTool ? (
+                {liveText || liveTools?.length || activeTool ? (
                   <div className="chats-assistant-in">
                     <AssistantMessage
                       name={null}
-                      activity={liveSplit.activity.length || activeMemoryTool ? (
-                        <>
-                          {liveSplit.activity.map((tools, index) => (
-                            <MemoryLine key={index} tools={tools} />
-                          ))}
-                          {activeMemoryTool ? <MemoryActivity name={activeMemoryTool} /> : null}
-                        </>
+                      activity={liveTools?.length || activeTool ? (
+                        <ToolRun tools={liveTools ?? []} activeTool={activeTool} />
                       ) : undefined}
                     >
                       {liveText ? <ReplyText text={liveText} streaming /> : null}
-                      {liveSplit.content.map((tool, index) => (
-                        <ToolDetails key={index} {...tool} />
-                      ))}
                     </AssistantMessage>
                   </div>
                 ) : null}
