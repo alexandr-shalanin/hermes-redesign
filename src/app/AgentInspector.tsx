@@ -127,132 +127,134 @@ export function AgentInspector({
       aria-label={`${agent.name} details`}
       data-agent={agent.id}
     >
-      <div className="agent-panel-head">
-        <button
-          type="button"
-          className="head-circle"
-          aria-label="Open settings"
-          onClick={onOpenSettings}
-        >
-          <Settings2 size={16} strokeWidth={1.5} />
-        </button>
-        <button
-          type="button"
-          className="head-circle"
-          aria-label="Close agent details"
-          onClick={onClose}
-        >
-          <X size={16} strokeWidth={1.5} />
-        </button>
-      </div>
-
-      <div className="agent-panel-scroll">
-        <div className="agent-panel-hero">
-          <div
-            className={`agent-avatar-stage${editor ? ' is-editing' : ''}`}
+      <div className="agent-panel-inner">
+        <div className="agent-panel-head">
+          <button
+            type="button"
+            className="head-circle"
+            aria-label="Open settings"
+            onClick={onOpenSettings}
           >
-            <button
-              type="button"
-              className="agent-avatar-button"
-              aria-label={`Edit avatar for ${agent.name}`}
-              aria-haspopup="dialog"
-              aria-expanded={Boolean(editor)}
-              onClick={toggleAvatarEditor}
-            >
-              <AgentAvatar
-                agent={agent}
-                status={status}
-                size={104}
-                animated={AGENT_STATUS[status].active}
-                followCursor="panel"
-              />
-              <span className="agent-avatar-veil" aria-hidden="true">
-                <Pencil size={26} strokeWidth={2} />
-              </span>
-            </button>
-          </div>
-
-          <InlineName
-            name={agent.name}
-            onSave={(name) => update({ name })}
-          />
-
-          <div className="agent-tabs" role="tablist" aria-label="Agent details">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'activity'}
-              className={`agent-tab${tab === 'activity' ? ' is-active' : ''}`}
-              onClick={() => setTab('activity')}
-            >
-              Activity
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'library'}
-              className={`agent-tab${tab === 'library' ? ' is-active' : ''}`}
-              onClick={() => setTab('library')}
-            >
-              Library
-            </button>
-          </div>
+            <Settings2 size={16} strokeWidth={1.5} />
+          </button>
+          <button
+            type="button"
+            className="head-circle"
+            aria-label="Close agent details"
+            onClick={onClose}
+          >
+            <X size={16} strokeWidth={1.5} />
+          </button>
         </div>
 
-        <div className="agent-panel-body">
-          {tab === 'activity' ? (
-            <>
-              <div className="agent-panel-section">
-                <InlineField
-                  label="Description"
-                  value={agent.tagline}
-                  placeholder="Add a description"
-                  onSave={(tagline) => update({ tagline })}
+        <div className="agent-panel-scroll">
+          <div className="agent-panel-hero">
+            <div
+              className={`agent-avatar-stage${editor ? ' is-editing' : ''}`}
+            >
+              <button
+                type="button"
+                className="agent-avatar-button"
+                aria-label={`Edit avatar for ${agent.name}`}
+                aria-haspopup="dialog"
+                aria-expanded={Boolean(editor)}
+                onClick={toggleAvatarEditor}
+              >
+                <AgentAvatar
+                  agent={agent}
+                  status={status}
+                  size={104}
+                  animated={AGENT_STATUS[status].active}
+                  followCursor="panel"
                 />
-              </div>
+                <span className="agent-avatar-veil" aria-hidden="true">
+                  <Pencil size={26} strokeWidth={2} />
+                </span>
+              </button>
+            </div>
 
-              <div className="agent-panel-section">
-                <div className="t-eyebrow agent-panel-overline">Status</div>
-                <div className="agent-status-card">
-                  <AgentStatusOrb agent={agent} status={status} size={26} />
-                  <span className="agent-status-copy">
-                    <span className="agent-status-title">
-                      {AGENT_STATUS[status].label}
-                    </span>
-                    <span className="agent-status-sub">
-                      {isWorking(status)
-                        ? 'Working on a task'
-                        : agent.hidden
-                          ? 'Hidden from the sidebar'
-                          : 'Ready for a message'}
-                    </span>
-                  </span>
+            <InlineName
+              name={agent.name}
+              onSave={(name) => update({ name })}
+            />
+
+            <div className="agent-tabs" role="tablist" aria-label="Agent details">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'activity'}
+                className={`agent-tab${tab === 'activity' ? ' is-active' : ''}`}
+                onClick={() => setTab('activity')}
+              >
+                Activity
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'library'}
+                className={`agent-tab${tab === 'library' ? ' is-active' : ''}`}
+                onClick={() => setTab('library')}
+              >
+                Library
+              </button>
+            </div>
+          </div>
+
+          <div className="agent-panel-body">
+            {tab === 'activity' ? (
+              <>
+                <div className="agent-panel-section">
+                  <InlineField
+                    label="Description"
+                    value={agent.tagline}
+                    placeholder="Add a description"
+                    onSave={(tagline) => update({ tagline })}
+                  />
                 </div>
-              </div>
-            </>
-          ) : (
-            <>
-              <label className="field-wrap agent-library-search">
-                <Search size={15} strokeWidth={1.5} />
-                <input
-                  className="field field-sm"
-                  placeholder="Search library"
-                  aria-label="Search agent library"
-                  value={libraryQuery}
-                  onChange={(event) => setLibraryQuery(event.target.value)}
-                />
-              </label>
-              <div className="agent-library-empty">
-                <LibraryBig size={22} strokeWidth={1.4} />
-                <div className="agent-library-title">
-                  {libraryQuery.trim() ? 'Nothing found' : 'No library items yet'}
+
+                <div className="agent-panel-section">
+                  <div className="t-eyebrow agent-panel-overline">Status</div>
+                  <div className="agent-status-card">
+                    <AgentStatusOrb agent={agent} status={status} size={26} />
+                    <span className="agent-status-copy">
+                      <span className="agent-status-title">
+                        {AGENT_STATUS[status].label}
+                      </span>
+                      <span className="agent-status-sub">
+                        {isWorking(status)
+                          ? 'Working on a task'
+                          : agent.hidden
+                            ? 'Hidden from the sidebar'
+                            : 'Ready for a message'}
+                      </span>
+                    </span>
+                  </div>
                 </div>
-                <p>
-                  Files and notes shared with {agent.name} will appear here.
-                </p>
-              </div>
-            </>
-          )}
+              </>
+            ) : (
+              <>
+                <label className="field-wrap agent-library-search">
+                  <Search size={15} strokeWidth={1.5} />
+                  <input
+                    className="field field-sm"
+                    placeholder="Search library"
+                    aria-label="Search agent library"
+                    value={libraryQuery}
+                    onChange={(event) => setLibraryQuery(event.target.value)}
+                  />
+                </label>
+                <div className="agent-library-empty">
+                  <LibraryBig size={22} strokeWidth={1.4} />
+                  <div className="agent-library-title">
+                    {libraryQuery.trim() ? 'Nothing found' : 'No library items yet'}
+                  </div>
+                  <p>
+                    Files and notes shared with {agent.name} will appear here.
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
 

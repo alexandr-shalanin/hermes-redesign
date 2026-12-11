@@ -690,6 +690,7 @@ textarea.field {
 }
 
 .msg-user {
+  position: relative;
   align-self: flex-end;
   max-width: 72%;
   padding: 10px 14px;
@@ -697,6 +698,78 @@ textarea.field {
   background: var(--surface-2);
   color: var(--text-1);
   font-family: var(--font-ui);
+}
+
+.msg-reply-quote {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  margin-bottom: 6px;
+  padding: 5px 9px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-family: var(--font-ui);
+}
+
+.msg-reply-quote-role {
+  overflow: hidden;
+  opacity: 0.75;
+  font-size: 0.6875rem;
+  font-weight: var(--weight-label);
+  line-height: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.msg-reply-quote-text {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.msg-reaction {
+  position: absolute;
+  right: 10px;
+  bottom: -11px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 23px;
+  padding: 0 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-full);
+  background: var(--surface-1);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 16%);
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  line-height: 1;
+  user-select: none;
+  animation: msg-reaction-in 180ms var(--ease) both;
+}
+
+.msg-reaction.is-inline {
+  position: static;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  box-shadow: none;
+  animation: none;
+}
+
+@keyframes msg-reaction-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .tool-row {
@@ -1456,6 +1529,18 @@ textarea.field {
 
 .menu-label {
   padding: 7px 8px 5px;
+}
+
+/* The agent context menu is portaled in place and anchored to the pointer. */
+.chat-menu {
+  position: fixed;
+  inset: auto;
+  z-index: 60;
+  width: min(212px, calc(var(--app-vw) - 16px));
+  min-width: 0;
+  margin: 0;
+  color: var(--text-1);
+  animation: menu-in 140ms var(--ease) both;
 }
 
 .ov-tile {

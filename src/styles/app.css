@@ -1534,6 +1534,7 @@ textarea.settings-yaml {
 }
 
 .msg-blocks {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2220,27 +2221,53 @@ textarea.settings-yaml {
 }
 
 .agent-panel {
+  --agent-panel-width: 384px;
+  --agent-panel-inner-width: var(--agent-panel-width);
+  --agent-panel-motion: 260ms;
+  --agent-panel-ease: cubic-bezier(0.65, 0, 0.35, 1);
   position: relative;
   z-index: 8;
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 384px;
+  width: var(--agent-panel-width);
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   border-left: 1px solid var(--border);
   background: var(--bg-elevated);
-  animation: agent-panel-in var(--dur-3) var(--ease) both;
+  animation: agent-panel-in var(--agent-panel-motion) var(--agent-panel-ease) both;
+}
+
+.agent-panel-inner {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: var(--agent-panel-inner-width);
+  min-width: var(--agent-panel-inner-width);
+  min-height: 0;
+  margin-inline-start: auto;
 }
 
 @keyframes agent-panel-in {
   from {
+    width: 0;
     opacity: 0;
-    transform: translateX(16px);
   }
   to {
+    width: var(--agent-panel-width);
     opacity: 1;
-    transform: none;
+  }
+}
+
+@keyframes agent-panel-out {
+  from {
+    width: var(--agent-panel-width);
+    opacity: 1;
+  }
+  to {
+    width: 0;
+    opacity: 0;
   }
 }
 
@@ -2249,7 +2276,7 @@ textarea.settings-yaml {
   flex: none;
   align-items: center;
   justify-content: space-between;
-  height: 64px;
+  height: 48px;
   padding: 0 16px;
 }
 
@@ -2831,12 +2858,12 @@ textarea.settings-yaml {
   }
 
   .agent-panel {
+    --agent-panel-width: min(384px, calc(var(--app-vw) - 80px));
     position: absolute;
     top: 0;
     right: 0;
     bottom: 0;
     z-index: 35;
-    width: min(384px, calc(var(--app-vw) - 80px));
     box-shadow: -18px 0 48px rgba(0, 0, 0, 0.32);
   }
 
@@ -2847,11 +2874,26 @@ textarea.settings-yaml {
 
 @media (max-width: 560px) {
   .agent-panel {
-    width: 100%;
+    --agent-panel-width: 100%;
+    --agent-panel-inner-width: var(--app-vw);
   }
 
   .agent-panel-scroll {
     padding: 0 16px 24px;
+  }
+}
+
+/* On macOS the inspector's background reaches the transparent title bar and
+   its header buttons line up with the floating agent pill. */
+.desktop-macos .agent-panel {
+  margin-block-start: calc(-1 * var(--desktop-titlebar-height));
+  z-index: 55;
+}
+
+@media (max-width: 1180px) {
+  .desktop-macos .agent-panel {
+    top: calc(-1 * var(--desktop-titlebar-height));
+    margin-block-start: 0;
   }
 }
 
@@ -2904,6 +2946,7 @@ textarea.settings-yaml {
 }
 
 .agent-screen-chat {
+  --agent-bubble-width: min(100%, 38rem);
   position: relative;
   display: flex;
   flex: 1;
@@ -2915,7 +2958,7 @@ textarea.settings-yaml {
 /* Centered agent pill */
 .chat-pill {
   position: absolute;
-  top: 12px;
+  top: 4px;
   left: 50%;
   z-index: 6;
   display: flex;
@@ -2929,6 +2972,13 @@ textarea.settings-yaml {
   box-shadow: var(--pill-shadow);
   color: var(--text-1);
   transform: translateX(-50%);
+}
+
+/* On macOS the native title bar is an overlay. Lift the floating agent pill
+   out of the reserved strip so it sits at the top of the window, not below it. */
+.desktop-macos .chat-pill {
+  top: calc(4px - var(--desktop-titlebar-height));
+  z-index: 55;
 }
 
 .chat-pill-spacer {
@@ -3016,13 +3066,6 @@ textarea.settings-yaml {
   }
 }
 
-@keyframes panel-out {
-  to {
-    opacity: 0;
-    transform: translateX(16px);
-  }
-}
-
 @keyframes dialog-in {
   from {
     opacity: 0;
@@ -3078,7 +3121,7 @@ textarea.settings-yaml {
 }
 
 .agent-panel.is-closing {
-  animation: panel-out 180ms var(--ease) forwards;
+  animation: agent-panel-out var(--agent-panel-motion) var(--agent-panel-ease) forwards;
   pointer-events: none;
 }
 
@@ -3128,13 +3171,16 @@ textarea.settings-yaml {
 }
 
 .app-main {
-  animation: view-in 180ms var(--ease) both;
+  /* `backwards` keeps the first frame from flashing without retaining a
+     stacking context after the animation, so the agent pill can sit above
+     the transparent macOS title bar and stay clickable. */
+  animation: view-in 180ms var(--ease) backwards;
 }
 
 /* Old agent-chat message bubbles. */
 .agent-screen-chat .chat-thread .msg-assistant {
   align-self: flex-start;
-  max-width: 100%;
+  max-width: var(--agent-bubble-width);
 }
 
 .agent-screen-chat .chat-thread .msg-assistant .msg-meta {
@@ -3144,7 +3190,7 @@ textarea.settings-yaml {
 .agent-screen-chat .chat-thread .msg-assistant .msg-blocks {
   align-items: stretch;
   width: fit-content;
-  max-width: 100%;
+  max-width: var(--agent-bubble-width);
   padding: 12px 16px;
   border-radius: 18px;
   background: var(--bubble-assistant);
@@ -3166,11 +3212,14 @@ textarea.settings-yaml {
 
 .agent-screen-chat .chat-thread .msg-user {
   align-self: flex-end;
-  max-width: 80%;
+  max-width: var(--agent-bubble-width);
+  min-width: 0;
   padding: 10px 16px;
   border-radius: 18px;
   background: var(--agent-bubble-bg, var(--bubble-user));
   color: var(--agent-bubble-text, var(--bubble-user-text));
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .agent-screen-chat .chat-thread .msg-user .t-body {

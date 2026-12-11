@@ -1,25 +1,54 @@
 import { useState } from 'react'
-import type { ReactNode } from 'react'
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { Brain, Check, CheckCircle2, ChevronRight, Copy, TriangleAlert, Wrench } from 'lucide-react'
+import type { MessageQuote, MessageReaction } from '../app/data'
+
+function ReactionChip({ reaction }: { reaction: MessageReaction }) {
+  return (
+    <span
+      className="msg-reaction"
+      role="img"
+      aria-label={`${reaction.by === 'assistant' ? 'Agent' : 'You'} reacted with ${reaction.emoji}`}
+    >
+      {reaction.emoji}
+    </span>
+  )
+}
+
+function ReplyQuote({ quote }: { quote: MessageQuote }) {
+  return (
+    <div className="msg-reply-quote">
+      <span className="msg-reply-quote-role">{quote.author}</span>
+      <span className="msg-reply-quote-text" title={quote.excerpt}>{quote.excerpt}</span>
+    </div>
+  )
+}
 
 export function AssistantMessage({
   name = 'Hermes',
   time,
   className,
   activity,
+  reaction,
+  onContextMenu,
   children,
 }: {
   name?: string | null
   time?: string
   className?: string
   activity?: ReactNode
+  reaction?: MessageReaction
+  onContextMenu?: (event: ReactMouseEvent<HTMLDivElement>) => void
   children?: ReactNode
 }) {
+  const hasContent = Boolean(children) || Boolean(reaction)
+
   return (
     <div
       className={`msg-assistant${className ? ` ${className}` : ''}`}
       role={name ? undefined : 'group'}
       aria-label={name ? undefined : 'Assistant reply'}
+      onContextMenu={onContextMenu}
     >
       {name || time ? (
         <div className="msg-meta">
@@ -28,15 +57,34 @@ export function AssistantMessage({
         </div>
       ) : null}
       {activity ? <div className="msg-activity">{activity}</div> : null}
-      {children ? <div className="t-body msg-blocks">{children}</div> : null}
+      {hasContent ? (
+        <div className="t-body msg-blocks">
+          {children}
+          {reaction ? <ReactionChip reaction={reaction} /> : null}
+        </div>
+      ) : null}
     </div>
   )
 }
 
-export function UserMessage({ children, id }: { children: ReactNode; id?: string }) {
+export function UserMessage({
+  children,
+  id,
+  replyTo,
+  reaction,
+  onContextMenu,
+}: {
+  children: ReactNode
+  id?: string
+  replyTo?: MessageQuote
+  reaction?: MessageReaction
+  onContextMenu?: (event: ReactMouseEvent<HTMLDivElement>) => void
+}) {
   return (
-    <div className="msg-user" id={id}>
+    <div className="msg-user" id={id} onContextMenu={onContextMenu}>
+      {replyTo ? <ReplyQuote quote={replyTo} /> : null}
       <div className="t-body">{children}</div>
+      {reaction ? <ReactionChip reaction={reaction} /> : null}
     </div>
   )
 }

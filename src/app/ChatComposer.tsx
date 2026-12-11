@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronDown, Mic, Paperclip, Square, Workflow } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, Mic, Paperclip, Reply, Square, Workflow, X } from 'lucide-react'
 import { AttachmentChips } from './FileAttachment'
 import { useChatDictation } from './useChatDictation'
 import { ORCHESTRATOR_PROVIDER } from './data'
-import type { ChatAttachment, ChatModel, ModelGroup } from './data'
+import type { ChatAttachment, ChatModel, MessageQuote, ModelGroup } from './data'
 
 const FILE_LIMIT = 10
 const FILE_LIMIT_BYTES = 10 * 1024 * 1024
@@ -206,6 +206,8 @@ interface ChatComposerProps {
   autoFocus: boolean
   pending: boolean
   stopping: boolean
+  replyTo?: MessageQuote
+  onCancelReply?: () => void
   onModelChange: (choice: ChatModel) => void
   onRefreshModels?: () => void
   onSend: (text: string) => void
@@ -230,6 +232,8 @@ export function ChatComposer({
   autoFocus,
   pending,
   stopping,
+  replyTo,
+  onCancelReply,
   onModelChange,
   onRefreshModels,
   onSend,
@@ -251,6 +255,10 @@ export function ChatComposer({
     textarea.style.height = 'auto'
     textarea.style.height = `${Math.min(textarea.scrollHeight, 144)}px`
   }, [value])
+
+  useEffect(() => {
+    if (replyTo) inputRef.current?.focus()
+  }, [replyTo])
 
   function addFiles(files: FileList | File[]) {
     let error = ''
@@ -310,6 +318,23 @@ export function ChatComposer({
         }
       }}
     >
+      {replyTo ? (
+        <div className="chats-reply-draft">
+          <Reply size={14} strokeWidth={1.6} aria-hidden="true" />
+          <span className="chats-reply-draft-text" title={replyTo.excerpt}>
+            “{replyTo.excerpt}”
+          </span>
+          <button
+            type="button"
+            className="chats-reply-draft-close"
+            aria-label="Cancel reply"
+            title="Cancel reply"
+            onClick={onCancelReply}
+          >
+            <X size={13} strokeWidth={1.7} />
+          </button>
+        </div>
+      ) : null}
       {showAttachments ? (
         <AttachmentChips
           items={attachments.map((file) => ({
@@ -332,7 +357,7 @@ export function ChatComposer({
         value={value}
         autoFocus={autoFocus}
         aria-label="Message"
-        placeholder="Ask anything…"
+        placeholder={replyTo ? 'Reply…' : 'Ask anything…'}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {

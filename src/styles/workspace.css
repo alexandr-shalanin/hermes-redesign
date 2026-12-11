@@ -251,6 +251,18 @@
   display: none;
 }
 
+/* Paint the panel (and its left border) above the transparent macOS title bar
+   so the border runs unbroken to the top edge. The content starts below the
+   bar, like the left sidebar and the chat header. */
+.desktop-macos .chat-workspace {
+  position: relative;
+  z-index: 55;
+}
+
+.desktop-macos .workspace-inner {
+  padding-block-start: var(--desktop-titlebar-height);
+}
+
 @media (max-width: 1120px) {
   .chat-workspace,
   .chat-workspace[data-open="true"] {
@@ -273,5 +285,10 @@
     z-index: 25;
     display: block;
     background: rgb(0 0 0 / 28%);
+  }
+
+  .desktop-macos .chat-workspace {
+    position: absolute;
+    z-index: 55;
   }
 }

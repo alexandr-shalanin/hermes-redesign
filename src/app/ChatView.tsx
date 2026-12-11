@@ -14,8 +14,9 @@ import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
 import { mergeToolOnlyMessages, splitMessageParts } from './chatGroups'
+import { MessageMenu, useMessageMenu } from './MessageMenu'
 import { ToolRun } from './ToolRun'
-import type { Agent, ChatMessage, ChatModel, ModelGroup } from './data'
+import type { Agent, ChatMessage, ChatModel, MessageQuote, MessageReaction, ModelGroup } from './data'
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 
@@ -40,9 +41,11 @@ interface ChatViewProps {
   liveText?: string
   liveTools?: { name: string; result?: string; duration?: string }[]
   activeTool?: string
+  reactions?: Record<string, MessageReaction>
+  onReactMessage?: (id: string, emoji: string) => void
   onOpenAgent?: () => void
   onModelChange?: (model: string) => void
-  onSend: (text: string) => void
+  onSend: (text: string, replyTo?: MessageQuote) => void
   onStop?: () => void
 }
 
@@ -59,6 +62,8 @@ export function ChatView({
   liveText,
   liveTools,
   activeTool,
+  reactions,
+  onReactMessage,
   onOpenAgent,
   onModelChange,
   onSend,
@@ -68,6 +73,8 @@ export function ChatView({
   const assistantName = agent?.name ?? 'Hermes'
   const [draft, setDraft] = useState('')
   const [attachments, setAttachments] = useState<File[]>([])
+  const [replyTo, setReplyTo] = useState<MessageQuote>()
+  const messageMenu = useMessageMenu()
   const bubbleTone = agentChat && agent
     ? (agentBubbleTone(agent.mascot.color) as CSSProperties)
     : undefined
@@ -139,7 +146,12 @@ export function ChatView({
               {shownMessages.map((message) => {
                 if (message.role === 'user') {
                   return (
-                    <UserMessage key={message.id}>
+                    <UserMessage
+                      key={message.id}
+                      replyTo={message.replyTo}
+                      reaction={reactions?.[message.id]}
+                      onContextMenu={(event) => messageMenu.open(event, message)}
+                    >
                       {message.blocks
                         .map((block) =>
                           block.kind === 'text' ? block.text : '',
@@ -157,6 +169,8 @@ export function ChatView({
                     name={assistantName}
                     time={message.time}
                     activity={tools.length ? <ToolRun tools={tools} /> : undefined}
+                    reaction={reactions?.[message.id]}
+                    onContextMenu={(event) => messageMenu.open(event, message)}
                   >
                     {content.length ? content.map((block, index) => {
                       if (block.kind === 'text') {
@@ -226,13 +240,16 @@ export function ChatView({
             autoFocus={false}
             pending={pending}
             stopping={false}
+            replyTo={replyTo}
+            onCancelReply={() => setReplyTo(undefined)}
             onModelChange={(choice) => onModelChange?.(choice.id)}
             onSend={(text) => {
               const next = text.trim()
               if (!next) return
-              onSend(next)
+              onSend(next, replyTo)
               setDraft('')
               setAttachments([])
+              setReplyTo(undefined)
             }}
             onStop={() => onStop?.()}
           />
@@ -241,6 +258,15 @@ export function ChatView({
           </div>
         </div>
       </div>
+
+      <MessageMenu
+        state={messageMenu.state}
+        assistantName={assistantName}
+        reaction={messageMenu.state ? reactions?.[messageMenu.state.message.id] : undefined}
+        onReact={(message, emoji) => onReactMessage?.(message.id, emoji)}
+        onReply={setReplyTo}
+        onClose={messageMenu.close}
+      />
     </>
   )
 }

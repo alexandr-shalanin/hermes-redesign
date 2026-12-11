@@ -11,7 +11,7 @@ import {
   PROJECTS,
   THREADS,
 } from './data'
-import type { Agent, Chat, ChatAttachment, ChatMessage, ChatModel, ChatRun, ChatRunResult, MessageBlock, ModelGroup, Project } from './data'
+import type { Agent, Chat, ChatAttachment, ChatMessage, ChatModel, ChatRun, ChatRunResult, MessageBlock, MessageQuote, MessageReaction, ModelGroup, Project } from './data'
 import { AppNavigation } from './AppRail'
 import type { AppTab } from './AppRail'
 import { ChatsSidebar } from './ChatsSidebar'
@@ -72,6 +72,7 @@ const LEGACY_SERVER_KEY = 'hermes-server'
 const SESSION_PROJECT_KEY = 'hermes-session-projects'
 const PROJECT_PROFILES_KEY = 'hermes-project-profiles'
 const SESSION_PROFILES_KEY = 'hermes-session-profiles'
+const MESSAGE_REACTIONS_KEY = 'hermes-message-reactions'
 const DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 const DEFAULT_SERVER = 'http://127.0.0.1:9119'
 const PROXY_TARGET = typeof __HERMES_PROXY_TARGET__ === 'string' ? __HERMES_PROXY_TARGET__ : ''
@@ -81,6 +82,13 @@ const ENV_TOKEN = !DESKTOP && typeof __HERMES_DEFAULT_TOKEN__ === 'string' ? __H
 const USE_DEMO = !DESKTOP
 const DRAFT_ID = '__draft__'
 const DRAFT_CHAT: Chat = { id: DRAFT_ID, title: 'New chat', time: '' }
+/** Keep in sync with --agent-panel-motion in app.css (plus a small buffer). */
+const INSPECTOR_CLOSE_MS = 280
+
+interface ReactionHint {
+  emoji: string
+  reactionOnly: boolean
+}
 
 interface ChatTurn extends ChatRun {
   chatId: string
@@ -94,6 +102,62 @@ interface ChatTurn extends ChatRun {
   runtime?: string
   dispatched: boolean
   timer?: number
+  reaction?: ReactionHint
+}
+
+/** A thanks with nothing after it can be answered with a reaction alone. */
+const GRATITUDE_RE = /^(?:ок(?:ей)?|ok(?:ay)?|хорошо|ладно|отлично|супер|great|cool|большое|огромное)?[\s,!.…—-]*(?:спасибо|благодарю|спс|thanks|thank\s+you|thx|ty)(?:\s+(?:тебе|вам|большое|огромное|за\s+помощь|за\s+всё|за\s+все|за\s+ответ))?[\s!.,…)]*$/i
+
+/** Winning something deserves a reaction even when a reply follows. */
+const CELEBRATION_RE = /(?:\ba\s*\+|\bа\s*\+|\bура\b|\bпобеда\b|\bвыиграл(?:а)?\b|\bсдал(?:а)?\b|\bзащитил(?:а)?\b|\bполучил(?:а)?\s+(?:оффер|работу|повышение|a\s*\+|пят[её]рку|награду|приз)|\bзарелизил(?:а)?\b|\bвыпустил(?:а)?\s+(?:релиз|версию)|\bзапустил(?:а)?\s+(?:релиз|версию|проект)|\bпромоут\b|\bpromoted\b)/i
+
+function stableBucket(value: string) {
+  let hash = 0
+  for (let index = 0; index < value.length; index++) {
+    hash = (hash * 31 + value.charCodeAt(index)) | 0
+  }
+  return Math.abs(hash) % 100
+}
+
+/** Reactions are occasional on purpose: the same message gets a stable answer. */
+function assistantReactionFor(text: string, seed: string): ReactionHint | null {
+  const value = text.trim()
+  if (!value) return null
+  const bucket = stableBucket(seed)
+  if (GRATITUDE_RE.test(value)) {
+    if (bucket >= 60) return null
+    return { emoji: bucket % 2 ? '❤️' : '👍', reactionOnly: true }
+  }
+  if (CELEBRATION_RE.test(value)) {
+    if (bucket >= 90) return null
+    return { emoji: '🔥', reactionOnly: false }
+  }
+  return null
+}
+
+function readMessageReactions(): Record<string, MessageReaction> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(MESSAGE_REACTIONS_KEY) ?? 'null') as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    return Object.fromEntries(
+      Object.entries(parsed).flatMap(([id, value]) => {
+        if (!value || typeof value !== 'object') return []
+        const { emoji, by } = value as { emoji?: unknown; by?: unknown }
+        if (typeof emoji !== 'string' || (by !== 'user' && by !== 'assistant')) return []
+        return [[id, { emoji, by }] as const]
+      }),
+    )
+  } catch {
+    return {}
+  }
+}
+
+function writeMessageReactions(value: Record<string, MessageReaction>) {
+  try {
+    localStorage.setItem(MESSAGE_REACTIONS_KEY, JSON.stringify(value))
+  } catch {
+    /* storage may be unavailable */
+  }
 }
 
 interface ModelConfirmation {
@@ -489,6 +553,7 @@ export function Workbench() {
     Object.fromEntries(AGENTS.map((agent) => [agent.id, agent.initialStatus])),
   )
   const [chatModels, setChatModels] = useState<Record<string, string>>({})
+  const [messageReactions, setMessageReactions] = useState<Record<string, MessageReaction>>(readMessageReactions)
   const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({})
   const [chatFiles, setChatFiles] = useState<Record<string, File[]>>({})
   const [chatModelPicks, setChatModelPicks] = useState<Record<string, ChatModel>>({})
@@ -1285,7 +1350,7 @@ export function Workbench() {
       setInspectorAgentId(null)
       setInspectorClosing(false)
       inspectorTimer.current = 0
-    }, 180)
+    }, INSPECTOR_CLOSE_MS)
   }
 
   function toggleAgentEditor(id: string) {
@@ -2050,11 +2115,33 @@ export function Workbench() {
     setDeleteTarget(null)
   }
 
+  function setMessageReaction(id: string, reaction?: MessageReaction) {
+    setMessageReactions((current) => {
+      if (!reaction && !(id in current)) return current
+      const next = { ...current }
+      if (reaction) next[id] = reaction
+      else delete next[id]
+      writeMessageReactions(next)
+      return next
+    })
+  }
+
+  function toggleMessageReaction(id: string, emoji: string) {
+    setMessageReactions((current) => {
+      const next = { ...current }
+      if (next[id]?.by === 'user' && next[id]?.emoji === emoji) delete next[id]
+      else next[id] = { emoji, by: 'user' }
+      writeMessageReactions(next)
+      return next
+    })
+  }
+
   function beginTurn(
     chatId: string,
     text: string,
     files: File[],
     threadKey = 'chat:' + chatId,
+    replyTo?: MessageQuote,
   ): ChatTurn {
     const turn: ChatTurn = {
       chatId,
@@ -2069,6 +2156,7 @@ export function Workbench() {
           size: file.size,
           file,
         })),
+        replyTo,
       },
       files,
       orchestrating: selectedModel.provider === ORCHESTRATOR_PROVIDER,
@@ -2077,6 +2165,14 @@ export function Workbench() {
       startedAt: performance.now(),
       stage: 'Preparing',
       dispatched: false,
+    }
+    turn.reaction = assistantReactionFor(text, turn.userMessage.id) ?? undefined
+    if (turn.reaction) {
+      const hint = turn.reaction
+      const timer = window.setTimeout(() => {
+        setMessageReaction(turn.userMessage.id, { emoji: hint.emoji, by: 'assistant' })
+      }, 850)
+      timers.current.push(timer)
     }
     setChatDraft(chatId, '')
     setChatAttachments(chatId, [])
@@ -2238,10 +2334,10 @@ export function Workbench() {
     }
   }
 
-  function sendChat(text: string, files: File[]) {
+  function sendChat(text: string, files: File[], replyTo?: MessageQuote) {
     if (turnRef.current || changingModel === activeChat.id || (!text && !files.length)) return
     setChatActionError('')
-    const turn = beginTurn(activeChat.id, text, files)
+    const turn = beginTurn(activeChat.id, text, files, undefined, replyTo)
     if (live) {
       void sendLiveTurn(turn, text, chatModelPicks[activeChat.id])
       return
@@ -2265,6 +2361,15 @@ export function Workbench() {
       }
       setChatModelPicks((current) => ({ ...current, [id]: selectedModel }))
       moveDraftThread(turn, id)
+    }
+    if (turn.reaction?.reactionOnly && !turn.files.length) {
+      // A closing thank-you can be acknowledged with a reaction alone.
+      turn.timer = window.setTimeout(() => {
+        if (turnRef.current !== turn) return
+        turnRef.current = null
+        setChatTurn(null)
+      }, 900)
+      return
     }
     playPreviewTurn(turn)
   }
@@ -2298,7 +2403,7 @@ export function Workbench() {
     }
   }
 
-  async function startAgentProfileTurn(text: string, key: string) {
+  async function startAgentProfileTurn(text: string, key: string, replyTo?: MessageQuote) {
     if (!endpoint) {
       setChatActionError('No server is connected.')
       return
@@ -2327,7 +2432,7 @@ export function Workbench() {
       setThreads((current) => ({ ...current, [key]: [] }))
       setAgentSessionId(id)
 
-      const turn = beginTurn(id, text, [], key)
+      const turn = beginTurn(id, text, [], key, replyTo)
       turn.profile = AGENT_PROFILE_NAME
       void sendLiveTurn(turn, text)
       void refreshRoster(endpoint)
@@ -2336,12 +2441,12 @@ export function Workbench() {
     }
   }
 
-  function sendAgent(text: string) {
+  function sendAgent(text: string, replyTo?: MessageQuote) {
     const key = threadKey
     if (live) {
       if (turnRef.current || agentStartingRef.current) return
       if (agentSessionId && agentProfileForSession(agentSessionId) === AGENT_PROFILE_NAME) {
-        const turn = beginTurn(agentSessionId, text, [], key)
+        const turn = beginTurn(agentSessionId, text, [], key, replyTo)
         turn.profile = AGENT_PROFILE_NAME
         void sendLiveTurn(turn, text)
         return
@@ -2349,7 +2454,7 @@ export function Workbench() {
       // First agent message (or an old default-profile session): start a session
       // under the agent-only profile so chats keep the default behaviour.
       agentStartingRef.current = true
-      void startAgentProfileTurn(text, key).finally(() => {
+      void startAgentProfileTurn(text, key, replyTo).finally(() => {
         agentStartingRef.current = false
       })
       return
@@ -2359,6 +2464,7 @@ export function Workbench() {
       id: key + '-u-' + Date.now(),
       role: 'user',
       blocks: [{ kind: 'text', text }],
+      replyTo,
     }
 
     setThreads((current) => ({
@@ -2367,6 +2473,22 @@ export function Workbench() {
     }))
     setPendingKey(key)
     updateAgentStatus(statusAgentId, 'thinking')
+
+    const reaction = assistantReactionFor(text, userMessage.id)
+    if (reaction) {
+      const reactionTimer = window.setTimeout(() => {
+        setMessageReaction(userMessage.id, { emoji: reaction.emoji, by: 'assistant' })
+      }, 650)
+      timers.current.push(reactionTimer)
+    }
+    if (reaction?.reactionOnly) {
+      const settleTimer = window.setTimeout(() => {
+        setPendingKey((current) => (current === key ? null : current))
+        updateAgentStatus(statusAgentId, 'done')
+      }, 950)
+      timers.current.push(settleTimer)
+      return
+    }
 
     const composingTimer = window.setTimeout(() => {
       updateAgentStatus(statusAgentId, 'composing')
@@ -2630,6 +2752,8 @@ export function Workbench() {
             refreshingModels={refreshingModels}
             liveText={activeChatTurn?.text}
             liveTools={activeChatTurn?.tools}
+            reactions={messageReactions}
+            onReactMessage={toggleMessageReaction}
             sidebarOpen={sidebarVisible}
             workspaceOpen={workspaceOpen}
             searchOpen={searchOpen}
@@ -2656,7 +2780,7 @@ export function Workbench() {
             }}
             onModelChange={(choice) => void pickChatModel(activeChat.id, choice)}
             onRefreshModels={live ? () => void refreshModelCatalog() : undefined}
-            onSend={(text) => sendChat(text, chatFiles[activeChat.id] ?? [])}
+            onSend={(text, replyTo) => sendChat(text, chatFiles[activeChat.id] ?? [], replyTo)}
             onStop={() => void stopChat()}
             onOpenAttachment={openAttachment}
           />
@@ -2674,6 +2798,8 @@ export function Workbench() {
                 liveText={activeAgentTurn?.text}
                 liveTools={activeAgentTurn?.tools}
                 activeTool={activeAgentTurn?.stage === 'Using tool' ? activeAgentTurn.tool : undefined}
+                reactions={messageReactions}
+                onReactMessage={toggleMessageReaction}
                 model={model}
                 modelGroups={modelGroups}
                 modelNote={
@@ -2697,7 +2823,7 @@ export function Workbench() {
                   }
                   setChatModels((current) => ({ ...current, [threadKey]: id }))
                 }}
-                onSend={sendAgent}
+                onSend={(text, replyTo) => sendAgent(text, replyTo)}
                 onStop={() => void stopChat()}
               />
             </div>

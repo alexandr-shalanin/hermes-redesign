@@ -1,4 +1,5 @@
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { MouseEvent as ReactMouseEvent } from 'react'
 import { ArrowDown, Check, CircleAlert, PanelRight, Paperclip, Pencil, Plus, Square, SquareTerminal, Workflow, X } from 'lucide-react'
 import type { ContextUsage } from '../lib/hermes'
 import { getUiScale } from '../lib/useAppearance'
@@ -11,10 +12,11 @@ import { ChatActions } from './ChatActions'
 import { ChatComposer } from './ChatComposer'
 import { ChatSearchDialog } from './ChatSearchDialog'
 import { mergeToolOnlyMessages, splitMessageParts } from './chatGroups'
+import { MessageMenu, useMessageMenu } from './MessageMenu'
 import { ToolRun, toolIcon } from './ToolRun'
 import { ContextMeter } from './ContextMeter'
 import { demoContext } from './chatDemo'
-import type { Chat, ChatAttachment, ChatMessage, ChatModel, ChatRun, ChatRunResult, ModelGroup } from './data'
+import type { Chat, ChatAttachment, ChatMessage, ChatModel, MessageQuote, MessageReaction, ChatRun, ChatRunResult, ModelGroup } from './data'
 import { collectChatPrompts, collectChatTopics, TopicRail } from './PromptNavigation'
 import { WallpaperImage } from './WallpaperImage'
 
@@ -35,7 +37,15 @@ function ReplyText({ text, streaming }: { text: string; streaming?: boolean }) {
   )
 }
 
-function ReplyActions({ text = '', time }: { text?: string; time?: string }) {
+function ReplyActions({
+  text = '',
+  time,
+  reaction,
+}: {
+  text?: string
+  time?: string
+  reaction?: MessageReaction
+}) {
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
   const timer = useRef(0)
@@ -55,10 +65,19 @@ function ReplyActions({ text = '', time }: { text?: string; time?: string }) {
     }
   }
 
-  if (!text && !time) return null
+  if (!text && !time && !reaction) return null
 
   return (
     <div className="chats-reply-actions">
+      {reaction ? (
+        <span
+          className="msg-reaction is-inline"
+          role="img"
+          aria-label={`${reaction.by === 'assistant' ? 'Agent' : 'You'} reacted with ${reaction.emoji}`}
+        >
+          {reaction.emoji}
+        </span>
+      ) : null}
       {text ? (
         <IconButton
           small
@@ -118,10 +137,14 @@ function FinishedStatus({ run }: { run: ChatRunResult }) {
 
 const ThreadMessage = memo(function ThreadMessage({
   message,
+  reaction,
   onOpenAttachment,
+  onOpenMenu,
 }: {
   message: ChatMessage
+  reaction?: MessageReaction
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
+  onOpenMenu?: (event: ReactMouseEvent<HTMLDivElement>, message: ChatMessage) => void
 }) {
   const text = message.blocks
     .map((block) => block.kind === 'text' ? block.text : block.kind === 'code' ? block.code : '')
@@ -130,7 +153,12 @@ const ThreadMessage = memo(function ThreadMessage({
 
   if (message.role === 'user') {
     return (
-      <UserMessage id={`chat-prompt-${message.id}`}>
+      <UserMessage
+        id={`chat-prompt-${message.id}`}
+        replyTo={message.replyTo}
+        reaction={reaction}
+        onContextMenu={onOpenMenu ? (event) => onOpenMenu(event, message) : undefined}
+      >
         {message.attachments?.length ? (
           <AttachmentChips items={message.attachments} onOpen={onOpenAttachment} />
         ) : null}
@@ -140,10 +168,10 @@ const ThreadMessage = memo(function ThreadMessage({
   }
   if (message.error) {
     return (
-      <div>
+      <div onContextMenu={onOpenMenu ? (event) => onOpenMenu(event, message) : undefined}>
         {message.run ? <FinishedStatus run={message.run} /> : null}
         <div className="chats-error" role="alert"><CircleAlert size={16} />{text}</div>
-        <ReplyActions time={message.time} />
+        <ReplyActions time={message.time} reaction={reaction} />
       </div>
     )
   }
@@ -154,13 +182,14 @@ const ThreadMessage = memo(function ThreadMessage({
     <AssistantMessage
       name={null}
       activity={tools.length ? <ToolRun tools={tools} /> : undefined}
+      onContextMenu={onOpenMenu ? (event) => onOpenMenu(event, message) : undefined}
     >
       {message.run ? <FinishedStatus run={message.run} /> : null}
       {content.map((block, index) => {
         if (block.kind === 'text') return <ReplyText key={index} text={block.text} />
         return <CodeBlock key={index} language={block.language} code={block.code} />
       })}
-      <ReplyActions text={text} time={message.time} />
+      <ReplyActions text={text} time={message.time} reaction={reaction} />
     </AssistantMessage>
   )
 })
@@ -188,6 +217,8 @@ interface ChatsViewProps {
   refreshingModels: boolean
   liveText?: string
   liveTools?: { name: string; result?: string; duration?: string }[]
+  reactions?: Record<string, MessageReaction>
+  onReactMessage?: (id: string, emoji: string) => void
   draft: string
   attachments: File[]
   onDraftChange: (value: string) => void
@@ -206,7 +237,7 @@ interface ChatsViewProps {
   onRetryHistory: () => void
   onModelChange: (model: ChatModel) => void
   onRefreshModels?: () => void
-  onSend: (text: string) => void
+  onSend: (text: string, replyTo?: MessageQuote) => void
   onStop: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
@@ -234,6 +265,8 @@ export function ChatsView({
   refreshingModels,
   liveText,
   liveTools,
+  reactions,
+  onReactMessage,
   draft,
   attachments,
   onDraftChange,
@@ -262,6 +295,8 @@ export function ChatsView({
   const [awayFromLatest, setAwayFromLatest] = useState(false)
   const [hasOverflow, setHasOverflow] = useState(false)
   const [selectedPromptId, setSelectedPromptId] = useState<string>()
+  const [replyTo, setReplyTo] = useState<MessageQuote>()
+  const messageMenu = useMessageMenu()
   const prompts = useMemo(() => collectChatPrompts(messages), [messages])
   const topics = useMemo(() => collectChatTopics(prompts), [prompts])
   const shownMessages = useMemo(() => mergeToolOnlyMessages(messages), [messages])
@@ -374,7 +409,13 @@ export function ChatsView({
             ) : null}
 
             {shownMessages.map((message) => (
-              <ThreadMessage key={message.id} message={message} onOpenAttachment={onOpenAttachment} />
+              <ThreadMessage
+                key={message.id}
+                message={message}
+                reaction={reactions?.[message.id]}
+                onOpenAttachment={onOpenAttachment}
+                onOpenMenu={messageMenu.open}
+              />
             ))}
 
             {run ? (
@@ -431,12 +472,15 @@ export function ChatsView({
             pending={pending}
             stopping={run?.stage === 'Stopping'}
             blocked={busyElsewhere || loadingHistory || Boolean(historyError)}
+            replyTo={replyTo}
+            onCancelReply={() => setReplyTo(undefined)}
             onModelChange={onModelChange}
             onRefreshModels={onRefreshModels}
             onStop={onStop}
             onSend={(text) => {
               jumpToLatest()
-              onSend(text)
+              onSend(text, replyTo)
+              setReplyTo(undefined)
             }}
             onOpenAttachment={onOpenAttachment}
           />
@@ -458,6 +502,15 @@ export function ChatsView({
           onNewChat={onNewChat}
         />
       ) : null}
+
+      <MessageMenu
+        state={messageMenu.state}
+        assistantName="Hermes"
+        reaction={messageMenu.state ? reactions?.[messageMenu.state.message.id] : undefined}
+        onReact={(message, emoji) => onReactMessage?.(message.id, emoji)}
+        onReply={setReplyTo}
+        onClose={messageMenu.close}
+      />
     </>
   )
 }

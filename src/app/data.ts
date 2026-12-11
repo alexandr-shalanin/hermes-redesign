@@ -139,12 +139,25 @@ export interface ChatAttachment {
   file?: File
 }
 
+export interface MessageQuote {
+  id: string
+  role: 'user' | 'assistant'
+  author: string
+  excerpt: string
+}
+
+export interface MessageReaction {
+  emoji: string
+  by: 'user' | 'assistant'
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   time?: string
   error?: boolean
   attachments?: ChatAttachment[]
+  replyTo?: MessageQuote
   run?: ChatRunResult
   blocks: MessageBlock[]
 }
