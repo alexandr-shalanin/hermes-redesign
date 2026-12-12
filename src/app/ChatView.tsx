@@ -229,6 +229,7 @@ export function ChatView({
             model={chatModel}
             modelGroups={modelGroups ?? []}
             showOrchestrator={false}
+            showModel={false}
             changingModel={false}
             refreshingModels={false}
             blocked={pending || busyElsewhere}

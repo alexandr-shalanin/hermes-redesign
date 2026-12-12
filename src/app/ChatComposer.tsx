@@ -200,6 +200,7 @@ interface ChatComposerProps {
   modelGroups: ModelGroup[]
   showOrchestrator?: boolean
   showAttachments?: boolean
+  showModel?: boolean
   changingModel: boolean
   refreshingModels: boolean
   blocked: boolean
@@ -226,6 +227,7 @@ export function ChatComposer({
   modelGroups,
   showOrchestrator = true,
   showAttachments = true,
+  showModel = true,
   changingModel,
   refreshingModels,
   blocked,
@@ -377,15 +379,17 @@ export function ChatComposer({
             <Paperclip size={17} strokeWidth={1.6} />
           </button>
         ) : null}
-        <ModelPicker
-          model={model}
-          groups={modelGroups}
-          disabled={changingModel || pending}
-          refreshing={refreshingModels}
-          showOrchestrator={showOrchestrator}
-          onChange={onModelChange}
-          onRefresh={onRefreshModels}
-        />
+        {showModel ? (
+          <ModelPicker
+            model={model}
+            groups={modelGroups}
+            disabled={changingModel || pending}
+            refreshing={refreshingModels}
+            showOrchestrator={showOrchestrator}
+            onChange={onModelChange}
+            onRefresh={onRefreshModels}
+          />
+        ) : null}
         <span className="chats-composer-spacer" />
         {voice.state !== 'idle' ? (
           <span className="chats-voice-state" role="status">

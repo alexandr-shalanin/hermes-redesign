@@ -740,7 +740,7 @@ textarea.field {
   min-width: 28px;
   height: 23px;
   padding: 0 7px 1px;
-  border: 1px solid var(--border-strong);
+  border: 0;
   border-radius: var(--r-full);
   background: var(--surface-1);
   color: var(--text-1);
@@ -755,18 +755,14 @@ textarea.field {
 .msg-reaction-emoji {
   display: block;
   line-height: 1;
-  transform: translateY(-0.5px);
 }
 
 .msg-reaction.is-removable {
   cursor: pointer;
-  transition:
-    background-color var(--dur-1) var(--ease),
-    border-color var(--dur-1) var(--ease);
+  transition: background-color var(--dur-1) var(--ease);
 }
 
 .msg-reaction.is-removable:hover {
-  border-color: var(--border-strong);
   background: color-mix(in srgb, var(--surface-1) 82%, var(--text-1) 18%);
 }
 
@@ -786,26 +782,22 @@ textarea.field {
 @keyframes msg-reaction-out {
   0% {
     opacity: 1;
-    transform: none;
+    transform: translateY(0);
   }
   100% {
     opacity: 0;
-    transform: translateY(2px) scale(0.72);
+    transform: translateY(2px);
   }
 }
 
 @keyframes msg-reaction-in {
   0% {
     opacity: 0;
-    transform: translateY(2px) scale(0.72);
-  }
-  70% {
-    opacity: 1;
-    transform: translateY(0) scale(1.08);
+    transform: translateY(2px);
   }
   100% {
     opacity: 1;
-    transform: none;
+    transform: translateY(0);
   }
 }
 

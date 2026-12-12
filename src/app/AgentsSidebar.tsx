@@ -134,7 +134,7 @@ export function AgentsSidebar({
             agent={agent}
             status={status}
             size={40}
-            followCursor="row"
+            followCursor={working ? undefined : 'row'}
           />
           <span className="agent-item-main">
             <span className="agent-name">{agent.name}</span>
