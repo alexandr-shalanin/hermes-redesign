@@ -2208,3 +2208,64 @@ textarea.field {
     transform: translateY(6px) scale(0.94);
   }
 }
+
+/* Loading placeholder for conversations fetched from the server. */
+.chat-loading {
+  display: flex;
+  gap: 12px;
+  width: min(100%, 520px);
+  padding: 18px 0 26px;
+  animation: chat-loading-in 160ms var(--ease) both;
+}
+
+.chat-loading-avatar {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  animation: chat-loading-pulse 1.6s ease-in-out infinite;
+}
+
+.chat-loading-copy {
+  display: grid;
+  flex: 1;
+  gap: 9px;
+  padding-top: 3px;
+}
+
+.chat-loading-line {
+  height: 10px;
+  border-radius: var(--r-full);
+  background: linear-gradient(
+      90deg,
+      var(--surface-2) 20%,
+      var(--surface-3) 45%,
+      var(--surface-2) 70%
+    )
+    100% 0 / 250% 100%;
+  animation: chat-loading-shimmer 1.8s linear infinite;
+}
+
+.chat-loading-line.is-wide {
+  width: 82%;
+}
+
+.chat-loading-line.is-short {
+  width: 48%;
+}
+
+@keyframes chat-loading-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes chat-loading-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0% 0; }
+}
+
+@keyframes chat-loading-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}

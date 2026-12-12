@@ -795,6 +795,7 @@ export function Workbench() {
   const [workspaceFiles, setWorkspaceFiles] = useState<Record<string, WorkspaceFile[]>>({})
   const [workspacePreviews, setWorkspacePreviews] = useState<Record<string, string>>({})
   const [chatTurns, setChatTurns] = useState<Record<string, ChatTurn>>({})
+  const [historyLoading, setHistoryLoading] = useState<Record<string, boolean>>({})
   const [historyError, setHistoryError] = useState<{ id: string; message: string } | null>(null)
   const [historyAttempt, setHistoryAttempt] = useState(0)
 
@@ -1559,6 +1560,7 @@ export function Workbench() {
       }
       turnsRef.current.clear()
       setChatTurns({})
+      setHistoryLoading({})
       setChatModelPicks({})
       setAgents(storedAgents())
       setAgentMeta({})
@@ -1667,6 +1669,9 @@ export function Workbench() {
     if (historyLoadedRef.current.has(historyKey)) return
     let cancelled = false
     setHistoryError(null)
+    setHistoryLoading((current) =>
+      current[historyKey] ? current : { ...current, [historyKey]: true },
+    )
 
     fetchHistory(
       endpoint,
@@ -1688,6 +1693,15 @@ export function Workbench() {
       .catch((error) => {
         if (cancelled) return
         setHistoryError({ id: historyId, message: describeHermesError(error) })
+      })
+      .finally(() => {
+        if (cancelled) return
+        setHistoryLoading((current) => {
+          if (!(historyKey in current)) return current
+          const next = { ...current }
+          delete next[historyKey]
+          return next
+        })
       })
 
     return () => {
@@ -2357,7 +2371,6 @@ export function Workbench() {
   }
 
   async function deleteLive(id: string) {
-    const next = allChats.find((chat) => chat.id !== id)
     const profile = profileForSession(id)
     try {
       const gateway = ensureGateway()
@@ -2374,51 +2387,34 @@ export function Workbench() {
       })
     } catch (error) {
       setChatActionError(`Couldn’t delete chat. ${describeHermesError(error)}`)
+      void refreshRoster()
       return
     }
-
-    historyLoadedRef.current.delete(`chat:${id}`)
-    unpublishedChatIds.current.delete(id)
-    setSessionProjects((current) => {
-      if (!(id in current)) return current
-      const next = { ...current }
-      delete next[id]
-      sessionProjectsRef.current = next
-      writeSessionProjects(next)
-      return next
-    })
-    setSessionProfiles((current) => {
-      if (!(id in current)) return current
-      const next = { ...current }
-      delete next[id]
-      sessionProfilesRef.current = next
-      writeStringMap(SESSION_PROFILES_KEY, next)
-      return next
-    })
-    clearContext(id)
-    setWorkspaceFiles(({ [id]: removed, ...remaining }) => remaining)
-    setWorkspacePreviews(({ [id]: removed, ...remaining }) => remaining)
-    setChatDraft(id, '')
-    setChatAttachments(id, [])
-    setProjects((current) =>
-      current.map((project) => ({
-        ...project,
-        chats: project.chats.filter((chat) => chat.id !== id),
-      })),
-    )
-    setLooseChats((current) => current.filter((chat) => chat.id !== id))
-    setThreads((current) => {
-      const nextThreads = { ...current }
-      delete nextThreads[`chat:${id}`]
-      return nextThreads
-    })
-    setSelectedChatId((current) => current === id ? next?.id ?? null : current)
     void refreshRoster()
+  }
+
+  /** Hide the project and its chats before the server confirms the delete. */
+  function removeProjectLocally(project: Project, removedChatIds: Set<string>) {
+    for (const id of removedChatIds) removeChatLocally(id)
+    setProjects((current) => current.filter((item) => item.id !== project.id))
+    localProjects.current = localProjects.current.filter((item) => item.id !== project.id)
+    setExpanded((current) => {
+      if (!(project.id in current)) return current
+      const next = { ...current }
+      delete next[project.id]
+      return next
+    })
+    setSelectedChatId((current) => {
+      if (!current || !removedChatIds.has(current)) return current
+      return allChats.find((chat) => !removedChatIds.has(chat.id))?.id ?? null
+    })
+    setDeleteProjectTarget(null)
   }
 
   async function deleteProject(project: Project) {
     setChatActionError('')
     const removedChatIds = new Set(project.chats.map((chat) => chat.id))
+    removeProjectLocally(project, removedChatIds)
     if (live) {
       const gateway = ensureGateway()
       if (!endpoint) throw new Error('Connect to the gateway first.')
@@ -2450,98 +2446,33 @@ export function Workbench() {
         }
       } catch (error) {
         setChatActionError(`Couldn’t delete project. ${describeHermesError(error)}`)
+        void refreshRoster()
         return
       }
     }
 
-    for (const id of removedChatIds) {
-      historyLoadedRef.current.delete(`chat:${id}`)
-      unpublishedChatIds.current.delete(id)
-      clearContext(id)
-    }
-    setProjects((current) => current.filter((item) => item.id !== project.id))
-    localProjects.current = localProjects.current.filter((item) => item.id !== project.id)
-    setLooseChats((current) => current.filter((chat) => !removedChatIds.has(chat.id)))
-    setExpanded((current) => {
-      if (!(project.id in current)) return current
-      const next = { ...current }
-      delete next[project.id]
-      return next
-    })
-    setSessionProjects((current) => {
-      const next = { ...current }
-      let changed = false
-      for (const id of removedChatIds) {
-        if (id in next) {
-          delete next[id]
-          changed = true
-        }
-      }
-      if (!changed) return current
-      sessionProjectsRef.current = next
-      writeSessionProjects(next)
-      return next
-    })
-    setSessionProfiles((current) => {
-      const next = { ...current }
-      let changed = false
-      for (const id of removedChatIds) {
-        if (id in next) {
-          delete next[id]
-          changed = true
-        }
-      }
-      if (!changed) return current
-      sessionProfilesRef.current = next
-      writeStringMap(SESSION_PROFILES_KEY, next)
-      return next
-    })
-    setThreads((current) => {
-      const next = { ...current }
-      for (const id of removedChatIds) delete next[`chat:${id}`]
-      return next
-    })
-    setChatDrafts((current) => {
-      const next = { ...current }
-      for (const id of removedChatIds) delete next[id]
-      return next
-    })
-    setChatFiles((current) => {
-      const next = { ...current }
-      for (const id of removedChatIds) delete next[id]
-      return next
-    })
-    setChatModelPicks((current) => {
-      const next = { ...current }
-      for (const id of removedChatIds) delete next[id]
-      return next
-    })
-    setWorkspaceFiles((current) => {
-      const next = { ...current }
-      for (const id of removedChatIds) delete next[id]
-      return next
-    })
-    setWorkspacePreviews((current) => {
-      const next = { ...current }
-      for (const id of removedChatIds) delete next[id]
-      return next
-    })
-    if (selectedChatId && removedChatIds.has(selectedChatId)) {
-      const next = allChats.find((chat) => !removedChatIds.has(chat.id) && chat.id !== project.id)
-      setSelectedChatId(next?.id ?? null)
-    }
-    setDeleteProjectTarget(null)
     if (live) void refreshRoster()
   }
 
-  function deleteChat(id: string) {
-    setChatActionError('')
-    if (live) {
-      setDeleteTarget(null)
-      void deleteLive(id)
-      return
-    }
-
+  /** Drop a chat from the UI immediately; the server catches up afterwards. */
+  function removeChatLocally(id: string) {
+    const next = allChats.find((chat) => chat.id !== id)
+    const parent = next
+      ? projects.find((project) => project.chats.some((chat) => chat.id === next.id))
+      : undefined
+    historyLoadedRef.current.delete(`chat:${id}`)
+    unpublishedChatIds.current.delete(id)
+    clearContext(id)
+    setWorkspaceFiles((current) => {
+      const updated = { ...current }
+      delete updated[id]
+      return updated
+    })
+    setWorkspacePreviews((current) => {
+      const updated = { ...current }
+      delete updated[id]
+      return updated
+    })
     setChatDraft(id, '')
     setChatAttachments(id, [])
     setProjects((current) =>
@@ -2552,30 +2483,40 @@ export function Workbench() {
     )
     setLooseChats((current) => current.filter((chat) => chat.id !== id))
     setThreads((current) => {
-      const next = { ...current }
-      delete next[`chat:${id}`]
-      return next
+      const updated = { ...current }
+      delete updated[`chat:${id}`]
+      return updated
     })
     setChatModelPicks((current) => {
-      const next = { ...current }
-      delete next[id]
-      return next
+      const updated = { ...current }
+      delete updated[id]
+      return updated
     })
-    if (selectedChatId === id) {
-      const next = allChats.find((chat) => chat.id !== id)
-      if (next) {
-        setSelectedChatId(next.id)
-        const parent = projects.find((project) =>
-          project.chats.some((chat) => chat.id === next.id),
-        )
-        if (parent) {
-          setExpanded((current) => ({ ...current, [parent.id]: true }))
-        }
-      } else {
-        setSelectedChatId(null)
-      }
-    }
+    setSessionProjects((current) => {
+      if (!(id in current)) return current
+      const updated = { ...current }
+      delete updated[id]
+      sessionProjectsRef.current = updated
+      writeSessionProjects(updated)
+      return updated
+    })
+    setSessionProfiles((current) => {
+      if (!(id in current)) return current
+      const updated = { ...current }
+      delete updated[id]
+      sessionProfilesRef.current = updated
+      writeStringMap(SESSION_PROFILES_KEY, updated)
+      return updated
+    })
+    setSelectedChatId((current) => (current === id ? next?.id ?? null : current))
+    if (parent) setExpanded((current) => ({ ...current, [parent.id]: true }))
+  }
+
+  function deleteChat(id: string) {
+    setChatActionError('')
     setDeleteTarget(null)
+    removeChatLocally(id)
+    if (live) void deleteLive(id)
   }
 
   function setMessageReaction(id: string, reaction?: MessageReaction) {
@@ -3143,6 +3084,7 @@ export function Workbench() {
     }
     turnsRef.current.clear()
     setChatTurns({})
+    setHistoryLoading({})
     setEndpoint(null)
     setLive(false)
     setLiveModels(null)
@@ -3202,7 +3144,12 @@ export function Workbench() {
     ...(changingModel ? [changingModel] : []),
   ]
   const activeHistoryError = historyError?.id === historyId ? historyError.message : undefined
-  const loadingHistory = Boolean(historyKey && !historyLoadedRef.current.has(historyKey) && !activeHistoryError)
+  const loadingHistory = Boolean(
+    historyKey &&
+      !activeHistoryError &&
+      (historyLoading[historyKey] ||
+        (!historyLoadedRef.current.has(historyKey) && threads[threadKey] === undefined)),
+  )
   const hasSidebar = tab !== 'settings'
   const sidebarVisible = hasSidebar && sidebarOpen
   const toggleSidebarLabel = tab === 'agents'
@@ -3395,6 +3342,7 @@ export function Workbench() {
                 agentChat
                 messages={messages}
                 pending={Boolean(activeAgentTurn) || Boolean(pendingKeys[threadKey])}
+                loadingHistory={loadingHistory}
                 busyElsewhere={false}
                 reactions={messageReactions}
                 onReactMessage={toggleMessageReaction}
@@ -3430,7 +3378,6 @@ export function Workbench() {
               <AgentInspector
                 key={inspectedAgent.id}
                 agent={inspectedAgent}
-                status={agentStatuses[inspectedAgent.id] ?? 'idle'}
                 onUpdate={updateAgent}
                 onClose={closeInspector}
                 onOpenSettings={() => {

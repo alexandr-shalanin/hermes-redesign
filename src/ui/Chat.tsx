@@ -311,3 +311,17 @@ export function CodeBlock({
     </div>
   )
 }
+
+/** Shimmering placeholder shown while a conversation loads from the server. */
+export function ChatLoadingSkeleton() {
+  return (
+    <div className="chat-loading" role="status" aria-label="Loading messages">
+      <span className="chat-loading-avatar" aria-hidden="true" />
+      <div className="chat-loading-copy" aria-hidden="true">
+        <span className="chat-loading-line is-wide" />
+        <span className="chat-loading-line" />
+        <span className="chat-loading-line is-short" />
+      </div>
+    </div>
+  )
+}

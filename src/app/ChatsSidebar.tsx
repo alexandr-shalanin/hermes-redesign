@@ -7,7 +7,6 @@ import {
   Folder,
   FolderPlus,
   Laptop,
-  MoreHorizontal,
   Plus,
   Trash2,
 } from 'lucide-react'
@@ -65,7 +64,7 @@ export function ChatsSidebar({
     }
   }, [open])
 
-  function showProjectMenu(project: Project, trigger: HTMLButtonElement, x?: number, y?: number) {
+  function showProjectMenu(project: Project, trigger: HTMLElement, x?: number, y?: number) {
     const menu = projectMenuRef.current
     if (!menu) return
     if (menu.matches(':popover-open')) menu.hidePopover()
@@ -81,8 +80,9 @@ export function ChatsSidebar({
     menu.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
   }
 
-  function openProjectMenu(event: ReactMouseEvent<HTMLButtonElement>, project: Project) {
+  function openProjectMenu(event: ReactMouseEvent<HTMLElement>, project: Project) {
     event.preventDefault()
+    event.stopPropagation()
     showProjectMenu(project, event.currentTarget, event.clientX, event.clientY)
   }
 
@@ -189,14 +189,25 @@ export function ChatsSidebar({
                 const isOpen = Boolean(expanded[project.id])
                 return (
                   <li key={project.id} className="chats-project-group">
-                    <div className="chats-project-row">
+                    <div
+                      className="chats-project-row"
+                      onContextMenu={(event) => openProjectMenu(event, project)}
+                    >
                       <button
                         type="button"
                         className="tree-item chats-project"
                         aria-expanded={isOpen}
+                        aria-haspopup="menu"
+                        aria-controls={projectMenuId}
                         title={project.name}
                         onClick={() => onToggleProject(project.id)}
-                        onContextMenu={(event) => openProjectMenu(event, project)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+                            event.preventDefault()
+                            const { left, bottom } = event.currentTarget.getBoundingClientRect()
+                            showProjectMenu(project, event.currentTarget, left, bottom)
+                          }
+                        }}
                       >
                         {project.location === 'cloud' ? (
                           <Cloud size={15} strokeWidth={2} />
@@ -211,20 +222,6 @@ export function ChatsSidebar({
                           strokeWidth={1.75}
                           className={`tree-chevron${isOpen ? '' : ' is-closed'}`}
                         />
-                      </button>
-                      <button
-                        type="button"
-                        className="chats-project-menu"
-                        aria-label={`Actions for ${project.name}`}
-                        title="Project actions"
-                        aria-haspopup="menu"
-                        aria-controls={projectMenuId}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          showProjectMenu(project, event.currentTarget)
-                        }}
-                      >
-                        <MoreHorizontal size={14} strokeWidth={2} />
                       </button>
                       <button
                         type="button"

@@ -3,12 +3,12 @@ import type { CSSProperties, ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import {
   AssistantMessage,
+  ChatLoadingSkeleton,
   CodeBlock,
   Streaming,
   UserMessage,
 } from '../ui/Chat'
 import { ChatComposer } from './ChatComposer'
-import { HermesMark } from '../ui/HermesMark'
 import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
 import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
@@ -34,6 +34,7 @@ interface ChatViewProps {
   agentChat?: boolean
   messages: ChatMessage[]
   pending: boolean
+  loadingHistory?: boolean
   busyElsewhere?: boolean
   model: string
   modelGroups?: ModelGroup[]
@@ -53,6 +54,7 @@ export function ChatView({
   agentChat = false,
   messages,
   pending,
+  loadingHistory = false,
   busyElsewhere = false,
   model,
   modelGroups,
@@ -135,10 +137,21 @@ export function ChatView({
           style={bubbleTone}
           aria-live="polite"
         >
-              {messages.length === 0 ? (
+              {loadingHistory && messages.length === 0 ? (
+                <ChatLoadingSkeleton />
+              ) : null}
+              {!loadingHistory && messages.length === 0 ? (
                 <div className="chats-empty">
                   <span className="chats-empty-mark">
-                    <HermesMark size={132} />
+                    {agent ? (
+                      <AgentAvatar
+                        agent={agent}
+                        status="done"
+                        size={132}
+                        animated={false}
+                        paused
+                      />
+                    ) : null}
                   </span>
                   <h2>No messages yet</h2>
                 </div>

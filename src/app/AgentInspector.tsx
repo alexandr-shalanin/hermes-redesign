@@ -15,10 +15,8 @@ import {
 } from 'lucide-react'
 import { Mascot } from '../mascot/Mascot'
 import { SHAPE_LABELS } from '../mascot/mascot-catalog'
-import { AGENT_STATUS, isWorking } from './agentStatus'
-import type { AgentStatus } from './agentStatus'
 import type { Agent } from './data'
-import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
+import { AgentAvatar } from './AgentAvatar'
 import { AutoSizeInput } from './AutoSizeInput'
 import {
   AGENT_COLORS,
@@ -30,7 +28,6 @@ import {
 
 interface AgentInspectorProps {
   agent: Agent
-  status: AgentStatus
   onUpdate: (id: string, patch: Partial<Agent>) => void
   onClose: () => void
   onOpenSettings: () => void
@@ -48,7 +45,6 @@ const EDITOR_ESTIMATED_HEIGHT = 430
 
 export function AgentInspector({
   agent,
-  status,
   onUpdate,
   onClose,
   onOpenSettings,
@@ -212,27 +208,6 @@ export function AgentInspector({
                   />
                 </div>
 
-                <div className="agent-panel-section">
-                  <div className="t-eyebrow agent-panel-overline">Status</div>
-                  <div className="agent-status-card">
-                    <AgentStatusOrb agent={agent} status={status} size={26} paused />
-                    <span className="agent-status-copy">
-                      <span
-                        className={`agent-status-title${isWorking(status) ? ' is-live' : ''}`}
-                        key={status}
-                      >
-                        {AGENT_STATUS[status].label}
-                      </span>
-                      <span className="agent-status-sub" key={`${status}-sub`}>
-                        {isWorking(status)
-                          ? 'Working on a task'
-                          : agent.hidden
-                            ? 'Hidden from the sidebar'
-                            : 'Ready for a message'}
-                      </span>
-                    </span>
-                  </div>
-                </div>
               </>
             ) : (
               <>

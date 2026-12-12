@@ -1,11 +1,10 @@
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { MouseEvent as ReactMouseEvent } from 'react'
 import { ArrowDown, Check, CircleAlert, PanelRight, Paperclip, Pencil, Plus, Square, SquareTerminal, Workflow, X } from 'lucide-react'
 import type { ContextUsage } from '../lib/hermes'
 import { getUiScale } from '../lib/useAppearance'
 import type { Wallpaper } from '../lib/useWallpapers'
 import { HermesMark } from '../ui/HermesMark'
-import { AssistantMessage, CodeBlock, CopySwapIcon, Streaming, UserMessage } from '../ui/Chat'
+import { AssistantMessage, ChatLoadingSkeleton, CodeBlock, CopySwapIcon, UserMessage } from '../ui/Chat'
 import { AttachmentChips } from './FileAttachment'
 import { IconButton } from '../ui/IconButton'
 import { ChatActions } from './ChatActions'
@@ -13,7 +12,6 @@ import { ChatComposer } from './ChatComposer'
 import { ChatSearchDialog } from './ChatSearchDialog'
 import { mergeAssistantMessages, messageSegments } from './chatGroups'
 import type { MessageSegment } from './chatGroups'
-import { MessageMenu, useMessageMenu } from './MessageMenu'
 import { ToolRun, toolIcon } from './ToolRun'
 import type { Chat, ChatAttachment, ChatMessage, ChatModel, MessageQuote, ChatRun, ChatRunResult, ModelGroup } from './data'
 import { collectChatPrompts, collectChatTopics, TopicRail } from './PromptNavigation'
@@ -126,11 +124,9 @@ function FinishedStatus({ run }: { run: ChatRunResult }) {
 const ThreadMessage = memo(function ThreadMessage({
   message,
   onOpenAttachment,
-  onOpenMenu,
 }: {
   message: ChatMessage
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
-  onOpenMenu?: (event: ReactMouseEvent<HTMLDivElement>, message: ChatMessage) => void
 }) {
   const text = message.blocks
     .map((block) => block.kind === 'text' ? block.text : block.kind === 'code' ? block.code : '')
@@ -142,7 +138,6 @@ const ThreadMessage = memo(function ThreadMessage({
       <UserMessage
         id={`chat-prompt-${message.id}`}
         replyTo={message.replyTo}
-        onContextMenu={onOpenMenu ? (event) => onOpenMenu(event, message) : undefined}
       >
         {message.attachments?.length ? (
           <AttachmentChips items={message.attachments} onOpen={onOpenAttachment} />
@@ -153,7 +148,7 @@ const ThreadMessage = memo(function ThreadMessage({
   }
   if (message.error) {
     return (
-      <div onContextMenu={onOpenMenu ? (event) => onOpenMenu(event, message) : undefined}>
+      <div>
         {message.run ? <FinishedStatus run={message.run} /> : null}
         <div className="chats-error" role="alert"><CircleAlert size={16} />{text}</div>
         <ReplyActions time={message.time} />
@@ -164,10 +159,7 @@ const ThreadMessage = memo(function ThreadMessage({
   const segments = messageSegments(message.blocks)
 
   return (
-    <AssistantMessage
-      name={null}
-      onContextMenu={onOpenMenu ? (event) => onOpenMenu(event, message) : undefined}
-    >
+    <AssistantMessage name={null}>
       {message.run ? <FinishedStatus run={message.run} /> : null}
       {segments.map((segment, index) => {
         if (segment.kind === 'activity') {
@@ -281,7 +273,6 @@ export function ChatsView({
   const [hasOverflow, setHasOverflow] = useState(false)
   const [selectedPromptId, setSelectedPromptId] = useState<string>()
   const [replyTo, setReplyTo] = useState<MessageQuote>()
-  const messageMenu = useMessageMenu()
   const prompts = useMemo(() => collectChatPrompts(messages), [messages])
   const topics = useMemo(() => collectChatTopics(prompts), [prompts])
   const shownMessages = useMemo(() => mergeAssistantMessages(messages), [messages])
@@ -385,7 +376,7 @@ export function ChatsView({
                 <button type="button" className="chats-retry" onClick={onRetryHistory}>Try again</button>
               </div>
             ) : loadingHistory ? (
-              <div className="chats-empty" role="status"><Streaming>Loading chat…</Streaming></div>
+              <ChatLoadingSkeleton />
             ) : !hasMessages ? (
               <div className="chats-empty">
                 <span className="chats-empty-mark"><HermesMark size={132} /></span>
@@ -398,7 +389,6 @@ export function ChatsView({
                 key={message.id}
                 message={message}
                 onOpenAttachment={onOpenAttachment}
-                onOpenMenu={messageMenu.open}
               />
             ))}
 
@@ -505,13 +495,6 @@ export function ChatsView({
           onNewChat={onNewChat}
         />
       ) : null}
-
-      <MessageMenu
-        state={messageMenu.state}
-        assistantName="Hermes"
-        onReply={setReplyTo}
-        onClose={messageMenu.close}
-      />
     </>
   )
 }

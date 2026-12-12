@@ -3,7 +3,7 @@ import { ArrowUp, Check, ChevronDown, Mic, Paperclip, Reply, Square, Workflow, X
 import { AttachmentChips } from './FileAttachment'
 import { useChatDictation } from './useChatDictation'
 import { ORCHESTRATOR_PROVIDER } from './data'
-import type { ChatAttachment, ChatModel, MessageQuote, ModelGroup } from './data'
+import type { ChatAttachment, ChatModel, MessageQuote, ModelGroup, ModelOption } from './data'
 import { displayModelName } from '../lib/models'
 
 const FILE_LIMIT = 10
@@ -28,7 +28,19 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
   const lastTrigger = useRef<HTMLButtonElement>(null)
   const orchestrating = model.provider === ORCHESTRATOR_PROVIDER
   const orchestratorView = view === 'orchestrator'
-  const normalModels = groups.filter((group) => group.providerId !== ORCHESTRATOR_PROVIDER)
+  const currentGroup: ModelGroup = {
+    provider: 'Current',
+    providerId: '__current',
+    models: [{
+      id: model.id,
+      label: model.label || displayModelName(model.id),
+      note: '',
+    }],
+  }
+  const normalModels = [
+    currentGroup,
+    ...groups.filter((group) => group.providerId !== ORCHESTRATOR_PROVIDER),
+  ]
   const presets = groups.filter((group) => group.providerId === ORCHESTRATOR_PROVIDER)
   const catalog = orchestratorView ? presets : normalModels
   const search = query.trim().toLocaleLowerCase()
@@ -72,6 +84,14 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
     onChange(choice)
   }
 
+  function chooseOption(group: ModelGroup, option: ModelOption) {
+    choose({
+      id: option.id,
+      label: option.label,
+      provider: group.providerId === '__current' ? model.provider : group.providerId,
+    })
+  }
+
   function toggle(next: 'models' | 'orchestrator', trigger: HTMLButtonElement) {
     lastTrigger.current = trigger
     setQuery('')
@@ -104,7 +124,11 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
         onClick={(event) => toggle('models', event.currentTarget)}
       >
         <span>{model.label || displayModelName(model.id)}</span>
-        <ChevronDown size={14} strokeWidth={1.6} />
+        <ChevronDown
+          size={14}
+          strokeWidth={1.6}
+          className={`chats-model-chevron${view === 'models' ? ' is-open' : ''}`}
+        />
       </button>
       {showOrchestrator ? (
         <button
@@ -142,8 +166,7 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
               const first = filtered[0]
               if (first && event.key === 'Enter' && !event.nativeEvent.isComposing) {
                 event.preventDefault()
-                const { id, label } = first.models[0]
-                choose({ id, label, provider: first.providerId })
+                chooseOption(first, first.models[0])
               }
             }}
           /> : null}
@@ -152,14 +175,15 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
               <div key={group.providerId ?? group.provider}>
                 <div className="t-eyebrow model-group-label">{group.provider}</div>
                 {group.models.map((option) => {
-                  const selected = model.id === option.id && (!model.provider || model.provider === group.providerId)
+                  const selected = group.providerId === '__current'
+                    || (model.id === option.id && (!model.provider || model.provider === group.providerId))
                   return (
                     <button
                       type="button"
                       key={option.id}
                       className={`model-item${selected ? ' is-active' : ''}`}
                       aria-pressed={selected}
-                      onClick={() => choose({ id: option.id, label: option.label, provider: group.providerId })}
+                      onClick={() => chooseOption(group, option)}
                     >
                       <span className="model-item-main">
                         <span className="model-item-name" title={option.label}>{option.label}</span>
