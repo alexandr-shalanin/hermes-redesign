@@ -28,6 +28,7 @@ import { DEMO_CHAT_MODELS, demoReply } from './chatDemo'
 import { RenameChatDialog } from './ChatActions'
 import { statusForTool } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
+import { AGENT_COLORS, defaultMascot } from './agentLook'
 import { SettingsView } from './SettingsView'
 import { SidebarResizeHandle, useSidebarWidth } from './SidebarResizeHandle'
 import type { ConnectionState } from './SettingsView'
@@ -54,7 +55,8 @@ import {
   textFromContent,
   transcribeAudio,
 } from '../lib/hermes'
-import { deleteProfile as deleteHermesProfile } from '../lib/hermesSettings'
+import { deleteProfile as deleteHermesProfile, fetchProfiles } from '../lib/hermesSettings'
+import type { HermesProfile } from '../lib/hermesSettings'
 import { AGENT_PROFILE_NAME, ensureAgentProfile } from '../lib/agentProfile'
 import type {
   ContextUsage,
@@ -350,25 +352,64 @@ function sessionTitle(session: HermesSessionPreview): string {
   return 'Untitled chat'
 }
 
-function isAgentSession(session: HermesSessionRecord): boolean {
-  // The dedicated agent profile is the agent surface; chats stay on `default`.
-  if ((session.profile_name || session.profile) === AGENT_PROFILE_NAME) return true
-  const created = session.created_source?.trim().toLowerCase()
-  // Sessions started from a first-party chat surface are plain chats.
-  if (created && !['desktop', 'webapp', 'web', 'tui', 'gui'].includes(created)) {
-    return true
-  }
-  // Bot / peer conversations also show up with a local surface but a peer identity.
-  if (session.user_id?.startsWith('api-peer') || session.user_id?.startsWith('bot')) {
-    return true
-  }
-  return session.title?.trim() === 'Bot Chat' && session.source === 'local'
+const NON_AGENT_PROFILES = new Set(['default', 'mac'])
+const USER_SESSION_SOURCES = new Set([
+  'desktop',
+  'webapp',
+  'web',
+  'tui',
+  'gui',
+  'telegram',
+  'discord',
+  'slack',
+  'signal',
+  'whatsapp',
+  'teams',
+  'google_chat',
+  'local',
+])
+
+function isUserSessionSource(session: HermesSessionRecord): boolean {
+  const source = session.source?.trim().toLowerCase()
+  return !source || USER_SESSION_SOURCES.has(source)
+}
+
+function agentIdForProfile(profile?: string | null): string {
+  if (!profile || profile === AGENT_PROFILE_NAME) return 'hermes'
+  return profile
+}
+
+function profileForAgent(agent: Agent): string {
+  return agent.profile || (agent.local ? AGENT_PROFILE_NAME : agent.id)
+}
+
+function agentDisplayName(name: string, displayName?: string | null): string {
+  const explicit = displayName?.trim()
+  if (explicit) return explicit
+  return name ? name.charAt(0).toUpperCase() + name.slice(1) : name
+}
+
+function mascotForProfile(name: string) {
+  const mascot = defaultMascot()
+  let hash = 0
+  for (const char of name) hash = (hash * 31 + char.codePointAt(0)!) | 0
+  const color = AGENT_COLORS[Math.abs(hash) % AGENT_COLORS.length]
+  return color ? { ...mascot, color } : mascot
+}
+
+function isAgentSession(
+  session: HermesSessionRecord,
+  agentProfiles: Set<string>,
+): boolean {
+  const profile = session.profile_name || session.profile || 'default'
+  return agentProfiles.has(profile)
 }
 
 function mapRoster(
   tree: HermesProjectTree,
   sessionsById: Map<string, HermesSessionRecord>,
   projectProfiles: Record<string, string>,
+  agentProfiles: Set<string>,
 ) {
   const meta: Record<string, HermesSessionPreview> = {}
   const agentMeta: Record<string, HermesSessionRecord> = {}
@@ -387,6 +428,7 @@ function mapRoster(
 
     const chats: Chat[] = []
     for (const session of sessions) {
+      if (!isUserSessionSource(session)) continue
       const merged: HermesSessionRecord = {
         ...session,
         ...(sessionsById.get(session.id) ?? {}),
@@ -398,7 +440,7 @@ function mapRoster(
             : project.path),
       }
 
-      if (isAgentSession(merged)) {
+      if (isAgentSession(merged, agentProfiles)) {
         agentSessions.push(merged)
         agentMeta[merged.id] = merged
         continue
@@ -574,6 +616,7 @@ export function Workbench() {
     Record<string, HermesSessionPreview>
   >({})
   const [agentMeta, setAgentMeta] = useState<Record<string, HermesSessionRecord>>({})
+  const [agentSessionIds, setAgentSessionIds] = useState<Record<string, string>>({})
   const [agentSessionId, setAgentSessionId] = useState<string | null>(null)
   const [liveModels, setLiveModels] = useState<HermesModelOptions | null>(null)
   const [contextByChat, setContextByChat] = useState<Record<string, ContextUsage>>({})
@@ -629,6 +672,16 @@ export function Workbench() {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [searchOpen])
+
+  useEffect(() => {
+    setAgentSessionId(agentSessionIds[selectedAgentId] ?? null)
+  }, [selectedAgentId, agentSessionIds])
+
+  useEffect(() => {
+    if (agents.length && !agents.some((agent) => agent.id === selectedAgentId)) {
+      setSelectedAgentId(agents[0].id)
+    }
+  }, [agents, selectedAgentId])
 
   const allChats = useMemo<(Chat & { project?: string })[]>(
     () => [
@@ -805,7 +858,8 @@ export function Workbench() {
     turnRef.current = null
     setChatTurn(null)
     if (live) {
-      updateAgentStatus(chatAgent.id, status === 'Failed' ? 'error' : status === 'Completed' ? 'done' : 'idle')
+      const statusAgentId = turn.profile ? agentIdForProfile(turn.profile) : chatAgent.id
+      updateAgentStatus(statusAgentId, status === 'Failed' ? 'error' : status === 'Completed' ? 'done' : 'idle')
       }
   }
 
@@ -840,6 +894,7 @@ export function Workbench() {
       session_id?: string
     }
     const turn = turnRef.current
+    const turnAgentId = turn?.profile ? agentIdForProfile(turn.profile) : chatAgent.id
 
     if (type === 'gateway.closed') {
       runtimeRef.current.clear()
@@ -893,10 +948,10 @@ export function Workbench() {
 
     if (type === 'message.start' && turn.stage !== 'Stopping') {
       turn.stage = turn.orchestrating ? 'Consulting models' : 'Thinking'
-      updateAgentStatus(chatAgent.id, 'thinking')
+      updateAgentStatus(turnAgentId, 'thinking')
       } else if (type === 'thinking.delta' || type === 'reasoning.delta' || type === 'reasoning.available') {
       if (turn.stage !== 'Stopping') {
-        updateAgentStatus(chatAgent.id, 'thinking')
+        updateAgentStatus(turnAgentId, 'thinking')
           }
       return
     } else if (type === 'moa.progress' && turn.stage !== 'Stopping') {
@@ -916,12 +971,12 @@ export function Workbench() {
       turn.text += delta
       if (turn.stage !== 'Stopping') {
         turn.stage = 'Writing'
-        updateAgentStatus(chatAgent.id, 'composing')
+        updateAgentStatus(turnAgentId, 'composing')
           }
     } else if ((type === 'tool.start' || type === 'tool.progress') && turn.stage !== 'Stopping') {
       turn.stage = 'Using tool'
       turn.tool = typeof payload.name === 'string' ? payload.name : undefined
-      updateAgentStatus(chatAgent.id, turn.tool ? statusForTool(turn.tool) : 'working')
+      updateAgentStatus(turnAgentId, turn.tool ? statusForTool(turn.tool) : 'working')
       } else if (type === 'tool.complete') {
       const result =
         typeof payload.summary === 'string'
@@ -937,7 +992,7 @@ export function Workbench() {
       }]
       if (turn.stage !== 'Stopping') {
         turn.stage = turn.text ? 'Writing' : 'Thinking'
-        updateAgentStatus(chatAgent.id, turn.text ? 'composing' : 'thinking')
+        updateAgentStatus(turnAgentId, turn.text ? 'composing' : 'thinking')
           }
     } else if (type === 'message.complete') {
       const text = textFromContent(payload.text)
@@ -976,11 +1031,68 @@ export function Workbench() {
     return gatewayRef.current
   }
 
+  function applyServerProfiles(profiles: HermesProfile[]) {
+    const serverAgents = profiles
+      .filter((profile) => !NON_AGENT_PROFILES.has(profile.name) && profile.name !== AGENT_PROFILE_NAME)
+      .map((profile) => ({
+        id: profile.name,
+        name: agentDisplayName(profile.name, profile.display_name),
+        role: 'Server agent',
+        tagline: profile.description?.trim() || `Hermes profile · ${profile.name}`,
+        greeting:
+          profile.description?.trim() ||
+          `Hermes profile ${profile.name} on the server.`,
+        profile: profile.name,
+        server: true,
+        local: false,
+        initialStatus: 'idle' as AgentStatus,
+        mascot: mascotForProfile(profile.name),
+      }))
+
+    setAgents((current) => {
+      const byId = new Map(current.map((agent) => [agent.id, agent]))
+      const mergedServer = serverAgents.map((agent) => {
+        const existing = byId.get(agent.id)
+        return existing
+          ? {
+              ...agent,
+              hidden: existing.hidden,
+              avatar: existing.avatar,
+              mascot: existing.mascot,
+            }
+          : agent
+      })
+      const builtin = current.filter((agent) => agent.id === 'hermes')
+      const local = current.filter((agent) => agent.local)
+      const result = [...(builtin.length ? builtin : AGENTS), ...mergedServer, ...local]
+      const seen = new Set<string>()
+      return result.filter((agent) => {
+        if (seen.has(agent.id)) return false
+        seen.add(agent.id)
+        return true
+      })
+    })
+
+    setAgentStatuses((current) => {
+      const next = { ...current }
+      for (const agent of serverAgents) next[agent.id] ??= 'idle'
+      return next
+    })
+  }
+
   function applyRoster(
     tree: HermesProjectTree,
     sessionList: HermesSessionRecord[],
     selectFirst: boolean,
+    profiles: HermesProfile[] = [],
   ) {
+    applyServerProfiles(profiles)
+    const agentProfiles = new Set([
+      AGENT_PROFILE_NAME,
+      ...profiles
+        .filter((profile) => !NON_AGENT_PROFILES.has(profile.name))
+        .map((profile) => profile.name),
+    ])
     const sessionsById = new Map(sessionList.map((session) => [session.id, session]))
     const {
       projects: nextProjects,
@@ -988,7 +1100,7 @@ export function Workbench() {
       meta,
       agentSessions: nextAgentSessions,
       agentMeta: nextAgentMeta,
-    } = mapRoster(tree, sessionsById, projectProfilesRef.current)
+    } = mapRoster(tree, sessionsById, projectProfilesRef.current, agentProfiles)
     // Sessions from other profiles (the `mac` SSH profile) are not in the
     // default project tree. Merge them in by project mapping or workspace path.
     const knownChats = new Set([
@@ -1002,11 +1114,11 @@ export function Workbench() {
     )
     const profileUpdates: Record<string, string> = {}
     for (const session of sessionList) {
+      if (!isUserSessionSource(session)) continue
       const sessionProfile = session.profile_name || session.profile || 'default'
-      if (knownChats.has(session.id) && sessionProfile !== AGENT_PROFILE_NAME) continue
-      if (sessionProfile === 'default') continue
+      if (knownChats.has(session.id) && !agentProfiles.has(sessionProfile)) continue
       const merged: HermesSessionRecord = { ...session }
-      if (isAgentSession(merged)) {
+      if (isAgentSession(merged, agentProfiles)) {
         nextAgentSessions.push(merged)
         nextAgentMeta[merged.id] = merged
       } else {
@@ -1054,18 +1166,25 @@ export function Workbench() {
     setLooseChats(grouped.loose)
     setLiveMeta(meta)
     setAgentMeta(nextAgentMeta)
-    setAgentSessionId((current) =>
-      current && nextAgentMeta[current] ? current : nextAgentSessions[0]?.id ?? null,
-    )
-    if (nextAgentSessions.length === 0) {
-      setThreads((current) => {
-        const next = { ...current }
-        for (const key of Object.keys(next)) {
-          if (key.startsWith('agent:')) delete next[key]
-        }
-        return next
-      })
+    const latestAgentSessions: Record<string, string> = {}
+    const latestAgentTimes: Record<string, number> = {}
+    for (const session of nextAgentSessions) {
+      const profile = session.profile_name || session.profile || AGENT_PROFILE_NAME
+      const agentId = agentIdForProfile(profile)
+      const time = session.last_active ?? session.started_at ?? 0
+      if (!latestAgentSessions[agentId] || time > (latestAgentTimes[agentId] ?? -Infinity)) {
+        latestAgentSessions[agentId] = session.id
+        latestAgentTimes[agentId] = time
+      }
     }
+    setAgentSessionIds((current) => {
+      const next = { ...current }
+      for (const [agentId, sessionId] of Object.entries(latestAgentSessions)) {
+        // Keep a session created in this client until the server lists it.
+        if (!next[agentId]) next[agentId] = sessionId
+      }
+      return next
+    })
     setExpanded((current) => {
       const next = { ...current }
       for (const project of nextProjects) next[project.id] ??= true
@@ -1076,23 +1195,44 @@ export function Workbench() {
     }
   }
 
+  async function fetchAgentSessions(
+    source: HermesEndpoint,
+    profiles: HermesProfile[],
+  ): Promise<HermesSessionRecord[]> {
+    const names = new Set([
+      AGENT_PROFILE_NAME,
+      ...profiles
+        .filter((profile) => !NON_AGENT_PROFILES.has(profile.name))
+        .map((profile) => profile.name),
+    ])
+    const lists = await Promise.all(
+      [...names].map((name) =>
+        fetchSessions(source, 100, name).catch(() => ({ sessions: [] })),
+      ),
+    )
+    return lists.flatMap((list) => list.sessions)
+  }
+
   async function refreshRoster(targetEndpoint?: HermesEndpoint | null) {
     const source = targetEndpoint ?? endpoint
     if (!source) return
     const gateway = gatewayRef.current
     const requestId = ++rosterRequest.current
     try {
+      const profileList = await fetchProfiles(source)
+        .catch(() => ({ profiles: [] as HermesProfile[] }))
       const [tree, sessionList, macSessions, agentSessions] = await Promise.all([
         fetchProjectTree(source),
         fetchSessions(source).catch(() => ({ sessions: [] })),
         fetchSessions(source, 100, 'mac').catch(() => ({ sessions: [] })),
-        fetchSessions(source, 100, AGENT_PROFILE_NAME).catch(() => ({ sessions: [] })),
+        fetchAgentSessions(source, profileList.profiles),
       ])
       if (gatewayRef.current === gateway && rosterRequest.current === requestId) {
         applyRoster(
           tree,
-          [...sessionList.sessions, ...macSessions.sessions, ...agentSessions.sessions],
+          [...sessionList.sessions, ...macSessions.sessions, ...agentSessions],
           false,
+          profileList.profiles,
         )
       }
     } catch {
@@ -1115,12 +1255,14 @@ export function Workbench() {
       }
 
       const next: HermesEndpoint = { url, token: workingToken }
-      const [tree, models, sessionList, macSessions, agentSessions] = await Promise.all([
+      const profileList = await fetchProfiles(next)
+        .catch(() => ({ profiles: [] as HermesProfile[] }))
+      const agentSessionList = await fetchAgentSessions(next, profileList.profiles)
+      const [tree, models, sessionList, macSessions] = await Promise.all([
         fetchProjectTree(next),
         fetchModelOptions(next).catch(() => null),
         fetchSessions(next).catch(() => ({ sessions: [] })),
         fetchSessions(next, 100, 'mac').catch(() => ({ sessions: [] })),
-        fetchSessions(next, 100, AGENT_PROFILE_NAME).catch(() => ({ sessions: [] })),
       ])
 
       gatewayRef.current?.close()
@@ -1135,6 +1277,13 @@ export function Workbench() {
       turnRef.current = null
       setChatTurn(null)
       setChatModelPicks({})
+      setAgents(AGENTS)
+      setAgentMeta({})
+      setAgentSessionIds({})
+      setAgentSessionId(null)
+      setAgentStatuses(
+        Object.fromEntries(AGENTS.map((agent) => [agent.id, agent.initialStatus])),
+      )
       setContextByChat({})
       setWorkspaceFiles({})
       setWorkspacePreviews({})
@@ -1149,8 +1298,9 @@ export function Workbench() {
       setLive(true)
       applyRoster(
         tree,
-        [...sessionList.sessions, ...macSessions.sessions, ...agentSessions.sessions],
+        [...sessionList.sessions, ...macSessions.sessions, ...agentSessionList],
         options.select ?? true,
+        profileList.profiles,
       )
       setConnection({
         kind: 'ok',
@@ -1316,6 +1466,7 @@ export function Workbench() {
       setInspectorClosing(false)
     }
     setTab(next)
+    if (next === 'agents' && live) void refreshRoster()
     if (next === 'settings') {
       if (isNarrow()) setSidebarOpen(false)
       return
@@ -1483,6 +1634,7 @@ export function Workbench() {
       role: 'Custom agent',
       tagline: 'A fresh agent, ready for a task.',
       greeting: 'A fresh agent, ready for a task.',
+      local: true,
       initialStatus: 'idle',
       mascot: input.mascot,
     }
@@ -2201,7 +2353,8 @@ export function Workbench() {
   async function sendLiveTurn(turn: ChatTurn, text: string, modelChoice?: ChatModel) {
     const gateway = ensureGateway()
     const projectForTurn = draftProject
-    updateAgentStatus(chatAgent.id, 'thinking')
+    const statusAgentId = turn.profile ? agentIdForProfile(turn.profile) : chatAgent.id
+    updateAgentStatus(statusAgentId, 'thinking')
     const stagedImages: string[] = []
     function checkTurn() {
       if (turnRef.current !== turn || turn.stage === 'Stopping') throw new Error('Send stopped.')
@@ -2408,32 +2561,35 @@ export function Workbench() {
       setChatActionError('No server is connected.')
       return
     }
+    const agent = activeAgent
+    const profileName = profileForAgent(agent)
     try {
-      // The agent profile carries the messenger-style SOUL; create it on demand
-      // for servers that have not been migrated yet.
-      await ensureAgentProfile(endpoint)
+      // Only the built-in messenger profile needs the on-demand SOUL patch.
+      // Agents created on the server already have their instructions.
+      if (profileName === AGENT_PROFILE_NAME) await ensureAgentProfile(endpoint)
       const gateway = ensureGateway()
       const created = await gateway.request<{
         session_id: string
         stored_session_id: string
       }>('session.create', {
         source: 'desktop',
-        profile: AGENT_PROFILE_NAME,
+        ...(profileName !== 'default' ? { profile: profileName } : {}),
       })
       if (gatewayRef.current !== gateway) return
 
       const id = created.stored_session_id
       runtimeRef.current.set(id, created.session_id)
-      const nextProfiles = { ...sessionProfilesRef.current, [id]: AGENT_PROFILE_NAME }
+      const nextProfiles = { ...sessionProfilesRef.current, [id]: profileName }
       sessionProfilesRef.current = nextProfiles
       setSessionProfiles(nextProfiles)
       writeStringMap(SESSION_PROFILES_KEY, nextProfiles)
       historyLoadedRef.current.add(`${key}:${id}`)
       setThreads((current) => ({ ...current, [key]: [] }))
+      setAgentSessionIds((current) => ({ ...current, [agent.id]: id }))
       setAgentSessionId(id)
 
       const turn = beginTurn(id, text, [], key, replyTo)
-      turn.profile = AGENT_PROFILE_NAME
+      turn.profile = profileName
       void sendLiveTurn(turn, text)
       void refreshRoster(endpoint)
     } catch (error) {
@@ -2445,14 +2601,17 @@ export function Workbench() {
     const key = threadKey
     if (live) {
       if (turnRef.current || agentStartingRef.current) return
-      if (agentSessionId && agentProfileForSession(agentSessionId) === AGENT_PROFILE_NAME) {
-        const turn = beginTurn(agentSessionId, text, [], key, replyTo)
-        turn.profile = AGENT_PROFILE_NAME
+      const agent = activeAgent
+      const profileName = profileForAgent(agent)
+      const sessionId = agentSessionIds[agent.id]
+      if (sessionId && agentProfileForSession(sessionId) === profileName) {
+        const turn = beginTurn(sessionId, text, [], key, replyTo)
+        turn.profile = profileName
         void sendLiveTurn(turn, text)
         return
       }
-      // First agent message (or an old default-profile session): start a session
-      // under the agent-only profile so chats keep the default behaviour.
+      // First message for this agent (or a session from another profile):
+      // create a session under the agent's own Hermes profile.
       agentStartingRef.current = true
       void startAgentProfileTurn(text, key, replyTo).finally(() => {
         agentStartingRef.current = false
@@ -2553,6 +2712,7 @@ export function Workbench() {
     setLiveModels(null)
     setLiveMeta({})
     setAgentMeta({})
+    setAgentSessionIds({})
     setAgentSessionId(null)
     setContextByChat({})
     setWorkspaceFiles({})

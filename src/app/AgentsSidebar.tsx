@@ -264,8 +264,14 @@ export function AgentsSidebar({
             type="button"
             className="menu-item is-danger"
             role="menuitem"
-            disabled={lastAgent}
-            title={lastAgent ? 'Keep at least one agent' : undefined}
+            disabled={lastAgent || menu.agent.server}
+            title={
+              menu.agent.server
+                ? 'Delete server agents in Settings → Agents'
+                : lastAgent
+                  ? 'Keep at least one agent'
+                  : undefined
+            }
             onClick={() => {
               setMenu(null)
               onRequestDeleteAgent(menu.agent)

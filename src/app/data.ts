@@ -29,6 +29,10 @@ export interface Agent {
   tagline: string
   /** Longer intro shown in the agent chat hero. */
   greeting: string
+  /** Hermes profile that backs this agent. */
+  profile?: string
+  /** True when the agent mirrors a profile created on the server. */
+  server?: boolean
   local?: boolean
   /** Starting activity for the preview. */
   initialStatus: AgentStatus
@@ -220,6 +224,7 @@ export const AGENTS: Agent[] = [
     tagline: 'Routes your requests through the local core.',
     greeting:
       "I'm the agent this client talks to by default. Ask about the workspace and I'll route the request through the local core.",
+    profile: 'agent',
     initialStatus: 'idle',
     mascot: mascot('cercle', '#2563eb', 'capsule', 'neutre'),
   },
