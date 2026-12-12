@@ -12,16 +12,6 @@ interface ChatTopic extends ChatPrompt {
   promptIds: string[]
 }
 
-const topicChange = /^(?:new topic|different topic|unrelated question|switch(?:ing)? topics|on another note|другая тема|новая тема|сменим тему|отдельный вопрос|теперь (?:про|о)|перейд[её]м к)(?=[\s:,.!?—–-]|$)/iu
-const followUp = /^(?:also|and also|follow[- ]up|one more thing|continue|и ещ[её]|ещ[её]|также|туда же|то же самое|а здесь|а тут|а это|уточни|поясни|продолжай)(?=[\s:,.!?—–-]|$)/iu
-const commonWords = new Set((
-  'about also and any are can chat could done does for from give have here how its just like make message more need now one only our please really reply same should some ' +
-  'tell than that the them then there these thing this those too use want was were what when where which who why will with would yes you your hello thanks ' +
-  'без будет было ведь вот выбери где давай даже для если есть еще замени заменить или как какой какая какие когда короче кто мне можно надо нам нет них они оно оставь ответ ' +
-  'пожалуйста подбери покажи поменяй потом почему привет просто сам свое сделай сейчас скажи сообщение спасибо такой также там тоже только тут ' +
-  'смени сменить убери убрать уже что это этой этот эту'
-).split(' '))
-
 export function collectChatPrompts(messages: ChatMessage[]) {
   const prompts: ChatPrompt[] = []
   for (const message of messages) {
@@ -45,55 +35,9 @@ export function collectChatPrompts(messages: ChatMessage[]) {
   return prompts
 }
 
-function topicWords(text: string) {
-  const words = text.toLowerCase().replace(/ё/g, 'е').match(/\p{L}{3,}/gu) ?? []
-  return new Set(words.filter((word) => !commonWords.has(word)).map((word) => {
-    const stem = /^[а-я]+$/u.test(word)
-      ? word.replace(/(?:иями|ами|ями|ого|его|ому|ему|ыми|ими|ах|ях|ом|ем|ой|ая|ое|ую|ые|ий|ый|ть|[аеёиоуыюя])$/u, '')
-      : word.replace(/(?:ing|ed|s)$/u, '')
-    return stem.length >= 3 ? stem : word
-  }))
-}
-
-function overlaps(words: Set<string>, related: Set<string>) {
-  const needed = words.size < 4 ? 1 : 2
-  let matches = 0
-  for (const word of words) {
-    if (related.has(word) && ++matches >= needed) return true
-  }
-  return false
-}
-
-export function collectChatTopics(prompts: ChatPrompt[]) {
-  const topics: ChatTopic[] = []
-  let currentWords = new Set<string>()
-  let previousReply = ''
-
-  for (const prompt of prompts) {
-    const words = topicWords(prompt.text)
-    const current = topics.at(-1)
-    const changed = topicChange.test(prompt.text) || (
-      currentWords.size > 0 && words.size > 1 && !followUp.test(prompt.text)
-      && !overlaps(words, currentWords) && !overlaps(words, topicWords(previousReply))
-    )
-
-    if (!current || changed) {
-      topics.push({ ...prompt, promptIds: [prompt.id] })
-      currentWords = words
-    } else {
-      current.promptIds.push(prompt.id)
-      if (!currentWords.size && words.size) {
-        current.text = prompt.text
-        current.reply = prompt.reply
-      } else if (!current.reply) {
-        current.reply = prompt.reply
-      }
-      for (const word of words) currentWords.add(word)
-    }
-    previousReply = prompt.reply
-  }
-
-  return topics
+export function collectChatTopics(prompts: ChatPrompt[]): ChatTopic[] {
+  // One marker per prompt: every exchange stays reachable from the rail.
+  return prompts.map((prompt) => ({ ...prompt, promptIds: [prompt.id] }))
 }
 
 interface TopicRailProps {

@@ -2550,6 +2550,18 @@ textarea.settings-yaml {
 .agent-panel-body {
   display: flex;
   flex-direction: column;
+  animation: agent-tab-panel-in 180ms var(--ease) both;
+}
+
+@keyframes agent-tab-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .agent-panel-section {
@@ -3085,7 +3097,11 @@ textarea.settings-yaml {
 
 .chat-pill-spacer {
   flex: none;
-  height: 56px;
+  height: 52px;
+}
+
+.desktop-macos .chat-pill-spacer {
+  height: 24px;
 }
 
 .chat-pill-name {

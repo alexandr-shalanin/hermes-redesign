@@ -200,7 +200,7 @@ export function AgentInspector({
             </div>
           </div>
 
-          <div className="agent-panel-body">
+          <div className="agent-panel-body" key={tab}>
             {tab === 'activity' ? (
               <>
                 <div className="agent-panel-section">
