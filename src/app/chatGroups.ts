@@ -6,6 +6,14 @@ export type ToolGroup =
   | { kind: 'memory'; tools: ToolCallSummary[] }
   | { kind: 'tool'; tool: ToolCallSummary }
 
+export type ChatToolBlock = Extract<MessageBlock, { kind: 'tool' }>
+
+/** A piece of one assistant reply, in the order the model produced it. */
+export type MessageSegment =
+  | { kind: 'activity'; tools: ChatToolBlock[]; activeTool?: string }
+  | { kind: 'text'; text: string }
+  | { kind: 'code'; language: string; code: string }
+
 export function groupToolCalls(tools: ToolCallSummary[]): ToolGroup[] {
   const groups: ToolGroup[] = []
   for (const tool of tools) {
@@ -20,59 +28,87 @@ export function groupToolCalls(tools: ToolCallSummary[]): ToolGroup[] {
   return groups
 }
 
-/** One tool run per message: tool calls sit above the reply, text stays in the bubble. */
-export function splitMessageParts(blocks: MessageBlock[]): {
-  tools: ToolCallSummary[]
-  content: Exclude<MessageBlock, { kind: 'tool' }>[]
-} {
-  const tools: ToolCallSummary[] = []
-  const content: Exclude<MessageBlock, { kind: 'tool' }>[] = []
+/**
+ * Split a reply into ordered segments. Tool runs stay where they happened,
+ * so the UI can freeze an activity line and start the next one after text.
+ */
+export function messageSegments(blocks: MessageBlock[]): MessageSegment[] {
+  const segments: MessageSegment[] = []
+  let tools: ChatToolBlock[] = []
+  let text = ''
+
+  const flushTools = () => {
+    if (!tools.length) return
+    segments.push({ kind: 'activity', tools })
+    tools = []
+  }
+  const flushText = () => {
+    if (!text) return
+    segments.push({ kind: 'text', text })
+    text = ''
+  }
+
+  for (const block of blocks) {
+    if (block.kind === 'tool') {
+      flushText()
+      tools.push(block)
+      continue
+    }
+    if (block.kind === 'text') {
+      flushTools()
+      text = text ? `${text}\n\n${block.text}` : block.text
+      continue
+    }
+    flushTools()
+    flushText()
+    segments.push({ kind: 'code', language: block.language, code: block.code })
+  }
+
+  flushTools()
+  flushText()
+  return segments
+}
+
+/** A stored assistant fragment lists its text before the tool calls it made.
+ *  Put the activity first so the reply reads: activity, then its text. */
+function activityFirst(blocks: MessageBlock[]): MessageBlock[] {
+  const tools: MessageBlock[] = []
+  const content: MessageBlock[] = []
   for (const block of blocks) {
     if (block.kind === 'tool') tools.push(block)
     else content.push(block)
   }
-  return { tools, content }
+  return [...tools, ...content]
 }
 
-/** Tool-only assistant messages render as one quiet line, so fold them into
- *  the reply that follows and keep the activity next to the message. */
-export function mergeToolOnlyMessages(messages: ChatMessage[]): ChatMessage[] {
+/** Tool calls used to be emitted as separate assistant messages. Fold every
+ *  consecutive assistant fragment of one turn into a single reply so the
+ *  activity and the text read as one message, in order. */
+export function mergeAssistantMessages(messages: ChatMessage[]): ChatMessage[] {
   const merged: ChatMessage[] = []
-  let carry: MessageBlock[] = []
-  let carryId = ''
-  let carryTime: string | undefined
-
-  const flush = () => {
-    if (!carry.length) return
-    merged.push({ id: carryId || `tools-${merged.length}`, role: 'assistant', time: carryTime, blocks: carry })
-    carry = []
-  }
 
   for (const message of messages) {
-    const toolOnly =
-      message.role === 'assistant' &&
-      message.blocks.length > 0 &&
-      message.blocks.every((block) => block.kind === 'tool')
+    if (message.role !== 'assistant') {
+      merged.push(message)
+      continue
+    }
 
-    if (toolOnly) {
-      if (!carry.length) {
-        carryId = message.id
-        carryTime = message.time
+    const next = message.error
+      ? message
+      : { ...message, blocks: activityFirst(message.blocks) }
+    const previous = merged.at(-1)
+
+    if (previous?.role === 'assistant' && !previous.error && !next.error) {
+      merged[merged.length - 1] = {
+        ...previous,
+        blocks: [...previous.blocks, ...next.blocks],
+        time: previous.time ?? next.time,
+        run: next.run ?? previous.run,
       }
-      carry = [...carry, ...message.blocks]
       continue
     }
-
-    if (carry.length && message.role === 'assistant') {
-      merged.push({ ...message, blocks: [...carry, ...message.blocks] })
-      carry = []
-      continue
-    }
-
-    flush()
-    merged.push(message)
+    merged.push(next)
   }
 
-  flush()
   return merged
 }

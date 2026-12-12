@@ -28,6 +28,7 @@ import { DEMO_CHAT_MODELS, demoReply } from './chatDemo'
 import { RenameChatDialog } from './ChatActions'
 import { statusForTool } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
+import type { MessageSegment } from './chatGroups'
 import { AGENT_COLORS, defaultMascot } from './agentLook'
 import { SettingsView } from './SettingsView'
 import { SidebarResizeHandle, useSidebarWidth } from './SidebarResizeHandle'
@@ -238,6 +239,8 @@ interface ChatTurn extends ChatRun {
   orchestrating: boolean
   text: string
   tools: Extract<MessageBlock, { kind: 'tool' }>[]
+  /** Ordered activity/text fragments for the live reply. */
+  segments: MessageSegment[]
   runtime?: string
   dispatched: boolean
   timer?: number
@@ -963,8 +966,24 @@ export function Workbench() {
     const chatId = turn.chatId
     const key = turn.threadKey
     const blocks: MessageBlock[] = []
-    if (turn.text.trim()) blocks.push({ kind: 'text', text: turn.text })
-    blocks.push(...turn.tools)
+    if (turn.segments.length) {
+      for (const segment of turn.segments) {
+        if (segment.kind === 'activity') {
+          blocks.push(...segment.tools)
+        } else if (segment.kind === 'text') {
+          if (segment.text.trim()) blocks.push({ kind: 'text', text: segment.text })
+        } else {
+          blocks.push({
+            kind: 'code',
+            language: segment.language,
+            code: segment.code,
+          })
+        }
+      }
+    } else {
+      if (turn.text.trim()) blocks.push({ kind: 'text', text: turn.text })
+      blocks.push(...turn.tools)
+    }
     if (options.error) blocks.push({ kind: 'text', text: options.error })
 
     const { restoreDraft } = options
@@ -1112,7 +1131,7 @@ export function Workbench() {
       if (type === 'message.interim' && payload.already_streamed) return
       const delta = typeof payload.text === 'string' ? payload.text : ''
       if (!delta) return
-      turn.text += delta
+      appendTurnText(turn, delta)
       if (turn.stage !== 'Stopping') {
         turn.stage = 'Writing'
         if (turnAgentId) updateAgentStatus(turnAgentId, 'composing')
@@ -1120,6 +1139,7 @@ export function Workbench() {
     } else if ((type === 'tool.start' || type === 'tool.progress') && turn.stage !== 'Stopping') {
       turn.stage = 'Using tool'
       turn.tool = typeof payload.name === 'string' ? payload.name : undefined
+      beginTurnTool(turn, turn.tool)
       if (turnAgentId) updateAgentStatus(turnAgentId, turn.tool ? statusForTool(turn.tool) : 'working')
       } else if (type === 'tool.complete') {
       const result =
@@ -1128,19 +1148,21 @@ export function Workbench() {
           : typeof payload.result_text === 'string'
             ? payload.result_text
             : ''
-      turn.tools = [...turn.tools, {
+      const tool: Extract<MessageBlock, { kind: 'tool' }> = {
         kind: 'tool',
         name: typeof payload.name === 'string' ? payload.name : 'tool',
         result: result.replace(/\s+/g, ' ').slice(0, 140),
         duration: typeof payload.duration_s === 'number' ? payload.duration_s.toFixed(1) + 's' : '',
-      }]
+      }
+      turn.tools = [...turn.tools, tool]
+      completeTurnTool(turn, tool)
       if (turn.stage !== 'Stopping') {
         turn.stage = turn.text ? 'Writing' : 'Thinking'
         if (turnAgentId) updateAgentStatus(turnAgentId, turn.text ? 'composing' : 'thinking')
           }
     } else if (type === 'message.complete') {
       const text = textFromContent(payload.text)
-      if (text.trim()) turn.text = text
+      setTurnFinalText(turn, text)
       const stopped = payload.status === 'interrupted' || (!payload.status && turn.stage === 'Stopping')
       const error = typeof payload.failure_reason === 'string' ? payload.failure_reason :
         typeof payload.error === 'string' ? payload.error : undefined
@@ -2449,12 +2471,77 @@ export function Workbench() {
     })
   }
 
+  function appendTurnText(turn: ChatTurn, delta: string) {
+    if (!delta) return
+    turn.text += delta
+    const segments = [...turn.segments]
+    const last = segments.at(-1)
+    if (last?.kind === 'text') {
+      segments[segments.length - 1] = {
+        kind: 'text',
+        text: last.text + delta,
+      }
+    } else {
+      if (last?.kind === 'activity' && last.activeTool) {
+        // Freeze the activity line as soon as text starts streaming.
+        segments[segments.length - 1] = { ...last, activeTool: undefined }
+      }
+      segments.push({ kind: 'text', text: delta })
+    }
+    turn.segments = segments
+  }
+
+  function beginTurnTool(turn: ChatTurn, name: string | undefined) {
+    if (!name) return
+    const segments = [...turn.segments]
+    const last = segments.at(-1)
+    if (last?.kind === 'activity') {
+      segments[segments.length - 1] = { ...last, activeTool: name }
+    } else {
+      segments.push({ kind: 'activity', tools: [], activeTool: name })
+    }
+    turn.segments = segments
+  }
+
+  function completeTurnTool(
+    turn: ChatTurn,
+    tool: Extract<MessageBlock, { kind: 'tool' }>,
+  ) {
+    const segments = [...turn.segments]
+    const last = segments.at(-1)
+    if (last?.kind === 'activity') {
+      segments[segments.length - 1] = {
+        kind: 'activity',
+        tools: [...last.tools, tool],
+      }
+    } else {
+      segments.push({ kind: 'activity', tools: [tool] })
+    }
+    turn.segments = segments
+  }
+
+  function setTurnFinalText(turn: ChatTurn, text: string) {
+    if (!text.trim()) return
+    turn.text = text
+    if (turn.segments.some((segment) => segment.kind === 'text' && segment.text.trim())) {
+      return
+    }
+    const segments = [...turn.segments]
+    const last = segments.at(-1)
+    if (last?.kind === 'activity' && last.activeTool) {
+      segments[segments.length - 1] = { ...last, activeTool: undefined }
+    }
+    segments.push({ kind: 'text', text })
+    turn.segments = segments
+  }
+
   function beginTurn(
     chatId: string,
     text: string,
     files: File[],
     threadKey = 'chat:' + chatId,
     replyTo?: MessageQuote,
+    allowReactions = false,
   ): ChatTurn {
     const turn: ChatTurn = {
       chatId,
@@ -2475,11 +2562,15 @@ export function Workbench() {
       orchestrating: selectedModel.provider === ORCHESTRATOR_PROVIDER,
       text: '',
       tools: [],
+      segments: [],
       startedAt: performance.now(),
       stage: 'Preparing',
       dispatched: false,
     }
-    turn.reaction = assistantReactionFor(text, turn.userMessage.id) ?? undefined
+    // Reactions belong to agent conversations, not to the regular chat list.
+    turn.reaction = allowReactions
+      ? assistantReactionFor(text, turn.userMessage.id) ?? undefined
+      : undefined
     if (turn.reaction) {
       const hint = turn.reaction
       const timer = window.setTimeout(() => {
@@ -2616,7 +2707,7 @@ export function Workbench() {
     function write() {
       if (turnRef.current !== turn) return
       turn.stage = 'Writing'
-      turn.text += words.slice(index, index + 2).join('')
+      appendTurnText(turn, words.slice(index, index + 2).join(''))
       index += 2
       publishTurn(turn)
       if (index >= words.length) {
@@ -2750,7 +2841,7 @@ export function Workbench() {
       setAgentSessionIds((current) => ({ ...current, [agent.id]: id }))
       setAgentSessionId(id)
 
-      const turn = beginTurn(id, text, [], key, replyTo)
+      const turn = beginTurn(id, text, [], key, replyTo, true)
       turn.profile = profileName
       void sendLiveTurn(turn, text)
       setPendingKey((current) => (current === key ? null : current))
@@ -2769,7 +2860,7 @@ export function Workbench() {
       const profileName = profileForAgent(agent)
       const sessionId = agentSessionIds[agent.id]
       if (sessionId && agentProfileForSession(sessionId) === profileName) {
-        const turn = beginTurn(sessionId, text, [], key, replyTo)
+        const turn = beginTurn(sessionId, text, [], key, replyTo, true)
         turn.profile = profileName
         void sendLiveTurn(turn, text)
         return
@@ -3078,9 +3169,7 @@ export function Workbench() {
             changingModel={changingModel === activeChat.id}
             refreshingModels={refreshingModels}
             liveText={activeChatTurn?.text}
-            liveTools={activeChatTurn?.tools}
-            reactions={messageReactions}
-            onReactMessage={toggleMessageReaction}
+            liveSegments={activeChatTurn?.segments}
             sidebarOpen={sidebarVisible}
             workspaceOpen={workspaceOpen}
             searchOpen={searchOpen}

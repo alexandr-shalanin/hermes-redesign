@@ -13,8 +13,9 @@ import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
 import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
-import { mergeToolOnlyMessages, splitMessageParts } from './chatGroups'
+import { mergeAssistantMessages, messageSegments } from './chatGroups'
 import { MessageMenu, useMessageMenu } from './MessageMenu'
+import { ToolRun } from './ToolRun'
 import type { Agent, ChatMessage, ChatModel, MessageQuote, MessageReaction, ModelGroup } from './data'
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
@@ -85,7 +86,7 @@ export function ChatView({
     if (el) el.scrollTop = el.scrollHeight
   }, [messages.length, pending])
 
-  const shownMessages = useMemo(() => mergeToolOnlyMessages(messages), [messages])
+  const shownMessages = useMemo(() => mergeAssistantMessages(messages), [messages])
 
   return (
     <>
@@ -159,8 +160,8 @@ export function ChatView({
                   )
                 }
 
-                const { content } = splitMessageParts(message.blocks)
-                if (!content.length) return null
+                const segments = messageSegments(message.blocks)
+                if (!segments.length) return null
 
                 return (
                   <AssistantMessage
@@ -171,15 +172,22 @@ export function ChatView({
                     onReactionClick={removeReaction}
                     onContextMenu={(event) => messageMenu.open(event, message)}
                   >
-                    {content.map((block, index) => {
-                      if (block.kind === 'text') {
-                        return <ReplyText key={index} text={block.text} />
+                    {segments.map((segment, index) => {
+                      if (segment.kind === 'activity') {
+                        return (
+                          <div className="msg-activity" key={`activity-${index}`}>
+                            <ToolRun tools={segment.tools} />
+                          </div>
+                        )
+                      }
+                      if (segment.kind === 'text') {
+                        return <ReplyText key={`text-${index}`} text={segment.text} />
                       }
                       return (
                         <CodeBlock
-                          key={index}
-                          language={block.language}
-                          code={block.code}
+                          key={`code-${index}`}
+                          language={segment.language}
+                          code={segment.code}
                         />
                       )
                     })}

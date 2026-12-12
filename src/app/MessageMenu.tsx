@@ -1,5 +1,6 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { Copy, Reply as ReplyIcon } from 'lucide-react'
 import { getUiScale } from '../lib/useAppearance'
 import type { ChatMessage, MessageQuote, MessageReaction } from './data'
@@ -38,20 +39,11 @@ export function useMessageMenu() {
   const [state, setState] = useState<MessageMenuState | null>(null)
 
   const open = useCallback((event: ReactMouseEvent<HTMLElement>, message: ChatMessage) => {
+    // Open on contextmenu itself; the menu is a plain fixed layer, so the
+    // right-button release cannot dismiss it before it is visible.
     event.preventDefault()
-    const x = event.clientX
-    const y = event.clientY
-    const show = () => setState({ message, x, y })
-    // contextmenu fires before pointerup, and a popover opened in between
-    // is light-dismissed as soon as the right button is released.
-    if ((event.buttons & 2) === 2) {
-      window.addEventListener('pointerup', () => window.requestAnimationFrame(show), {
-        capture: true,
-        once: true,
-      })
-      return
-    }
-    window.requestAnimationFrame(show)
+    event.stopPropagation()
+    setState({ message, x: event.clientX, y: event.clientY })
   }, [])
 
   const close = useCallback(() => setState(null), [])
@@ -70,7 +62,7 @@ export function MessageMenu({
   state: MessageMenuState | null
   assistantName: string
   reaction?: MessageReaction
-  onReact: (message: ChatMessage, emoji: string) => void
+  onReact?: (message: ChatMessage, emoji: string) => void
   onReply: (quote: MessageQuote) => void
   onClose: () => void
 }) {
@@ -79,7 +71,6 @@ export function MessageMenu({
   useLayoutEffect(() => {
     const menu = menuRef.current
     if (!menu || !state) return
-    if (!menu.matches(':popover-open')) menu.showPopover()
     const scale = getUiScale()
     const width = menu.offsetWidth || 232
     const height = menu.offsetHeight || 176
@@ -90,8 +81,35 @@ export function MessageMenu({
     menu.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
   }, [state])
 
+  useEffect(() => {
+    const menu = menuRef.current
+    if (!state || !menu) return
+
+    function dismiss(event: Event) {
+      if (event.type === 'keydown' && (event as KeyboardEvent).key !== 'Escape') return
+      if (
+        event.type === 'pointerdown' &&
+        event.target instanceof Node &&
+        menu?.contains(event.target)
+      ) {
+        return
+      }
+      onClose()
+    }
+
+    document.addEventListener('pointerdown', dismiss, true)
+    document.addEventListener('keydown', dismiss)
+    window.addEventListener('resize', dismiss)
+    window.addEventListener('scroll', dismiss, true)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true)
+      document.removeEventListener('keydown', dismiss)
+      window.removeEventListener('resize', dismiss)
+      window.removeEventListener('scroll', dismiss, true)
+    }
+  }, [state, onClose])
+
   function run(action: () => void) {
-    menuRef.current?.hidePopover()
     onClose()
     action()
   }
@@ -105,12 +123,12 @@ export function MessageMenu({
     }
   }
 
-  const message = state?.message
+  if (!state) return null
+  const message = state.message
 
-  return (
+  return createPortal(
     <div
       ref={menuRef}
-      popover="auto"
       className="glass menu msg-menu"
       role="menu"
       aria-label="Message actions"
@@ -118,7 +136,7 @@ export function MessageMenu({
         if (event.key === 'Escape') event.stopPropagation()
       }}
     >
-      {message?.role === 'assistant' ? (
+      {message?.role === 'assistant' && onReact ? (
         <>
           <div className="msg-menu-reactions" role="group" aria-label="React to message">
             {MESSAGE_REACTIONS.map((emoji) => (
@@ -153,6 +171,7 @@ export function MessageMenu({
           </button>
         </>
       ) : null}
-    </div>
+    </div>,
+    document.body,
   )
 }

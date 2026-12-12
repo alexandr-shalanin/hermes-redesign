@@ -11,12 +11,13 @@ import { IconButton } from '../ui/IconButton'
 import { ChatActions } from './ChatActions'
 import { ChatComposer } from './ChatComposer'
 import { ChatSearchDialog } from './ChatSearchDialog'
-import { mergeToolOnlyMessages, splitMessageParts } from './chatGroups'
+import { mergeAssistantMessages, messageSegments } from './chatGroups'
+import type { MessageSegment } from './chatGroups'
 import { MessageMenu, useMessageMenu } from './MessageMenu'
 import { ToolRun, toolIcon } from './ToolRun'
 import { ContextMeter } from './ContextMeter'
 import { demoContext } from './chatDemo'
-import type { Chat, ChatAttachment, ChatMessage, ChatModel, MessageQuote, MessageReaction, ChatRun, ChatRunResult, ModelGroup } from './data'
+import type { Chat, ChatAttachment, ChatMessage, ChatModel, MessageQuote, ChatRun, ChatRunResult, ModelGroup } from './data'
 import { collectChatPrompts, collectChatTopics, TopicRail } from './PromptNavigation'
 import { WallpaperImage } from './WallpaperImage'
 
@@ -40,13 +41,9 @@ function ReplyText({ text, streaming }: { text: string; streaming?: boolean }) {
 function ReplyActions({
   text = '',
   time,
-  reaction,
-  onRemoveReaction,
 }: {
   text?: string
   time?: string
-  reaction?: MessageReaction
-  onRemoveReaction?: () => void
 }) {
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -67,36 +64,10 @@ function ReplyActions({
     }
   }
 
-  if (!text && !time && !reaction) return null
+  if (!text && !time) return null
 
   return (
     <div className="chats-reply-actions">
-      {reaction ? (
-        onRemoveReaction ? (
-          <button
-            type="button"
-            key={reaction.emoji}
-            className="msg-reaction is-inline is-removable"
-            aria-label={`${reaction.by === 'assistant' ? 'Agent' : 'You'} reacted with ${reaction.emoji}. Remove reaction.`}
-            title="Remove reaction"
-            onClick={(event) => {
-              event.stopPropagation()
-              onRemoveReaction()
-            }}
-          >
-            <span className="msg-reaction-emoji">{reaction.emoji}</span>
-          </button>
-        ) : (
-          <span
-            className="msg-reaction is-inline"
-            key={reaction.emoji}
-            role="img"
-            aria-label={`${reaction.by === 'assistant' ? 'Agent' : 'You'} reacted with ${reaction.emoji}`}
-          >
-            <span className="msg-reaction-emoji">{reaction.emoji}</span>
-          </span>
-        )
-      ) : null}
       {text ? (
         <IconButton
           small
@@ -156,14 +127,10 @@ function FinishedStatus({ run }: { run: ChatRunResult }) {
 
 const ThreadMessage = memo(function ThreadMessage({
   message,
-  reaction,
-  onReactMessage,
   onOpenAttachment,
   onOpenMenu,
 }: {
   message: ChatMessage
-  reaction?: MessageReaction
-  onReactMessage?: (id: string, emoji: string) => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
   onOpenMenu?: (event: ReactMouseEvent<HTMLDivElement>, message: ChatMessage) => void
 }) {
@@ -177,12 +144,6 @@ const ThreadMessage = memo(function ThreadMessage({
       <UserMessage
         id={`chat-prompt-${message.id}`}
         replyTo={message.replyTo}
-        reaction={reaction}
-        onReactionClick={
-          reaction
-            ? () => onReactMessage?.(message.id, reaction.emoji)
-            : undefined
-        }
         onContextMenu={onOpenMenu ? (event) => onOpenMenu(event, message) : undefined}
       >
         {message.attachments?.length ? (
@@ -197,42 +158,33 @@ const ThreadMessage = memo(function ThreadMessage({
       <div onContextMenu={onOpenMenu ? (event) => onOpenMenu(event, message) : undefined}>
         {message.run ? <FinishedStatus run={message.run} /> : null}
         <div className="chats-error" role="alert"><CircleAlert size={16} />{text}</div>
-        <ReplyActions
-          time={message.time}
-          reaction={reaction}
-          onRemoveReaction={
-            reaction
-              ? () => onReactMessage?.(message.id, reaction.emoji)
-              : undefined
-          }
-        />
+        <ReplyActions time={message.time} />
       </div>
     )
   }
 
-  const { tools, content } = splitMessageParts(message.blocks)
+  const segments = messageSegments(message.blocks)
 
   return (
     <AssistantMessage
       name={null}
-      activity={tools.length ? <ToolRun tools={tools} /> : undefined}
       onContextMenu={onOpenMenu ? (event) => onOpenMenu(event, message) : undefined}
     >
       {message.run ? <FinishedStatus run={message.run} /> : null}
-      {content.map((block, index) => {
-        if (block.kind === 'text') return <ReplyText key={index} text={block.text} />
-        return <CodeBlock key={index} language={block.language} code={block.code} />
-      })}
-      <ReplyActions
-        text={text}
-        time={message.time}
-        reaction={reaction}
-        onRemoveReaction={
-          reaction
-            ? () => onReactMessage?.(message.id, reaction.emoji)
-            : undefined
+      {segments.map((segment, index) => {
+        if (segment.kind === 'activity') {
+          return (
+            <div className="msg-activity" key={`activity-${index}`}>
+              <ToolRun tools={segment.tools} />
+            </div>
+          )
         }
-      />
+        if (segment.kind === 'text') {
+          return <ReplyText key={`text-${index}`} text={segment.text} />
+        }
+        return <CodeBlock key={`code-${index}`} language={segment.language} code={segment.code} />
+      })}
+      <ReplyActions text={text} time={message.time} />
     </AssistantMessage>
   )
 })
@@ -259,9 +211,7 @@ interface ChatsViewProps {
   changingModel: boolean
   refreshingModels: boolean
   liveText?: string
-  liveTools?: { name: string; result?: string; duration?: string }[]
-  reactions?: Record<string, MessageReaction>
-  onReactMessage?: (id: string, emoji: string) => void
+  liveSegments?: MessageSegment[]
   draft: string
   attachments: File[]
   onDraftChange: (value: string) => void
@@ -307,9 +257,7 @@ export function ChatsView({
   changingModel,
   refreshingModels,
   liveText,
-  liveTools,
-  reactions,
-  onReactMessage,
+  liveSegments,
   draft,
   attachments,
   onDraftChange,
@@ -342,8 +290,7 @@ export function ChatsView({
   const messageMenu = useMessageMenu()
   const prompts = useMemo(() => collectChatPrompts(messages), [messages])
   const topics = useMemo(() => collectChatTopics(prompts), [prompts])
-  const shownMessages = useMemo(() => mergeToolOnlyMessages(messages), [messages])
-  const activeTool = run?.stage === 'Using tool' ? run.tool : undefined
+  const shownMessages = useMemo(() => mergeAssistantMessages(messages), [messages])
   const activeTopicId = topics.find((topic) => selectedPromptId && topic.promptIds.includes(selectedPromptId))?.id ?? topics.at(-1)?.id
   const usage = useMemo(() => preview ? demoContext(messages, liveText) : context, [preview, context, messages, liveText])
 
@@ -455,8 +402,6 @@ export function ChatsView({
               <ThreadMessage
                 key={message.id}
                 message={message}
-                reaction={reactions?.[message.id]}
-                onReactMessage={onReactMessage}
                 onOpenAttachment={onOpenAttachment}
                 onOpenMenu={messageMenu.open}
               />
@@ -464,16 +409,41 @@ export function ChatsView({
 
             {run ? (
               <div className="chats-working-turn">
-                <WorkingStatus run={run} />
-                {liveText || liveTools?.length || activeTool ? (
+                {liveSegments?.length ? null : <WorkingStatus run={run} />}
+                {liveSegments?.length ? (
                   <div className="chats-assistant-in">
-                    <AssistantMessage
-                      name={null}
-                      activity={liveTools?.length || activeTool ? (
-                        <ToolRun tools={liveTools ?? []} activeTool={activeTool} />
-                      ) : undefined}
-                    >
-                      {liveText ? <ReplyText text={liveText} streaming /> : null}
+                    <AssistantMessage name={null}>
+                      {liveSegments.map((segment, index) => {
+                        if (segment.kind === 'activity') {
+                          return (
+                            <div
+                              className="msg-activity"
+                              key={`activity-${index}`}
+                            >
+                              <ToolRun
+                                tools={segment.tools}
+                                activeTool={segment.activeTool}
+                              />
+                            </div>
+                          )
+                        }
+                        if (segment.kind === 'text') {
+                          return (
+                            <ReplyText
+                              key={`text-${index}`}
+                              text={segment.text}
+                              streaming
+                            />
+                          )
+                        }
+                        return (
+                          <CodeBlock
+                            key={`code-${index}`}
+                            language={segment.language}
+                            code={segment.code}
+                          />
+                        )
+                      })}
                     </AssistantMessage>
                   </div>
                 ) : null}
@@ -550,8 +520,6 @@ export function ChatsView({
       <MessageMenu
         state={messageMenu.state}
         assistantName="Hermes"
-        reaction={messageMenu.state ? reactions?.[messageMenu.state.message.id] : undefined}
-        onReact={(message, emoji) => onReactMessage?.(message.id, emoji)}
         onReply={setReplyTo}
         onClose={messageMenu.close}
       />
