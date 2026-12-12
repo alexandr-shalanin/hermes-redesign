@@ -75,6 +75,8 @@ const SESSION_PROJECT_KEY = 'hermes-session-projects'
 const PROJECT_PROFILES_KEY = 'hermes-project-profiles'
 const SESSION_PROFILES_KEY = 'hermes-session-profiles'
 const MESSAGE_REACTIONS_KEY = 'hermes-message-reactions'
+const AGENT_OVERRIDES_KEY = 'hermes-agent-overrides'
+const LOCAL_AGENTS_KEY = 'hermes-local-agents'
 const DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 const DEFAULT_SERVER = 'http://127.0.0.1:9119'
 const PROXY_TARGET = typeof __HERMES_PROXY_TARGET__ === 'string' ? __HERMES_PROXY_TARGET__ : ''
@@ -90,6 +92,141 @@ const INSPECTOR_CLOSE_MS = 280
 interface ReactionHint {
   emoji: string
   reactionOnly: boolean
+}
+
+/** User-editable fields that survive a restart. `avatar: null` clears a photo. */
+interface AgentOverride {
+  name?: string
+  role?: string
+  tagline?: string
+  greeting?: string
+  hidden?: boolean
+  avatar?: string | null
+  mascot?: Agent['mascot']
+}
+
+function readAgentOverrides(): Record<string, AgentOverride> {
+  try {
+    const parsed = JSON.parse(
+      localStorage.getItem(AGENT_OVERRIDES_KEY) ?? 'null',
+    ) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const next: Record<string, AgentOverride> = {}
+    for (const [id, value] of Object.entries(
+      parsed as Record<string, unknown>,
+    )) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) continue
+      const source = value as Record<string, unknown>
+      const override: AgentOverride = {}
+      if (typeof source.name === 'string') override.name = source.name
+      if (typeof source.role === 'string') override.role = source.role
+      if (typeof source.tagline === 'string') override.tagline = source.tagline
+      if (typeof source.greeting === 'string') override.greeting = source.greeting
+      if (typeof source.hidden === 'boolean') override.hidden = source.hidden
+      if (typeof source.avatar === 'string') override.avatar = source.avatar
+      else if (source.avatar === null) override.avatar = null
+      if (source.mascot && typeof source.mascot === 'object') {
+        override.mascot = source.mascot as Agent['mascot']
+      }
+      next[id] = override
+    }
+    return next
+  } catch {
+    return {}
+  }
+}
+
+function writeAgentOverrides(value: Record<string, AgentOverride>) {
+  try {
+    localStorage.setItem(AGENT_OVERRIDES_KEY, JSON.stringify(value))
+  } catch {
+    /* storage may be unavailable or full */
+  }
+}
+
+function applyAgentOverrides(
+  agents: Agent[],
+  overrides: Record<string, AgentOverride>,
+): Agent[] {
+  return agents.map((agent) => {
+    const override = overrides[agent.id]
+    if (!override) return agent
+    const next: Agent = { ...agent }
+    if (typeof override.name === 'string') next.name = override.name
+    if (typeof override.role === 'string') next.role = override.role
+    if (typeof override.tagline === 'string') next.tagline = override.tagline
+    if (typeof override.greeting === 'string') next.greeting = override.greeting
+    if (typeof override.hidden === 'boolean') next.hidden = override.hidden
+    if (override.avatar === null) next.avatar = undefined
+    else if (typeof override.avatar === 'string') next.avatar = override.avatar
+    if (override.mascot) next.mascot = override.mascot
+    return next
+  })
+}
+
+function rememberAgentOverride(id: string, patch: Partial<Agent>) {
+  const all = readAgentOverrides()
+  const next: AgentOverride = { ...(all[id] ?? {}) }
+  if (typeof patch.name === 'string') next.name = patch.name
+  if (typeof patch.role === 'string') next.role = patch.role
+  if (typeof patch.tagline === 'string') next.tagline = patch.tagline
+  if (typeof patch.greeting === 'string') next.greeting = patch.greeting
+  if (typeof patch.hidden === 'boolean') next.hidden = patch.hidden
+  if ('avatar' in patch) {
+    next.avatar = typeof patch.avatar === 'string' ? patch.avatar : null
+  }
+  if (patch.mascot) next.mascot = patch.mascot
+  all[id] = next
+  writeAgentOverrides(all)
+}
+
+function forgetAgentOverride(id: string) {
+  const all = readAgentOverrides()
+  if (!(id in all)) return
+  delete all[id]
+  writeAgentOverrides(all)
+}
+
+function readLocalAgents(): Agent[] {
+  try {
+    const parsed = JSON.parse(
+      localStorage.getItem(LOCAL_AGENTS_KEY) ?? 'null',
+    ) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (value): value is Agent =>
+        Boolean(
+          value &&
+            typeof value === 'object' &&
+            typeof (value as Agent).id === 'string' &&
+            typeof (value as Agent).name === 'string' &&
+            (value as Agent).local === true &&
+            (value as Agent).mascot &&
+            typeof (value as Agent).mascot === 'object',
+        ),
+    )
+  } catch {
+    return []
+  }
+}
+
+function writeLocalAgents(agents: Agent[]) {
+  try {
+    localStorage.setItem(
+      LOCAL_AGENTS_KEY,
+      JSON.stringify(agents.filter((agent) => agent.local)),
+    )
+  } catch {
+    /* storage may be unavailable or full */
+  }
+}
+
+/** Base roster plus agents the user created locally. */
+function storedAgents() {
+  return applyAgentOverrides(
+    [...AGENTS, ...readLocalAgents()],
+    readAgentOverrides(),
+  )
 }
 
 interface ChatTurn extends ChatRun {
@@ -580,8 +717,10 @@ export function Workbench() {
   )
   const sessionProfilesRef = useRef(sessionProfiles)
   sessionProfilesRef.current = sessionProfiles
-  const [agents, setAgents] = useState<Agent[]>(AGENTS)
-  const [selectedAgentId, setSelectedAgentId] = useState(AGENTS[0].id)
+  const [agents, setAgents] = useState<Agent[]>(storedAgents)
+  const [selectedAgentId, setSelectedAgentId] = useState(
+    () => storedAgents()[0]?.id ?? AGENTS[0].id,
+  )
   const [creatingAgent, setCreatingAgent] = useState(false)
   const [creatingProject, setCreatingProject] = useState(false)
   const [attachmentPreview, setAttachmentPreview] = useState<{ chatId: string; items: ChatAttachment[]; index: number } | null>(null)
@@ -592,7 +731,9 @@ export function Workbench() {
   const [agentStatuses, setAgentStatuses] = useState<
     Record<string, AgentStatus>
   >(() =>
-    Object.fromEntries(AGENTS.map((agent) => [agent.id, agent.initialStatus])),
+    Object.fromEntries(
+      storedAgents().map((agent) => [agent.id, agent.initialStatus]),
+    ),
   )
   const [chatModels, setChatModels] = useState<Record<string, string>>({})
   const [messageReactions, setMessageReactions] = useState<Record<string, MessageReaction>>(readMessageReactions)
@@ -1067,13 +1208,20 @@ export function Workbench() {
       })
       const builtin = current.filter((agent) => agent.id === 'hermes')
       const local = current.filter((agent) => agent.local)
-      const result = [...(builtin.length ? builtin : AGENTS), ...mergedServer, ...local]
+      const result = [
+        ...(builtin.length ? builtin : AGENTS),
+        ...mergedServer,
+        ...local,
+      ]
       const seen = new Set<string>()
-      return result.filter((agent) => {
+      const unique = result.filter((agent) => {
         if (seen.has(agent.id)) return false
         seen.add(agent.id)
         return true
       })
+      // A fresh session rebuilds the roster from the server, so re-apply the
+      // saved avatar, name, description and visibility for every agent.
+      return applyAgentOverrides(unique, readAgentOverrides())
     })
 
     setAgentStatuses((current) => {
@@ -1280,13 +1428,15 @@ export function Workbench() {
       turnRef.current = null
       setChatTurn(null)
       setChatModelPicks({})
-      setAgents(AGENTS)
+      setAgents(storedAgents())
       setAgentMeta({})
       setAgentSessionIds({})
       setAgentSessionId(null)
       setAgentStarting(false)
       setAgentStatuses(
-        Object.fromEntries(AGENTS.map((agent) => [agent.id, agent.initialStatus])),
+        Object.fromEntries(
+          storedAgents().map((agent) => [agent.id, agent.initialStatus]),
+        ),
       )
       setContextByChat({})
       setWorkspaceFiles({})
@@ -1533,6 +1683,7 @@ export function Workbench() {
         agent.id === id ? { ...agent, ...patch } : agent,
       ),
     )
+    rememberAgentOverride(id, patch)
   }
 
   function toggleAgentHidden(id: string) {
@@ -1545,6 +1696,7 @@ export function Workbench() {
           agent.id === id ? { ...agent, hidden: false } : agent,
         ),
       )
+      rememberAgentOverride(id, { hidden: false })
       return
     }
 
@@ -1555,6 +1707,7 @@ export function Workbench() {
         agent.id === id ? { ...agent, hidden: true } : agent,
       ),
     )
+    rememberAgentOverride(id, { hidden: true })
     if (inspectorAgentId === id) setInspectorAgentId(null)
     if (selectedAgentId === id) {
       const next = agents.find((agent) => agent.id !== id && !agent.hidden)
@@ -1574,6 +1727,8 @@ export function Workbench() {
       : remaining.map((agent) => ({ ...agent, hidden: false }))
 
     setAgents(nextAgents)
+    forgetAgentOverride(id)
+    writeLocalAgents(nextAgents)
     setAgentStatuses((current) => {
       const next = { ...current }
       delete next[id]
@@ -1643,6 +1798,7 @@ export function Workbench() {
       mascot: input.mascot,
     }
     setAgents((current) => [...current, agent])
+    writeLocalAgents([...agents, agent])
     setAgentStatuses((current) => ({ ...current, [id]: 'idle' }))
     setSelectedAgentId(id)
     setCreatingAgent(false)
@@ -2285,7 +2441,8 @@ export function Workbench() {
   function toggleMessageReaction(id: string, emoji: string) {
     setMessageReactions((current) => {
       const next = { ...current }
-      if (next[id]?.by === 'user' && next[id]?.emoji === emoji) delete next[id]
+      // Clicking the reaction badge (or the same emoji in the menu) removes it.
+      if (next[id]?.emoji === emoji) delete next[id]
       else next[id] = { emoji, by: 'user' }
       writeMessageReactions(next)
       return next
@@ -2734,12 +2891,12 @@ export function Workbench() {
       window.clearTimeout(timer)
     }
     statusTimers.current = {}
-    setAgents(AGENTS)
+    setAgents(storedAgents())
     setInspectorAgentId(null)
     setDeleteAgentTarget(null)
     setAgentStatuses(
       Object.fromEntries(
-        AGENTS.map((agent) => [agent.id, agent.initialStatus]),
+        storedAgents().map((agent) => [agent.id, agent.initialStatus]),
       ),
     )
     localProjects.current = []

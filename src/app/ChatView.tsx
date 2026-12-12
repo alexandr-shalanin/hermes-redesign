@@ -99,7 +99,7 @@ export function ChatView({
         >
           <AgentAvatar
             agent={agent}
-            status={agentStatus}
+            status="idle"
             size={20}
             animated={false}
             paused
@@ -137,12 +137,17 @@ export function ChatView({
               ) : null}
 
               {shownMessages.map((message) => {
+                const reaction = reactions?.[message.id]
+                const removeReaction = reaction
+                  ? () => onReactMessage?.(message.id, reaction.emoji)
+                  : undefined
                 if (message.role === 'user') {
                   return (
                     <UserMessage
                       key={message.id}
                       replyTo={message.replyTo}
-                      reaction={reactions?.[message.id]}
+                      reaction={reaction}
+                      onReactionClick={removeReaction}
                       onContextMenu={(event) => messageMenu.open(event, message)}
                     >
                       {message.blocks
@@ -162,7 +167,8 @@ export function ChatView({
                     key={message.id}
                     name={assistantName}
                     time={message.time}
-                    reaction={reactions?.[message.id]}
+                    reaction={reaction}
+                    onReactionClick={removeReaction}
                     onContextMenu={(event) => messageMenu.open(event, message)}
                   >
                     {content.map((block, index) => {

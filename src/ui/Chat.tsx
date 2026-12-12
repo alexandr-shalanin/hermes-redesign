@@ -3,14 +3,37 @@ import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { Brain, Check, CheckCircle2, ChevronRight, Copy, TriangleAlert, Wrench } from 'lucide-react'
 import type { MessageQuote, MessageReaction } from '../app/data'
 
-function ReactionChip({ reaction }: { reaction: MessageReaction }) {
+function ReactionChip({
+  reaction,
+  onRemove,
+}: {
+  reaction: MessageReaction
+  onRemove?: () => void
+}) {
+  const author = reaction.by === 'assistant' ? 'Agent' : 'You'
+  if (onRemove) {
+    return (
+      <button
+        type="button"
+        className="msg-reaction is-removable"
+        aria-label={`${author} reacted with ${reaction.emoji}. Remove reaction.`}
+        title="Remove reaction"
+        onClick={(event) => {
+          event.stopPropagation()
+          onRemove()
+        }}
+      >
+        <span className="msg-reaction-emoji">{reaction.emoji}</span>
+      </button>
+    )
+  }
   return (
     <span
       className="msg-reaction"
       role="img"
-      aria-label={`${reaction.by === 'assistant' ? 'Agent' : 'You'} reacted with ${reaction.emoji}`}
+      aria-label={`${author} reacted with ${reaction.emoji}`}
     >
-      {reaction.emoji}
+      <span className="msg-reaction-emoji">{reaction.emoji}</span>
     </span>
   )
 }
@@ -30,6 +53,7 @@ export function AssistantMessage({
   className,
   activity,
   reaction,
+  onReactionClick,
   onContextMenu,
   children,
 }: {
@@ -38,6 +62,7 @@ export function AssistantMessage({
   className?: string
   activity?: ReactNode
   reaction?: MessageReaction
+  onReactionClick?: () => void
   onContextMenu?: (event: ReactMouseEvent<HTMLDivElement>) => void
   children?: ReactNode
 }) {
@@ -60,7 +85,13 @@ export function AssistantMessage({
       {hasContent ? (
         <div className="t-body msg-blocks">
           {children}
-          {reaction ? <ReactionChip reaction={reaction} /> : null}
+          {reaction ? (
+            <ReactionChip
+              key={reaction.emoji}
+              reaction={reaction}
+              onRemove={onReactionClick}
+            />
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -72,19 +103,27 @@ export function UserMessage({
   id,
   replyTo,
   reaction,
+  onReactionClick,
   onContextMenu,
 }: {
   children: ReactNode
   id?: string
   replyTo?: MessageQuote
   reaction?: MessageReaction
+  onReactionClick?: () => void
   onContextMenu?: (event: ReactMouseEvent<HTMLDivElement>) => void
 }) {
   return (
     <div className="msg-user" id={id} onContextMenu={onContextMenu}>
       {replyTo ? <ReplyQuote quote={replyTo} /> : null}
       <div className="t-body">{children}</div>
-      {reaction ? <ReactionChip reaction={reaction} /> : null}
+      {reaction ? (
+        <ReactionChip
+          key={reaction.emoji}
+          reaction={reaction}
+          onRemove={onReactionClick}
+        />
+      ) : null}
     </div>
   )
 }

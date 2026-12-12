@@ -41,10 +41,12 @@ function ReplyActions({
   text = '',
   time,
   reaction,
+  onRemoveReaction,
 }: {
   text?: string
   time?: string
   reaction?: MessageReaction
+  onRemoveReaction?: () => void
 }) {
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -70,13 +72,30 @@ function ReplyActions({
   return (
     <div className="chats-reply-actions">
       {reaction ? (
-        <span
-          className="msg-reaction is-inline"
-          role="img"
-          aria-label={`${reaction.by === 'assistant' ? 'Agent' : 'You'} reacted with ${reaction.emoji}`}
-        >
-          {reaction.emoji}
-        </span>
+        onRemoveReaction ? (
+          <button
+            type="button"
+            key={reaction.emoji}
+            className="msg-reaction is-inline is-removable"
+            aria-label={`${reaction.by === 'assistant' ? 'Agent' : 'You'} reacted with ${reaction.emoji}. Remove reaction.`}
+            title="Remove reaction"
+            onClick={(event) => {
+              event.stopPropagation()
+              onRemoveReaction()
+            }}
+          >
+            <span className="msg-reaction-emoji">{reaction.emoji}</span>
+          </button>
+        ) : (
+          <span
+            className="msg-reaction is-inline"
+            key={reaction.emoji}
+            role="img"
+            aria-label={`${reaction.by === 'assistant' ? 'Agent' : 'You'} reacted with ${reaction.emoji}`}
+          >
+            <span className="msg-reaction-emoji">{reaction.emoji}</span>
+          </span>
+        )
       ) : null}
       {text ? (
         <IconButton
@@ -138,11 +157,13 @@ function FinishedStatus({ run }: { run: ChatRunResult }) {
 const ThreadMessage = memo(function ThreadMessage({
   message,
   reaction,
+  onReactMessage,
   onOpenAttachment,
   onOpenMenu,
 }: {
   message: ChatMessage
   reaction?: MessageReaction
+  onReactMessage?: (id: string, emoji: string) => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
   onOpenMenu?: (event: ReactMouseEvent<HTMLDivElement>, message: ChatMessage) => void
 }) {
@@ -157,6 +178,11 @@ const ThreadMessage = memo(function ThreadMessage({
         id={`chat-prompt-${message.id}`}
         replyTo={message.replyTo}
         reaction={reaction}
+        onReactionClick={
+          reaction
+            ? () => onReactMessage?.(message.id, reaction.emoji)
+            : undefined
+        }
         onContextMenu={onOpenMenu ? (event) => onOpenMenu(event, message) : undefined}
       >
         {message.attachments?.length ? (
@@ -171,7 +197,15 @@ const ThreadMessage = memo(function ThreadMessage({
       <div onContextMenu={onOpenMenu ? (event) => onOpenMenu(event, message) : undefined}>
         {message.run ? <FinishedStatus run={message.run} /> : null}
         <div className="chats-error" role="alert"><CircleAlert size={16} />{text}</div>
-        <ReplyActions time={message.time} reaction={reaction} />
+        <ReplyActions
+          time={message.time}
+          reaction={reaction}
+          onRemoveReaction={
+            reaction
+              ? () => onReactMessage?.(message.id, reaction.emoji)
+              : undefined
+          }
+        />
       </div>
     )
   }
@@ -189,7 +223,16 @@ const ThreadMessage = memo(function ThreadMessage({
         if (block.kind === 'text') return <ReplyText key={index} text={block.text} />
         return <CodeBlock key={index} language={block.language} code={block.code} />
       })}
-      <ReplyActions text={text} time={message.time} reaction={reaction} />
+      <ReplyActions
+        text={text}
+        time={message.time}
+        reaction={reaction}
+        onRemoveReaction={
+          reaction
+            ? () => onReactMessage?.(message.id, reaction.emoji)
+            : undefined
+        }
+      />
     </AssistantMessage>
   )
 })
@@ -413,6 +456,7 @@ export function ChatsView({
                 key={message.id}
                 message={message}
                 reaction={reactions?.[message.id]}
+                onReactMessage={onReactMessage}
                 onOpenAttachment={onOpenAttachment}
                 onOpenMenu={messageMenu.open}
               />
