@@ -842,6 +842,62 @@ export function Workbench() {
   }, [tab])
 
   useEffect(() => {
+    const selector = 'input, textarea, [contenteditable="true"]'
+
+    function applyOne(element: Element) {
+      if (!(element instanceof HTMLElement)) return
+      element.setAttribute('autocorrect', 'off')
+      element.setAttribute('autocapitalize', 'off')
+      element.setAttribute('spellcheck', 'false')
+      if (element instanceof HTMLInputElement) {
+        const type = element.type.toLowerCase()
+        if (!['password', 'email', 'tel', 'number', 'date', 'time'].includes(type)) {
+          element.setAttribute('autocomplete', 'off')
+        }
+      }
+    }
+
+    function applyAll(root: ParentNode) {
+      if (root instanceof Element && root.matches(selector)) applyOne(root)
+      root.querySelectorAll(selector).forEach(applyOne)
+    }
+
+    document.body.setAttribute('autocorrect', 'off')
+    document.body.setAttribute('autocapitalize', 'off')
+    document.body.setAttribute('spellcheck', 'false')
+    applyAll(document)
+
+    const observer = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        for (const node of mutation.addedNodes) {
+          if (node instanceof Element) applyAll(node)
+        }
+      }
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+
+    function onFocus(event: FocusEvent) {
+      if (event.target instanceof Element) applyOne(event.target)
+    }
+
+    // The native text-selection menu is where macOS offers Siri suggestions.
+    // Copy and paste shortcuts still work; only the system popup is suppressed.
+    function onContextMenu(event: MouseEvent) {
+      const selection = window.getSelection()
+      if (!selection || selection.isCollapsed) return
+      event.preventDefault()
+    }
+
+    document.addEventListener('focusin', onFocus, true)
+    document.addEventListener('contextmenu', onContextMenu)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('focusin', onFocus, true)
+      document.removeEventListener('contextmenu', onContextMenu)
+    }
+  }, [])
+
+  useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape' && !event.defaultPrevented && !searchOpen && isNarrow()) setSidebarOpen(false)
     }

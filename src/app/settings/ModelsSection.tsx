@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Check, KeyRound, Plus, Trash2 } from 'lucide-react'
+import { Check, KeyRound, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Button } from '../../ui/Button'
 import { SelectField, TextField } from '../../ui/Inputs'
 import { MonoTag } from '../../ui/Badge'
@@ -97,6 +97,8 @@ export function ModelsSection({ endpoint }: ModelsSectionProps) {
           <Button
             size="sm"
             variant="ghost"
+            icon={RefreshCw}
+            loading={config.loading || models.loading}
             onClick={() => {
               config.reload()
               models.reload()
@@ -106,11 +108,15 @@ export function ModelsSection({ endpoint }: ModelsSectionProps) {
           </Button>
         }
       >
-        {config.loading || models.loading ? <SettingsLoading /> : null}
+        {config.loading && !config.data ? <SettingsLoading /> : null}
+        {models.loading && !models.data ? <SettingsLoading /> : null}
         {config.error ? <SettingsError message={config.error} onRetry={config.reload} /> : null}
         {models.error ? <SettingsError message={models.error} onRetry={models.reload} /> : null}
 
-        {!config.loading && !models.loading && !config.error && !models.error ? (
+        {!config.error &&
+        !models.error &&
+        !(config.loading && !config.data) &&
+        !(models.loading && !models.data) ? (
           <div className="settings-fields">
             <div className="settings-field">
               <label className="settings-label" htmlFor="default-model">
@@ -176,12 +182,18 @@ export function ModelsSection({ endpoint }: ModelsSectionProps) {
         title="Auxiliary models"
         description="Small helper tasks. Auto follows the main model."
         actions={
-          <Button size="sm" variant="ghost" onClick={aux.reload}>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={RefreshCw}
+            loading={aux.loading}
+            onClick={aux.reload}
+          >
             Refresh
           </Button>
         }
       >
-        {aux.loading ? <SettingsLoading /> : null}
+        {aux.loading && !aux.data ? <SettingsLoading /> : null}
         {aux.error ? <SettingsError message={aux.error} onRetry={aux.reload} /> : null}
         {aux.data ? (
           <div className="settings-row-list">
@@ -340,7 +352,7 @@ function ProviderKeysCard({
         </Button>
       }
     >
-      {env.loading ? <SettingsLoading /> : null}
+      {env.loading && !env.data ? <SettingsLoading /> : null}
       {env.error ? <SettingsError message={env.error} onRetry={env.reload} /> : null}
 
       {adding ? (

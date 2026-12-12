@@ -53,6 +53,7 @@ export function AgentsSection({ endpoint, onAgentsChanged, onDeleteProfile }: Ag
           size="sm"
           variant="ghost"
           icon={RefreshCw}
+          loading={profiles.loading || models.loading}
           onClick={() => {
             profiles.reload()
             models.reload()
@@ -62,7 +63,7 @@ export function AgentsSection({ endpoint, onAgentsChanged, onDeleteProfile }: Ag
         </Button>
       }
     >
-      {profiles.loading ? <SettingsLoading /> : null}
+      {profiles.loading && !profiles.data ? <SettingsLoading /> : null}
       {profiles.error ? <SettingsError message={profiles.error} onRetry={profiles.reload} /> : null}
       {models.error ? <SettingsError message={models.error} onRetry={models.reload} /> : null}
 

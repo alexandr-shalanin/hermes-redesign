@@ -64,6 +64,7 @@ export function AdvancedSection({ endpoint }: AdvancedSectionProps) {
             size="sm"
             variant="ghost"
             icon={RefreshCw}
+            loading={raw.loading}
             disabled={saving}
             onClick={() => {
               setDirty(false)
@@ -87,7 +88,7 @@ export function AdvancedSection({ endpoint }: AdvancedSectionProps) {
         </div>
       }
     >
-      {raw.loading ? <SettingsLoading label="Reading config.yaml…" /> : null}
+      {raw.loading && !raw.data ? <SettingsLoading label="Reading config.yaml…" /> : null}
       {raw.error ? <SettingsError message={raw.error} onRetry={raw.reload} /> : null}
 
       {raw.data ? (

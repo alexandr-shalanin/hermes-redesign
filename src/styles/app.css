@@ -3006,7 +3006,7 @@ textarea.settings-yaml {
 /* Centered agent pill */
 .chat-pill {
   position: absolute;
-  top: 4px;
+  top: 8px;
   left: 50%;
   z-index: 6;
   display: flex;
@@ -3025,7 +3025,7 @@ textarea.settings-yaml {
 /* On macOS the native title bar is an overlay. Lift the floating agent pill
    out of the reserved strip so it sits at the top of the window, not below it. */
 .desktop-macos .chat-pill {
-  top: calc(4px - var(--desktop-titlebar-height));
+  top: calc(8px - var(--desktop-titlebar-height));
   z-index: 55;
 }
 

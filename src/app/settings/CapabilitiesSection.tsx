@@ -73,12 +73,18 @@ function SkillsCard({ endpoint }: { endpoint: HermesEndpoint }) {
           : 'Enable or disable the skills Hermes can use.'
       }
       actions={
-        <Button size="sm" variant="ghost" icon={RefreshCw} onClick={skills.reload}>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={RefreshCw}
+          loading={skills.loading}
+          onClick={skills.reload}
+        >
           Refresh
         </Button>
       }
     >
-      {skills.loading ? <SettingsLoading /> : null}
+      {skills.loading && !skills.data ? <SettingsLoading /> : null}
       {skills.error ? <SettingsError message={skills.error} onRetry={skills.reload} /> : null}
 
       {skills.data ? (
@@ -134,12 +140,18 @@ function ToolsetsCard({ endpoint }: { endpoint: HermesEndpoint }) {
       title="Tools"
       description="Tool groups available in chat. Disable a group to keep its tools out of the prompt."
       actions={
-        <Button size="sm" variant="ghost" icon={RefreshCw} onClick={toolsets.reload}>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={RefreshCw}
+          loading={toolsets.loading}
+          onClick={toolsets.reload}
+        >
           Refresh
         </Button>
       }
     >
-      {toolsets.loading ? <SettingsLoading /> : null}
+      {toolsets.loading && !toolsets.data ? <SettingsLoading /> : null}
       {toolsets.error ? <SettingsError message={toolsets.error} onRetry={toolsets.reload} /> : null}
       <div className="settings-row-list">
         {list.map((toolset) => (
@@ -186,12 +198,18 @@ function McpCard({ endpoint }: { endpoint: HermesEndpoint }) {
       title="MCP servers"
       description="Model Context Protocol connections. Toggling takes effect on the next session."
       actions={
-        <Button size="sm" variant="ghost" icon={RefreshCw} onClick={mcp.reload}>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={RefreshCw}
+          loading={mcp.loading}
+          onClick={mcp.reload}
+        >
           Refresh
         </Button>
       }
     >
-      {mcp.loading ? <SettingsLoading /> : null}
+      {mcp.loading && !mcp.data ? <SettingsLoading /> : null}
       {mcp.error ? <SettingsError message={mcp.error} onRetry={mcp.reload} /> : null}
       <div className="settings-row-list">
         {list.length === 0 && !mcp.loading ? (
@@ -242,12 +260,18 @@ function MemoryCard({ endpoint }: { endpoint: HermesEndpoint }) {
       title="Memory"
       description="What Hermes remembers between sessions."
       actions={
-        <Button size="sm" variant="ghost" icon={RefreshCw} onClick={memory.reload}>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={RefreshCw}
+          loading={memory.loading}
+          onClick={memory.reload}
+        >
           Refresh
         </Button>
       }
     >
-      {memory.loading ? <SettingsLoading /> : null}
+      {memory.loading && !memory.data ? <SettingsLoading /> : null}
       {memory.error ? <SettingsError message={memory.error} onRetry={memory.reload} /> : null}
       {memory.data ? (
         <div className="settings-fields">

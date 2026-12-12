@@ -103,6 +103,7 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
             size="sm"
             variant="ghost"
             icon={RefreshCw}
+            loading={info.loading || stats.loading}
             onClick={() => {
               info.reload()
               stats.reload()
@@ -112,7 +113,7 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
           </Button>
         }
       >
-        {info.loading ? <SettingsLoading /> : null}
+        {info.loading && !info.data ? <SettingsLoading /> : null}
         {info.error ? <SettingsError message={info.error} onRetry={info.reload} /> : null}
         {server ? (
           <>
@@ -197,12 +198,18 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
         title="Usage · 30 days"
         description="Tokens and costs recorded by the gateway."
         actions={
-          <Button size="sm" variant="ghost" icon={RefreshCw} onClick={usage.reload}>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={RefreshCw}
+            loading={usage.loading}
+            onClick={usage.reload}
+          >
             Refresh
           </Button>
         }
       >
-        {usage.loading ? <SettingsLoading /> : null}
+        {usage.loading && !usage.data ? <SettingsLoading /> : null}
         {usage.error ? <SettingsError message={usage.error} onRetry={usage.reload} /> : null}
         {usage.data && totals ? (
           <>
@@ -237,12 +244,18 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
         title="Channels"
         description="Messaging surfaces connected to this gateway."
         actions={
-          <Button size="sm" variant="ghost" icon={RefreshCw} onClick={messaging.reload}>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={RefreshCw}
+            loading={messaging.loading}
+            onClick={messaging.reload}
+          >
             Refresh
           </Button>
         }
       >
-        {messaging.loading ? <SettingsLoading /> : null}
+        {messaging.loading && !messaging.data ? <SettingsLoading /> : null}
         {messaging.error ? <SettingsError message={messaging.error} onRetry={messaging.reload} /> : null}
         <div className="settings-row-list">
           {(messaging.data?.platforms ?? []).map((platform) => (
@@ -300,6 +313,7 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
               size="sm"
               variant="ghost"
               icon={RefreshCw}
+              loading={logs.loading}
               onClick={logs.reload}
             >
               Refresh
@@ -307,7 +321,7 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
           </div>
         }
       >
-        {logs.loading ? <SettingsLoading /> : null}
+        {logs.loading && !logs.data ? <SettingsLoading /> : null}
         {logs.error ? <SettingsError message={logs.error} onRetry={logs.reload} /> : null}
         {logs.data ? (
           <pre className="settings-logs" aria-label={`${logs.data.file} log`}>

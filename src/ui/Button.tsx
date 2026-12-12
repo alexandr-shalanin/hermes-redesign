@@ -8,6 +8,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant
   size?: Size
   icon?: IconComponent
+  loading?: boolean
   children?: ReactNode
 }
 
@@ -15,9 +16,11 @@ export function Button({
   variant = 'secondary',
   size = 'md',
   icon: Icon,
+  loading = false,
   children,
   className = '',
   type = 'button',
+  disabled,
   ...rest
 }: ButtonProps) {
   const classes = [
@@ -30,8 +33,20 @@ export function Button({
     .join(' ')
 
   return (
-    <button type={type} className={classes} {...rest}>
-      {Icon ? <Icon size={16} strokeWidth={1.5} /> : null}
+    <button
+      type={type}
+      className={classes}
+      disabled={loading || disabled}
+      aria-busy={loading || undefined}
+      {...rest}
+    >
+      {Icon ? (
+        <Icon
+          size={16}
+          strokeWidth={1.5}
+          className={loading ? 'spin' : undefined}
+        />
+      ) : null}
       {children}
     </button>
   )
