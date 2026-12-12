@@ -75,11 +75,13 @@ export function AgentStatusOrb({
   status,
   size = 18,
   animated = true,
+  paused = false,
 }: {
   agent: Agent
   status: AgentStatus
   size?: number
   animated?: boolean
+  paused?: boolean
 }) {
   const info = AGENT_STATUS[status]
   const isOrb = info.motion.startsWith('orb-')
@@ -90,6 +92,7 @@ export function AgentStatusOrb({
       expression={info.expression}
       size={size}
       animated={animated}
+      paused={paused}
       decorative
       portrait
       minDotRadius={isOrb ? 4.5 : 0}

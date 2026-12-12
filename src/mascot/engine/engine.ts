@@ -106,6 +106,9 @@ export class BotEngine {
   private look: Look = NO_LOOK;
   private lookPrev: Look = NO_LOOK;
   private lookAt = -10;
+  /** Shared radial fit for both eyes; per-eye fits make complex silhouettes drift apart. */
+  private eyeFit = 1;
+  private eyeFitAt = -10;
 
   /**
    * While the eyes track a pointer the body must stay perfectly still: no
@@ -498,11 +501,30 @@ export class BotEngine {
     const eyes: RenderedEye[] = [];
     if (pose.eyeAlpha > 0.01) {
       const poses = eyePoses(gaze, R, pose.split * geometry.spacing);
+      // Fit the face centre, not each pupil. A per-eye radius made hearts,
+      // stars and clouds pull the eyes apart as the gaze crossed a notch; the
+      // pair has to translate rigidly and keep its separation.
+      const midX = (poses[0]!.x + poses[1]!.x) / 2;
+      const midY = (poses[0]!.y + poses[1]!.y) / 2;
+      const targetFit = bodyRadius(midX, midY);
+      if (this.eyeFitAt < 0) {
+        this.eyeFit = targetFit;
+        this.eyeFitAt = now;
+      } else {
+        const dt = clamp(now - this.eyeFitAt, 0, 0.064);
+        this.eyeFitAt = now;
+        // A short low-pass removes the hard jumps at polygon vertices while
+        // still letting the pair settle inside a narrow lobe.
+        const k = 1 - Math.exp(-dt / 0.12);
+        this.eyeFit += (targetFit - this.eyeFit) * k;
+      }
+      const fit = this.eyeFit;
+      const shiftX = midX * (fit - 1);
+      const shiftY = midY * (fit - 1);
       for (let i = 0; i < 2; i++) {
         const e = poses[i]!;
         if (e.depth <= 0.02) continue;
         const cfg = pose.eyes[i]!;
-        const fit = bodyRadius(e.x, e.y);
         // Inclinaison propre de l'oeil : on compose le repere tangent avec une
         // rotation dans le plan de l'oeil (Basis x Rot). C'est ce qui permet des
         // inclinaisons en miroir entre les deux yeux.
@@ -527,7 +549,7 @@ export class BotEngine {
             ),
             canonicalEyes,
           ),
-          matrix: `matrix(${r2(ax)},${r2(ay * k)},${r2(cx2)},${r2(cy2 * k)},${r2(e.x * fit + (offX + decalage.x) * R)},${r2(e.y * fit + (offY + decalage.y + geometry.offsetY) * R)})`,
+          matrix: `matrix(${r2(ax)},${r2(ay * k)},${r2(cx2)},${r2(cy2 * k)},${r2(e.x + shiftX + (offX + decalage.x) * R)},${r2(e.y + shiftY + (offY + decalage.y + geometry.offsetY) * R)})`,
           alpha: pose.eyeAlpha * clamp(e.depth / 0.12),
         });
       }

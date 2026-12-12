@@ -129,17 +129,28 @@ export function Mascot({
   }, [])
 
   useEffect(() => {
-    if (shapeRef.current === look.shape) return
-    shapeRef.current = look.shape
     const engine = engineRef.current
     if (!engine) return
-    engine.setFigure(look.shape, clockRef.current, clockRef.current)
+    const changed = shapeRef.current !== look.shape
+    if (changed) {
+      shapeRef.current = look.shape
+      engine.setFigure(look.shape, clockRef.current, clockRef.current)
+    }
+    // A paused avatar (the chat pill, the right-hand inspector) must show the
+    // chosen silhouette immediately. There is no RAF to finish a morph, so
+    // sample past it instead of freezing on the previous shape.
+    if (paused) {
+      setSettling(false)
+      setFrame(engine.sample(clockRef.current + 1, clockRef.current + 1))
+      return
+    }
+    if (!changed) return
     setFrame(engine.sample(clockRef.current))
     // A static avatar still needs frames to play the silhouette morph.
     setSettling(true)
     const timer = window.setTimeout(() => setSettling(false), 560)
     return () => window.clearTimeout(timer)
-  }, [look.shape])
+  }, [look.shape, paused])
 
   useEffect(() => {
     const engine = engineRef.current
@@ -147,16 +158,21 @@ export function Mascot({
     const changed = motionRef.current !== motion
     motionRef.current = motion
     engine.setState(motion, clockRef.current, clockRef.current)
+    if (paused) {
+      setTransitioning(false)
+      setFrame(engine.sample(clockRef.current + 1, clockRef.current + 1))
+      return
+    }
     setFrame(engine.sample(clockRef.current))
     // A static avatar still has to finish the morph and any one-shot pose
     // (a wink, the alert glyph). Without this window the loop stops on the
     // first frame of the new state and the mascot looks frozen until hover.
-    if (!changed || animated || paused) return
+    if (!changed || animated) return
     setTransitioning(true)
     const timer = window.setTimeout(() => setTransitioning(false), ONE_SHOT_MS)
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [motion, paused])
+  }, [motion, animated, paused])
 
   useEffect(() => {
     const engine = engineRef.current
@@ -165,8 +181,13 @@ export function Mascot({
       EXPRESSION_BY_ID.get(activeExpression)!,
       clockRef.current,
     )
-    setFrame(engine.sample(clockRef.current))
-  }, [activeExpression])
+    setFrame(
+      engine.sample(
+        clockRef.current + (paused ? 1 : 0),
+        clockRef.current + (paused ? 1 : 0),
+      ),
+    )
+  }, [activeExpression, paused])
 
   useEffect(() => {
     if (!lively || paused) {

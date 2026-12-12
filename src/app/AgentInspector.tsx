@@ -164,8 +164,8 @@ export function AgentInspector({
                   agent={agent}
                   status={status}
                   size={104}
-                  animated={AGENT_STATUS[status].active}
-                  followCursor="panel"
+                  animated={false}
+                  paused
                 />
                 <span className="agent-avatar-veil" aria-hidden="true">
                   <Pencil size={26} strokeWidth={2} />
@@ -215,7 +215,7 @@ export function AgentInspector({
                 <div className="agent-panel-section">
                   <div className="t-eyebrow agent-panel-overline">Status</div>
                   <div className="agent-status-card">
-                    <AgentStatusOrb agent={agent} status={status} size={26} />
+                    <AgentStatusOrb agent={agent} status={status} size={26} paused />
                     <span className="agent-status-copy">
                       <span className="agent-status-title">
                         {AGENT_STATUS[status].label}
