@@ -23,6 +23,7 @@ import { ProjectCreateDialog } from './ProjectCreateDialog'
 import type { CreateProjectInput } from './ProjectCreateDialog'
 import { ChatView } from './ChatView'
 import { ChatsView } from './ChatsView'
+import { ImageLightbox, isImageAttachment } from './FileAttachment'
 import { ChatWorkspace, workspaceUrl } from './ChatWorkspace'
 import { DEMO_CHAT_MODELS, demoReply } from './chatDemo'
 import { RenameChatDialog } from './ChatActions'
@@ -753,6 +754,7 @@ export function Workbench() {
   const [creatingAgent, setCreatingAgent] = useState(false)
   const [creatingProject, setCreatingProject] = useState(false)
   const [attachmentPreview, setAttachmentPreview] = useState<{ chatId: string; items: ChatAttachment[]; index: number } | null>(null)
+  const [imageLightbox, setImageLightbox] = useState<ChatAttachment | null>(null)
   const [inspectorAgentId, setInspectorAgentId] = useState<string | null>(null)
   const [inspectorClosing, setInspectorClosing] = useState(false)
   const [deleteAgentTarget, setDeleteAgentTarget] = useState<Agent | null>(null)
@@ -1956,6 +1958,10 @@ export function Workbench() {
   }
 
   function openAttachment(item: ChatAttachment, items?: ChatAttachment[]) {
+    if (isImageAttachment(item)) {
+      setImageLightbox(item)
+      return
+    }
     const list = items?.length ? items : [item]
     setAttachmentPreview({ chatId: activeChat.id, items: list, index: Math.max(0, list.indexOf(item)) })
     setWorkspaceOpen(true)
@@ -3462,6 +3468,13 @@ export function Workbench() {
             setWorkspaceOpen(false)
             document.getElementById('chat-workspace-toggle')?.focus()
           }}
+        />
+      ) : null}
+
+      {imageLightbox ? (
+        <ImageLightbox
+          item={imageLightbox}
+          onClose={() => setImageLightbox(null)}
         />
       ) : null}
 

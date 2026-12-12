@@ -15,8 +15,6 @@ import { mergeAssistantMessages, messageSegments } from './chatGroups'
 import type { MessageSegment } from './chatGroups'
 import { MessageMenu, useMessageMenu } from './MessageMenu'
 import { ToolRun, toolIcon } from './ToolRun'
-import { ContextMeter } from './ContextMeter'
-import { demoContext } from './chatDemo'
 import type { Chat, ChatAttachment, ChatMessage, ChatModel, MessageQuote, ChatRun, ChatRunResult, ModelGroup } from './data'
 import { collectChatPrompts, collectChatTopics, TopicRail } from './PromptNavigation'
 import { WallpaperImage } from './WallpaperImage'
@@ -240,12 +238,10 @@ export function ChatsView({
   title,
   project,
   isNew,
-  preview,
   sidebarOpen,
   workspaceOpen,
   searchOpen,
   chats,
-  context,
   messages,
   run,
   busyElsewhere,
@@ -256,7 +252,6 @@ export function ChatsView({
   modelGroups,
   changingModel,
   refreshingModels,
-  liveText,
   liveSegments,
   draft,
   attachments,
@@ -267,7 +262,6 @@ export function ChatsView({
   onCloseSearch,
   onToggleWorkspace,
   onSelectChat,
-  onInspectContext,
   onNewChat,
   onRename,
   onFork,
@@ -292,7 +286,6 @@ export function ChatsView({
   const topics = useMemo(() => collectChatTopics(prompts), [prompts])
   const shownMessages = useMemo(() => mergeAssistantMessages(messages), [messages])
   const activeTopicId = topics.find((topic) => selectedPromptId && topic.promptIds.includes(selectedPromptId))?.id ?? topics.at(-1)?.id
-  const usage = useMemo(() => preview ? demoContext(messages, liveText) : context, [preview, context, messages, liveText])
 
   useLayoutEffect(() => {
     const viewport = scrollRef.current
@@ -500,12 +493,6 @@ export function ChatsView({
             }}
             onOpenAttachment={onOpenAttachment}
           />
-          <div className="chats-compose-foot">
-            <div className="chat-hint" role={busyElsewhere ? 'status' : undefined}>
-              {busyElsewhere ? 'A reply is running in another chat.' : 'Enter to send · Shift + Enter for a new line'}
-            </div>
-            <ContextMeter usage={usage} preview={preview} onInspect={onInspectContext} />
-          </div>
         </div>
       </div>
       {searchOpen ? (

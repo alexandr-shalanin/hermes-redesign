@@ -251,11 +251,6 @@ export function ChatView({
             }}
             onStop={() => onStop?.()}
           />
-          <div className="chat-hint" role={busyElsewhere && !pending ? 'status' : undefined}>
-            {busyElsewhere && !pending
-              ? 'A reply is running in another chat.'
-              : 'Enter sends · Shift + Enter adds a line'}
-          </div>
         </div>
       </div>
 

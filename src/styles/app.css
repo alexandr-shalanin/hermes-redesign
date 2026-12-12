@@ -2609,6 +2609,52 @@ textarea.settings-yaml {
   background: var(--surface-2);
 }
 
+.agent-field-value.is-multiline {
+  align-items: flex-start;
+  justify-content: flex-start;
+  min-height: 96px;
+  max-height: 180px;
+  padding: 12px 36px 12px 14px;
+  overflow-y: auto;
+  text-align: left;
+  white-space: pre-wrap;
+  line-height: 1.35;
+}
+
+.agent-field-value.is-multiline span {
+  flex: none;
+  width: 100%;
+}
+
+.agent-field-value.is-multiline .agent-field-pencil {
+  top: 12px;
+  transform: none;
+}
+
+.agent-description-editor {
+  width: 100%;
+  min-height: 104px;
+  max-height: 190px;
+  padding: 12px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  text-align: left;
+  resize: none;
+  outline: none;
+  transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+}
+
+.agent-description-editor:focus {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 16%, transparent);
+}
+
 .agent-field-pencil {
   position: absolute;
   top: 50%;

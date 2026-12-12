@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { getUiScale } from '../lib/useAppearance'
 import type {
@@ -346,7 +346,7 @@ function InlineName({
   )
 }
 
-/** Single-line inline editor that behaves exactly like the agent name. */
+/** Multi-line description box with room to write. */
 function InlineField({
   label,
   value,
@@ -361,10 +361,19 @@ function InlineField({
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(value)
   const cancelled = useRef(false)
+  const editorRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     if (!editing) setDraft(value)
   }, [value, editing])
+
+  useLayoutEffect(() => {
+    if (!editing) return
+    const editor = editorRef.current
+    if (!editor) return
+    editor.style.height = 'auto'
+    editor.style.height = `${Math.min(Math.max(editor.scrollHeight, 104), 190)}px`
+  }, [draft, editing])
 
   function commit() {
     const next = draft.trim()
@@ -372,19 +381,27 @@ function InlineField({
     setEditing(false)
   }
 
+  function begin() {
+    setDraft(value)
+    cancelled.current = false
+    setEditing(true)
+  }
+
   return (
     <div className={`agent-field${editing ? ' is-editing' : ''}`}>
       <span className="agent-field-label">{label}</span>
       {editing ? (
-        <AutoSizeInput
-          className="agent-field-editor"
+        <textarea
+          ref={editorRef}
+          className="agent-description-editor"
           aria-label={label}
           autoFocus
-          padding={28}
-          minWidth={96}
-          maxWidth={320}
           value={draft}
-          onFocus={(event) => event.currentTarget.select()}
+          placeholder={placeholder || `Add ${label.toLowerCase()}`}
+          onFocus={(event) => {
+            const end = event.currentTarget.value.length
+            event.currentTarget.setSelectionRange(end, end)
+          }}
           onChange={(event) => setDraft(event.target.value)}
           onBlur={() => {
             if (cancelled.current) {
@@ -394,28 +411,23 @@ function InlineField({
             commit()
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              commit()
-            }
             if (event.key === 'Escape') {
               event.preventDefault()
               cancelled.current = true
               setDraft(value)
               setEditing(false)
+            } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault()
+              commit()
             }
           }}
         />
       ) : (
         <button
           type="button"
-          className="agent-field-value"
+          className="agent-field-value is-multiline"
           title={`Edit ${label.toLowerCase()}`}
-          onClick={() => {
-            setDraft(value)
-            cancelled.current = false
-            setEditing(true)
-          }}
+          onClick={begin}
         >
           <span>{value || placeholder || `Add ${label.toLowerCase()}`}</span>
           <Pencil size={13} strokeWidth={1.6} className="agent-field-pencil" />

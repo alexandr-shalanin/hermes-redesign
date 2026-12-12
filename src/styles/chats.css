@@ -281,6 +281,7 @@
 .chats-head {
   gap: 12px;
   padding-inline: 18px 22px;
+  padding-block-end: 6px;
 }
 
 .chats-head h1 {

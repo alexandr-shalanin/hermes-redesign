@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, FileText, X } from 'lucide-react'
 import type { ChatAttachment } from './data'
 
@@ -19,6 +20,10 @@ function previewKind(name: string, type: string): PreviewKind {
     || TEXT_NAME.test(name)
   ) return 'text'
   return 'file'
+}
+
+export function isImageAttachment(item: ChatAttachment) {
+  return previewKind(item.name, item.type) === 'image'
 }
 
 export function formatFileSize(bytes: number) {
@@ -243,5 +248,68 @@ export function AttachmentChips({
         />
       ))}
     </ul>
+  )
+}
+
+/** Centered image viewer. Closes on Escape, Backspace or a click outside. */
+export function ImageLightbox({
+  item,
+  onClose,
+}: {
+  item: ChatAttachment
+  onClose: () => void
+}) {
+  const [url, setUrl] = useState<string>()
+  const [closing, setClosing] = useState(false)
+  const closeTimer = useRef(0)
+  const closingRef = useRef(false)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useEffect(() => {
+    const file = item.file
+    if (!file) return
+    const next = URL.createObjectURL(file)
+    setUrl(next)
+    return () => URL.revokeObjectURL(next)
+  }, [item.file])
+
+  const close = useCallback(() => {
+    if (closingRef.current) return
+    closingRef.current = true
+    setClosing(true)
+    window.clearTimeout(closeTimer.current)
+    closeTimer.current = window.setTimeout(() => onCloseRef.current(), 170)
+  }, [])
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape' && event.key !== 'Backspace') return
+      event.preventDefault()
+      close()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      window.clearTimeout(closeTimer.current)
+    }
+  }, [close])
+
+  return createPortal(
+    <div
+      className={`image-lightbox${closing ? ' is-closing' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={item.name}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close()
+      }}
+    >
+      <figure className="image-lightbox-frame">
+        {url ? <img src={url} alt={item.name} /> : null}
+        <figcaption>{item.name}</figcaption>
+      </figure>
+    </div>,
+    document.body,
   )
 }
