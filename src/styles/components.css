@@ -778,6 +778,22 @@ textarea.field {
   box-shadow: none;
 }
 
+.msg-reaction.is-leaving {
+  pointer-events: none;
+  animation: msg-reaction-out 170ms var(--ease) both;
+}
+
+@keyframes msg-reaction-out {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(2px) scale(0.72);
+  }
+}
+
 @keyframes msg-reaction-in {
   0% {
     opacity: 0;

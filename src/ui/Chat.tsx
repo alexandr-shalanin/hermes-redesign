@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { Brain, Check, CheckCircle2, ChevronRight, Copy, TriangleAlert, Wrench } from 'lucide-react'
 import type { MessageQuote, MessageReaction } from '../app/data'
@@ -11,16 +11,24 @@ function ReactionChip({
   onRemove?: () => void
 }) {
   const author = reaction.by === 'assistant' ? 'Agent' : 'You'
+  const [leaving, setLeaving] = useState(false)
+  const timer = useRef(0)
+
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+
   if (onRemove) {
     return (
       <button
         type="button"
-        className="msg-reaction is-removable"
+        className={`msg-reaction is-removable${leaving ? ' is-leaving' : ''}`}
         aria-label={`${author} reacted with ${reaction.emoji}. Remove reaction.`}
+        aria-disabled={leaving || undefined}
         title="Remove reaction"
         onClick={(event) => {
           event.stopPropagation()
-          onRemove()
+          if (leaving) return
+          setLeaving(true)
+          timer.current = window.setTimeout(onRemove, 170)
         }}
       >
         <span className="msg-reaction-emoji">{reaction.emoji}</span>

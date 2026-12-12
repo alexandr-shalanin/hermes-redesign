@@ -78,6 +78,7 @@ const SESSION_PROFILES_KEY = 'hermes-session-profiles'
 const MESSAGE_REACTIONS_KEY = 'hermes-message-reactions'
 const AGENT_OVERRIDES_KEY = 'hermes-agent-overrides'
 const LOCAL_AGENTS_KEY = 'hermes-local-agents'
+const LAST_TAB_KEY = 'hermes-last-tab'
 const DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 const DEFAULT_SERVER = 'http://127.0.0.1:9119'
 const PROXY_TARGET = typeof __HERMES_PROXY_TARGET__ === 'string' ? __HERMES_PROXY_TARGET__ : ''
@@ -230,10 +231,30 @@ function storedAgents() {
   )
 }
 
+function readLastTab(): 'chats' | 'agents' | null {
+  try {
+    const value = localStorage.getItem(LAST_TAB_KEY)
+    return value === 'agents' || value === 'chats' ? value : null
+  } catch {
+    return null
+  }
+}
+
+function writeLastTab(tab: 'chats' | 'agents') {
+  try {
+    localStorage.setItem(LAST_TAB_KEY, tab)
+  } catch {
+    /* storage may be unavailable */
+  }
+}
+
 interface ChatTurn extends ChatRun {
   chatId: string
   threadKey: string
+  /** Agent profile used for status, when the turn belongs to an agent. */
   profile?: string
+  /** Hermes profile that owns the session (chat projects may use `mac`). */
+  sessionProfile?: string
   userMessage: ChatMessage
   files: File[]
   orchestrating: boolean
@@ -689,9 +710,13 @@ export function Workbench() {
   const { appearance, updateAppearance } = useAppearance(resolved)
   const wallpapers = useWallpapers()
   const wallpaper = wallpapers.items.find((item) => item.id === appearance.wallpaperId)
-  const [tab, setTab] = useState<AppTab>(() =>
-    DESKTOP && !opensDemo() && !readStoredConnection() ? 'settings' : 'chats',
-  )
+  const lastAppTabRef = useRef<AppTab>(readLastTab() ?? 'chats')
+  const [tab, setTab] = useState<AppTab>(() => {
+    if (opensDemo()) return 'chats'
+    const remembered = readLastTab()
+    if (remembered) return remembered
+    return DESKTOP && !readStoredConnection() ? 'settings' : 'chats'
+  })
   const [sidebarOpen, setSidebarOpen] = useState(() => !isNarrow())
   const [workspaceOpen, setWorkspaceOpen] = useState(false)
   const sidebar = useSidebarWidth(tab === 'chats' && workspaceOpen, appearance.uiScale / 100)
@@ -730,7 +755,7 @@ export function Workbench() {
   const [inspectorAgentId, setInspectorAgentId] = useState<string | null>(null)
   const [inspectorClosing, setInspectorClosing] = useState(false)
   const [deleteAgentTarget, setDeleteAgentTarget] = useState<Agent | null>(null)
-  const [pendingKey, setPendingKey] = useState<string | null>(null)
+  const [pendingKeys, setPendingKeys] = useState<Record<string, boolean>>({})
   const [agentStatuses, setAgentStatuses] = useState<
     Record<string, AgentStatus>
   >(() =>
@@ -766,7 +791,7 @@ export function Workbench() {
   const [contextByChat, setContextByChat] = useState<Record<string, ContextUsage>>({})
   const [workspaceFiles, setWorkspaceFiles] = useState<Record<string, WorkspaceFile[]>>({})
   const [workspacePreviews, setWorkspacePreviews] = useState<Record<string, string>>({})
-  const [chatTurn, setChatTurn] = useState<ChatTurn | null>(null)
+  const [chatTurns, setChatTurns] = useState<Record<string, ChatTurn>>({})
   const [historyError, setHistoryError] = useState<{ id: string; message: string } | null>(null)
   const [historyAttempt, setHistoryAttempt] = useState(0)
 
@@ -789,11 +814,9 @@ export function Workbench() {
   const contextReads = useRef(new Map<string, symbol>())
   const unpublishedChatIds = useRef(new Set<string>())
   const rosterRequest = useRef(0)
-  const agentStartingRef = useRef(false)
-  const [agentStarting, setAgentStarting] = useState(false)
   const localProjects = useRef<Project[]>([])
   const historyLoadedRef = useRef<Set<string>>(new Set())
-  const turnRef = useRef<ChatTurn | null>(null)
+  const turnsRef = useRef<Map<string, ChatTurn>>(new Map())
   const eventHandlerRef = useRef<(params: unknown) => void>(() => {})
   const bootedRef = useRef(false)
 
@@ -802,13 +825,21 @@ export function Workbench() {
     const pendingStatusTimers = statusTimers.current
     return () => {
       for (const timer of pendingTimers) window.clearTimeout(timer)
-      window.clearTimeout(turnRef.current?.timer)
+      for (const turn of turnsRef.current.values()) {
+        window.clearTimeout(turn.timer)
+      }
       for (const timer of Object.values(pendingStatusTimers)) {
         window.clearTimeout(timer)
       }
       gatewayRef.current?.close()
     }
   }, [])
+
+  useEffect(() => {
+    if (tab === 'settings') return
+    lastAppTabRef.current = tab
+    writeLastTab(tab)
+  }, [tab])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -952,8 +983,13 @@ export function Workbench() {
     }
   }
 
+  function turnIsCurrent(turn: ChatTurn) {
+    return turnsRef.current.get(turn.threadKey) === turn
+  }
+
   function publishTurn(turn: ChatTurn) {
-    if (turnRef.current === turn) setChatTurn({ ...turn })
+    if (!turnIsCurrent(turn)) return
+    setChatTurns((current) => ({ ...current, [turn.threadKey]: { ...turn } }))
   }
 
   function finishTurn(
@@ -961,7 +997,7 @@ export function Workbench() {
     status: ChatRunResult['status'],
     options: { error?: string; restoreDraft?: boolean } = {},
   ) {
-    if (turnRef.current !== turn) return
+    if (turnsRef.current.get(turn.threadKey) !== turn) return
     window.clearTimeout(turn.timer)
     const chatId = turn.chatId
     const key = turn.threadKey
@@ -1016,8 +1052,12 @@ export function Workbench() {
       const kept = restoreDraft ? thread.filter((message) => message.id !== turn.userMessage.id) : thread
       return { ...current, [key]: [...kept, reply] }
     })
-    turnRef.current = null
-    setChatTurn(null)
+    turnsRef.current.delete(key)
+    setChatTurns((current) => {
+      const next = { ...current }
+      delete next[key]
+      return next
+    })
     if (live) {
       const statusAgentId = turn.profile ? agentIdForProfile(turn.profile) : null
       if (statusAgentId) {
@@ -1056,16 +1096,23 @@ export function Workbench() {
       payload?: Record<string, unknown>
       session_id?: string
     }
-    const turn = turnRef.current
+    const turn = sessionId
+      ? [...turnsRef.current.values()].find(
+          (active) => active.runtime === sessionId,
+        )
+      : undefined
     const turnAgentId = turn?.profile ? agentIdForProfile(turn.profile) : null
 
     if (type === 'gateway.closed') {
       runtimeRef.current.clear()
-      if (turn && live) {
-        finishTurn(turn, 'Failed', {
-          error: 'The gateway disconnected before the response finished.',
-          restoreDraft: !turn.dispatched,
-        })
+      const activeTurns = [...turnsRef.current.values()]
+      if (live && activeTurns.length) {
+        for (const active of activeTurns) {
+          finishTurn(active, 'Failed', {
+            error: 'The gateway disconnected before the response finished.',
+            restoreDraft: !active.dispatched,
+          })
+        }
       } else {
         updateAgentStatus(chatAgent.id, 'error')
           }
@@ -1446,15 +1493,16 @@ export function Workbench() {
       contextReads.current.clear()
       unpublishedChatIds.current.clear()
       historyLoadedRef.current = new Set()
-      window.clearTimeout(turnRef.current?.timer)
-      turnRef.current = null
-      setChatTurn(null)
+      for (const active of turnsRef.current.values()) {
+        window.clearTimeout(active.timer)
+      }
+      turnsRef.current.clear()
+      setChatTurns({})
       setChatModelPicks({})
       setAgents(storedAgents())
       setAgentMeta({})
       setAgentSessionIds({})
       setAgentSessionId(null)
-      setAgentStarting(false)
       setAgentStatuses(
         Object.fromEntries(
           storedAgents().map((agent) => [agent.id, agent.initialStatus]),
@@ -1511,11 +1559,21 @@ export function Workbench() {
   useEffect(() => {
     if (bootedRef.current || opensDemo()) return
     bootedRef.current = true
+    const bootWasSettings = tab === 'settings'
+    const leaveSettings = () => {
+      if (bootWasSettings) setTab(lastAppTabRef.current)
+    }
     const saved = readStoredConnection()
     if (saved) {
-      void connectLive(saved, { select: true })
+      void connectLive(saved, { select: true }).then((connected) => {
+        if (connected) leaveSettings()
+      })
     } else if (PROXY_URL) {
-      void connectLive({ url: PROXY_URL, token: ENV_TOKEN }, { select: true })
+      void connectLive({ url: PROXY_URL, token: ENV_TOKEN }, { select: true }).then(
+        (connected) => {
+          if (connected) leaveSettings()
+        },
+      )
     } else if (DESKTOP) {
       void (async () => {
         for (const url of [DEFAULT_SERVER, 'http://127.0.0.1:9120']) {
@@ -1524,14 +1582,20 @@ export function Workbench() {
           } catch {
             continue
           }
-          const connected = await connectLive({ url, token: '' }, { select: true })
+          const connected = await connectLive(
+            { url, token: '' },
+            { select: true, persist: true },
+          )
           if (connected) {
-            setTab('chats')
+            leaveSettings()
             return
           }
         }
-        const connected = await connectLive({ url: DEFAULT_SERVER, token: '' }, { select: true })
-        if (connected) setTab('chats')
+        const connected = await connectLive(
+          { url: DEFAULT_SERVER, token: '' },
+          { select: true, persist: true },
+        )
+        if (connected) leaveSettings()
       })()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1980,7 +2044,7 @@ export function Workbench() {
   }
 
   async function pickChatModel(chatId: string, choice: ChatModel, confirmed = false) {
-    if (changingModel || turnRef.current?.chatId === chatId) return
+    if (changingModel || turnsRef.current.has(`chat:${chatId}`)) return
     setChatActionError('')
     if (!live || chatId === DRAFT_ID) {
       setChatModelPicks((current) => ({ ...current, [chatId]: choice }))
@@ -2581,7 +2645,7 @@ export function Workbench() {
     setChatDraft(chatId, '')
     setChatAttachments(chatId, [])
     setThreads((current) => ({ ...current, [threadKey]: [...(current[threadKey] ?? []), turn.userMessage] }))
-    turnRef.current = turn
+    turnsRef.current.set(turn.threadKey, turn)
     publishTurn(turn)
     return turn
   }
@@ -2591,6 +2655,17 @@ export function Workbench() {
     const nextKey = `chat:${chatId}`
     turn.chatId = chatId
     turn.threadKey = nextKey
+    if (turnsRef.current.get(draftKey) === turn) {
+      turnsRef.current.delete(draftKey)
+      turnsRef.current.set(nextKey, turn)
+    }
+    setChatTurns((current) => {
+      if (!(draftKey in current)) return current
+      const next = { ...current }
+      delete next[draftKey]
+      next[nextKey] = { ...turn }
+      return next
+    })
     setSelectedChatId((current) => current === null ? chatId : current)
     setThreads((current) => {
       const next = {
@@ -2609,13 +2684,14 @@ export function Workbench() {
     if (statusAgentId) updateAgentStatus(statusAgentId, 'thinking')
     const stagedImages: string[] = []
     function checkTurn() {
-      if (turnRef.current !== turn || turn.stage === 'Stopping') throw new Error('Send stopped.')
+      if (!turnIsCurrent(turn) || turn.stage === 'Stopping') throw new Error('Send stopped.')
     }
 
     try {
       if (turn.chatId === DRAFT_ID) {
         const projectPath = draftProject?.path?.trim()
         const runtimeProfile = projectForTurn?.profile || 'default'
+        turn.sessionProfile = runtimeProfile
         const created = await gateway.request<{
           session_id: string
           stored_session_id: string
@@ -2626,7 +2702,7 @@ export function Workbench() {
           ...(projectPath ? { cwd: projectPath, cwd_explicit: true } : {}),
           ...(modelChoice ? { model: modelChoice.id, provider: modelChoice.provider } : {}),
         })
-        if (turnRef.current !== turn || gatewayRef.current !== gateway) return
+        if (!turnIsCurrent(turn) || gatewayRef.current !== gateway) return
         if (turn.stage === 'Stopping') {
           await gateway.request('session.close', { session_id: created.session_id }, 8000).catch(() => undefined)
           finishTurn(turn, 'Stopped', { restoreDraft: true })
@@ -2658,15 +2734,22 @@ export function Workbench() {
         publishTurn(turn)
       } else {
         turn.runtime = await getChatRuntime(gateway, turn.chatId, turn.profile)
+        turn.sessionProfile = turn.profile || profileForSession(turn.chatId)
       }
       checkTurn()
       const runtime = turn.runtime
+      const sessionProfile = turn.sessionProfile || 'default'
       const references: string[] = []
       if (turn.files.length) {
         turn.stage = 'Uploading files'
         publishTurn(turn)
         for (const file of turn.files) {
-          const { imagePath, reference } = await stageChatAttachment(gateway, runtime, file)
+          const { imagePath, reference } = await stageChatAttachment(
+            gateway,
+            runtime,
+            file,
+            sessionProfile,
+          )
           if (imagePath) stagedImages.push(imagePath)
           if (reference) references.push(reference)
           checkTurn()
@@ -2680,15 +2763,22 @@ export function Workbench() {
       const result = await gateway.request<{ voice_stopped?: boolean }>('prompt.submit', {
         session_id: runtime,
         text: prompt,
+        ...(sessionProfile !== 'default' ? { profile: sessionProfile } : {}),
       })
       if (result?.voice_stopped) finishTurn(turn, 'Stopped')
     } catch (error) {
-      if (turnRef.current !== turn) return
+      if (!turnIsCurrent(turn)) return
       const message = describeHermesError(error)
       const unknownDelivery = turn.dispatched && /did not answer|socket closed/i.test(message)
       if (!unknownDelivery && turn.runtime) {
         await Promise.allSettled(stagedImages.map((path) =>
-          gateway.request('image.detach', { session_id: turn.runtime, path }, 8000),
+          gateway.request('image.detach', {
+            session_id: turn.runtime,
+            path,
+            ...(turn.sessionProfile && turn.sessionProfile !== 'default'
+              ? { profile: turn.sessionProfile }
+              : {}),
+          }, 8000),
         ))
       }
       const stopped = turn.stage === 'Stopping' && !turn.dispatched
@@ -2705,7 +2795,7 @@ export function Workbench() {
     let index = 0
 
     function write() {
-      if (turnRef.current !== turn) return
+      if (!turnIsCurrent(turn)) return
       turn.stage = 'Writing'
       appendTurnText(turn, words.slice(index, index + 2).join(''))
       index += 2
@@ -2721,7 +2811,7 @@ export function Workbench() {
       const total = 2
       let done = 0
       function collectReview() {
-        if (turnRef.current !== turn) return
+        if (!turnIsCurrent(turn)) return
         done += 1
         turn.references = { done, total }
         if (done === total) turn.stage = 'Combining responses'
@@ -2740,7 +2830,13 @@ export function Workbench() {
   }
 
   function sendChat(text: string, files: File[], replyTo?: MessageQuote) {
-    if (turnRef.current || agentStartingRef.current || changingModel === activeChat.id || (!text && !files.length)) return
+    if (
+      turnsRef.current.has(`chat:${activeChat.id}`) ||
+      changingModel === activeChat.id ||
+      (!text && !files.length)
+    ) {
+      return
+    }
     setChatActionError('')
     const turn = beginTurn(activeChat.id, text, files, undefined, replyTo)
     if (live) {
@@ -2770,17 +2866,34 @@ export function Workbench() {
     if (turn.reaction?.reactionOnly && !turn.files.length) {
       // A closing thank-you can be acknowledged with a reaction alone.
       turn.timer = window.setTimeout(() => {
-        if (turnRef.current !== turn) return
-        turnRef.current = null
-        setChatTurn(null)
+        if (!turnIsCurrent(turn)) return
+        turnsRef.current.delete(turn.threadKey)
+        setChatTurns((current) => {
+          const next = { ...current }
+          delete next[turn.threadKey]
+          return next
+        })
       }, 900)
       return
     }
     playPreviewTurn(turn)
   }
 
-  async function stopChat() {
-    const turn = turnRef.current
+  function markPending(key: string, active: boolean) {
+    setPendingKeys((current) => {
+      if (active) {
+        if (current[key]) return current
+        return { ...current, [key]: true }
+      }
+      if (!(key in current)) return current
+      const next = { ...current }
+      delete next[key]
+      return next
+    })
+  }
+
+  async function stopTurn(key: string) {
+    const turn = turnsRef.current.get(key)
     if (!turn || turn.stage === 'Stopping') return
     if (!live) {
       finishTurn(turn, 'Stopped')
@@ -2792,16 +2905,20 @@ export function Workbench() {
     if (!turn.dispatched || !turn.runtime) return
 
     try {
-      await ensureGateway().request('session.interrupt', { session_id: turn.runtime }, 12000)
-      if (turnRef.current !== turn) return
+      const profile = turn.sessionProfile || turn.profile
+      await ensureGateway().request('session.interrupt', {
+        session_id: turn.runtime,
+        ...(profile && profile !== 'default' ? { profile } : {}),
+      }, 12000)
+      if (!turnIsCurrent(turn)) return
       turn.timer = window.setTimeout(() => {
-        if (turnRef.current !== turn) return
+        if (!turnIsCurrent(turn)) return
         turn.stage = turn.text ? 'Writing' : stageBeforeStop
         publishTurn(turn)
         setChatActionError('The gateway has not confirmed that the response stopped.')
       }, 12000)
     } catch (error) {
-      if (turnRef.current !== turn) return
+      if (!turnIsCurrent(turn)) return
       turn.stage = turn.text ? 'Writing' : stageBeforeStop
       publishTurn(turn)
       setChatActionError('Couldn’t stop the response. ' + describeHermesError(error))
@@ -2815,7 +2932,7 @@ export function Workbench() {
     }
     const agent = activeAgent
     const profileName = profileForAgent(agent)
-    setPendingKey(key)
+    markPending(key, true)
     try {
       // Only the built-in messenger profile needs the on-demand SOUL patch.
       // Agents created on the server already have their instructions.
@@ -2844,10 +2961,10 @@ export function Workbench() {
       const turn = beginTurn(id, text, [], key, replyTo, true)
       turn.profile = profileName
       void sendLiveTurn(turn, text)
-      setPendingKey((current) => (current === key ? null : current))
+      markPending(key, false)
       void refreshRoster(endpoint)
     } catch (error) {
-      setPendingKey((current) => (current === key ? null : current))
+      markPending(key, false)
       setChatActionError(describeHermesError(error))
     }
   }
@@ -2855,7 +2972,7 @@ export function Workbench() {
   function sendAgent(text: string, replyTo?: MessageQuote) {
     const key = threadKey
     if (live) {
-      if (turnRef.current || agentStartingRef.current) return
+      if (turnsRef.current.has(key) || pendingKeys[key]) return
       const agent = activeAgent
       const profileName = profileForAgent(agent)
       const sessionId = agentSessionIds[agent.id]
@@ -2867,12 +2984,7 @@ export function Workbench() {
       }
       // First message for this agent (or a session from another profile):
       // create a session under the agent's own Hermes profile.
-      agentStartingRef.current = true
-      setAgentStarting(true)
-      void startAgentProfileTurn(text, key, replyTo).finally(() => {
-        agentStartingRef.current = false
-        setAgentStarting(false)
-      })
+      void startAgentProfileTurn(text, key, replyTo)
       return
     }
     const { id: statusAgentId, name: replyName } = activeAgent
@@ -2887,7 +2999,7 @@ export function Workbench() {
       ...current,
       [key]: [...(current[key] ?? []), userMessage],
     }))
-    setPendingKey(key)
+    markPending(key, true)
     updateAgentStatus(statusAgentId, 'thinking')
 
     const reaction = assistantReactionFor(text, userMessage.id)
@@ -2899,7 +3011,7 @@ export function Workbench() {
     }
     if (reaction?.reactionOnly) {
       const settleTimer = window.setTimeout(() => {
-        setPendingKey((current) => (current === key ? null : current))
+        markPending(key, false)
         updateAgentStatus(statusAgentId, 'done')
       }, 950)
       timers.current.push(settleTimer)
@@ -2928,7 +3040,7 @@ export function Workbench() {
       setThreads((current) => current[key]
         ? { ...current, [key]: [...current[key], reply] }
         : current)
-      setPendingKey((current) => (current === key ? null : current))
+      markPending(key, false)
       updateAgentStatus(statusAgentId, 'done')
     }, 900)
     timers.current.push(timer)
@@ -2961,9 +3073,11 @@ export function Workbench() {
     contextReads.current.clear()
     unpublishedChatIds.current.clear()
     historyLoadedRef.current.clear()
-    window.clearTimeout(turnRef.current?.timer)
-    turnRef.current = null
-    setChatTurn(null)
+    for (const active of turnsRef.current.values()) {
+      window.clearTimeout(active.timer)
+    }
+    turnsRef.current.clear()
+    setChatTurns({})
     setEndpoint(null)
     setLive(false)
     setLiveModels(null)
@@ -2971,13 +3085,12 @@ export function Workbench() {
     setAgentMeta({})
     setAgentSessionIds({})
     setAgentSessionId(null)
-    setAgentStarting(false)
     setContextByChat({})
     setWorkspaceFiles({})
     setWorkspacePreviews({})
     setConnection({ kind: 'idle' })
     setSavedAt(null)
-    setPendingKey(null)
+    setPendingKeys({})
     for (const timer of Object.values(statusTimers.current)) {
       window.clearTimeout(timer)
     }
@@ -3015,8 +3128,14 @@ export function Workbench() {
   }
 
   const isNewChat = activeChat.id === DRAFT_ID
-  const activeChatTurn = chatTurn?.chatId === activeChat.id ? chatTurn : undefined
-  const activeAgentTurn = tab === 'agents' && chatTurn?.threadKey === threadKey ? chatTurn : undefined
+  const activeChatTurn = chatTurns[`chat:${activeChat.id}`]
+  const activeAgentTurn = tab === 'agents' ? chatTurns[threadKey] : undefined
+  const busyChatIds = [
+    ...Object.keys(chatTurns)
+      .filter((key) => key.startsWith('chat:'))
+      .map((key) => key.slice(5)),
+    ...(changingModel ? [changingModel] : []),
+  ]
   const activeHistoryError = historyError?.id === historyId ? historyError.message : undefined
   const loadingHistory = Boolean(historyKey && !historyLoadedRef.current.has(historyKey) && !activeHistoryError)
   const hasSidebar = tab !== 'settings'
@@ -3078,7 +3197,7 @@ export function Workbench() {
           projects={projects}
           looseChats={looseChats}
           selectedChatId={activeChat.id}
-          busyChatId={chatTurn?.chatId ?? changingModel ?? undefined}
+          busyChatIds={busyChatIds}
           expanded={expanded}
           onToggleProject={toggleProject}
           onSelectChat={selectChat}
@@ -3147,7 +3266,7 @@ export function Workbench() {
             onTest={testLiveConnection}
             onSave={saveConnection}
             onDisconnect={disconnect}
-            onBackToApp={() => changeTab('chats')}
+            onBackToApp={() => changeTab(lastAppTabRef.current)}
             onDeleteProfile={removeProfile}
           />
         ) : tab === 'chats' ? (
@@ -3160,7 +3279,7 @@ export function Workbench() {
             preview={!live}
             messages={messages}
             run={activeChatTurn}
-            busyElsewhere={Boolean(chatTurn && !activeChatTurn) || agentStarting}
+            busyElsewhere={false}
             loadingHistory={loadingHistory}
             historyError={activeHistoryError}
             actionError={chatActionError}
@@ -3197,7 +3316,7 @@ export function Workbench() {
             onModelChange={(choice) => void pickChatModel(activeChat.id, choice)}
             onRefreshModels={live ? () => void refreshModelCatalog() : undefined}
             onSend={(text, replyTo) => sendChat(text, chatFiles[activeChat.id] ?? [], replyTo)}
-            onStop={() => void stopChat()}
+            onStop={() => void stopTurn(`chat:${activeChat.id}`)}
             onOpenAttachment={openAttachment}
           />
         ) : (
@@ -3210,8 +3329,8 @@ export function Workbench() {
                 agentStatus={activeAgentStatus}
                 agentChat
                 messages={messages}
-                pending={Boolean(activeAgentTurn) || pendingKey === threadKey}
-                busyElsewhere={Boolean(chatTurn && !activeAgentTurn) || agentStarting}
+                pending={Boolean(activeAgentTurn) || Boolean(pendingKeys[threadKey])}
+                busyElsewhere={false}
                 reactions={messageReactions}
                 onReactMessage={toggleMessageReaction}
                 model={model}
@@ -3238,7 +3357,7 @@ export function Workbench() {
                   setChatModels((current) => ({ ...current, [threadKey]: id }))
                 }}
                 onSend={(text, replyTo) => sendAgent(text, replyTo)}
-                onStop={() => void stopChat()}
+                onStop={() => void stopTurn(threadKey)}
               />
             </div>
 

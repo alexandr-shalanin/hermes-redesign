@@ -217,10 +217,13 @@ export function AgentInspector({
                   <div className="agent-status-card">
                     <AgentStatusOrb agent={agent} status={status} size={26} paused />
                     <span className="agent-status-copy">
-                      <span className="agent-status-title">
+                      <span
+                        className={`agent-status-title${isWorking(status) ? ' is-live' : ''}`}
+                        key={status}
+                      >
                         {AGENT_STATUS[status].label}
                       </span>
-                      <span className="agent-status-sub">
+                      <span className="agent-status-sub" key={`${status}-sub`}>
                         {isWorking(status)
                           ? 'Working on a task'
                           : agent.hidden

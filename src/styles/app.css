@@ -1962,6 +1962,53 @@ textarea.settings-yaml {
   color: var(--text-2);
 }
 
+.agent-line-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: agent-status-in 220ms var(--ease) both;
+}
+
+@media (forced-colors: none) {
+  .agent-line.is-live .agent-line-text,
+  .agent-status-title.is-live {
+    background: linear-gradient(
+        105deg,
+        var(--text-3) 32%,
+        var(--text-1) 48%,
+        var(--text-3) 64%
+      )
+      100% 50% / 260% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: agent-status-shimmer 2.8s linear infinite;
+  }
+}
+
+@keyframes agent-status-shimmer {
+  0%,
+  58% {
+    background-position: 100% 50%;
+  }
+  92%,
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes agent-status-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .account-row {
   display: flex;
   flex: none;
@@ -2642,6 +2689,7 @@ textarea.settings-yaml {
   font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.125rem;
+  animation: agent-status-in 220ms var(--ease) both;
 }
 
 .agent-status-sub {

@@ -138,8 +138,13 @@ export function AgentsSidebar({
           />
           <span className="agent-item-main">
             <span className="agent-name">{agent.name}</span>
-            <span className={`agent-line${working ? ' is-status' : ''}`}>
-              {working ? AGENT_STATUS[status].label : previews[agent.id]}
+            <span className={`agent-line${working ? ' is-status is-live' : ''}`}>
+              <span
+                className="agent-line-text"
+                key={working ? status : `${agent.id}:${previews[agent.id] ?? ''}`}
+              >
+                {working ? AGENT_STATUS[status].label : previews[agent.id]}
+              </span>
             </span>
           </span>
         </button>

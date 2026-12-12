@@ -416,21 +416,26 @@ export async function stageChatAttachment(
   gateway: HermesGateway,
   sessionId: string,
   file: File,
+  profile?: string,
 ): Promise<{ imagePath?: string; reference?: string }> {
   try {
     const dataUrl = await readDataUrl(file)
+    const scoped = profile && profile !== 'default' ? { profile } : {}
+
     if (isChatImage(file)) {
       const { attached, path } = await gateway.request<{ attached: boolean; path?: string }>('image.attach_bytes', {
         session_id: sessionId,
+        ...scoped,
         content_base64: dataUrl.slice(dataUrl.indexOf(',') + 1),
         filename: file.name,
       })
-      if (!attached || !path) throw new Error('The image was not accepted.')
-      return { imagePath: path }
+      // An unsupported image still belongs to the turn as a staged file.
+      if (attached && path) return { imagePath: path }
     }
 
     const { attached, ref_text } = await gateway.request<{ attached: boolean; ref_text?: string }>('file.attach', {
       session_id: sessionId,
+      ...scoped,
       data_url: dataUrl,
       name: file.name,
     })
@@ -442,8 +447,8 @@ export async function stageChatAttachment(
 }
 
 export function isChatImage(file: File): boolean {
-  return /^image\/(png|jpeg|gif|webp)$/i.test(file.type)
-    || /\.(png|jpe?g|gif|webp)$/i.test(file.name)
+  return /^image\//i.test(file.type)
+    || /\.(png|jpe?g|gif|webp|avif|bmp|tiff?|heic|heif)$/i.test(file.name)
 }
 
 /* ------------------------------------------------------------------ *

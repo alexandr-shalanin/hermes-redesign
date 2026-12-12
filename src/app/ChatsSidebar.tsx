@@ -21,7 +21,7 @@ interface ChatsSidebarProps {
   projects: Project[]
   looseChats: Chat[]
   selectedChatId: string
-  busyChatId?: string
+  busyChatIds?: string[]
   expanded: Record<string, boolean>
   onToggleProject: (id: string) => void
   onSelectChat: (id: string) => void
@@ -40,7 +40,7 @@ export function ChatsSidebar({
   projects,
   looseChats,
   selectedChatId,
-  busyChatId,
+  busyChatIds = [],
   expanded,
   onToggleProject,
   onSelectChat,
@@ -96,7 +96,7 @@ export function ChatsSidebar({
     const menu = menuRef.current
     if (!menu) return
     if (menu.matches(':popover-open')) menu.hidePopover()
-    if (id === busyChatId) return
+    if (busyChatIds.includes(id)) return
 
     trigger.focus({ preventScroll: true })
     menuChatId.current = id
@@ -110,7 +110,7 @@ export function ChatsSidebar({
 
   function runChatAction(action: (id: string) => void) {
     const id = menuChatId.current
-    if (id && id !== busyChatId) action(id)
+    if (id && !busyChatIds.includes(id)) action(id)
   }
 
   function openChatMenu(event: ReactMouseEvent<HTMLButtonElement>, id: string) {
