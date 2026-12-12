@@ -747,12 +747,20 @@
 }
 
 .settings-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
   margin: 0;
   padding-top: 12px;
   border-top: 1px solid var(--border);
   color: var(--text-3);
   font-size: 0.6875rem;
   line-height: 1rem;
+}
+
+.settings-note > svg {
+  flex: none;
+  margin-top: 1px;
 }
 
 .settings-note code,

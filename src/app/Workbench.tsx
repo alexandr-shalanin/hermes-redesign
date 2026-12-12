@@ -30,6 +30,7 @@ import { statusForTool } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import type { MessageSegment } from './chatGroups'
 import { AGENT_COLORS, defaultMascot } from './agentLook'
+import { displayModelName } from '../lib/models'
 import { SettingsView } from './SettingsView'
 import { SidebarResizeHandle, useSidebarWidth } from './SidebarResizeHandle'
 import type { ConnectionState } from './SettingsView'
@@ -979,7 +980,9 @@ export function Workbench() {
         provider: provider.slug === ORCHESTRATOR_PROVIDER ? 'Orchestrator' : provider.name || provider.slug,
         providerId: provider.slug,
         models: [...new Set(provider.models)].map((id) => ({
-          id, label: id === 'hermes-agent' ? 'Default model' : id, note: '',
+          id,
+          label: id === 'hermes-agent' ? 'Default model' : displayModelName(id),
+          note: '',
         })),
       }]
     })
@@ -990,7 +993,7 @@ export function Workbench() {
   const selectedModel = chatModelPicks[activeChat.id] ?? {
     id: model,
     provider: live ? storedProvider ?? (matchingGroups.length === 1 ? matchingGroups[0].providerId : undefined) : undefined,
-    label: model === 'hermes-agent' ? 'Default model' : undefined,
+    label: model === 'hermes-agent' ? 'Default model' : displayModelName(model),
   }
 
   function profileForSession(id: string): string {
@@ -3394,8 +3397,8 @@ export function Workbench() {
                 modelNote={
                   live && liveModels?.model && model !== liveModels.model ? (
                     <>
-                      This conversation uses <code>{model}</code>. Server default:{' '}
-                      <code>{liveModels.model}</code>.
+                      This conversation uses <code>{displayModelName(model)}</code>. Server default:{' '}
+                      <code>{displayModelName(liveModels.model)}</code>.
                     </>
                   ) : undefined
                 }

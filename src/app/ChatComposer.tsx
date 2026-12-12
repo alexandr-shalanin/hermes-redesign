@@ -4,6 +4,7 @@ import { AttachmentChips } from './FileAttachment'
 import { useChatDictation } from './useChatDictation'
 import { ORCHESTRATOR_PROVIDER } from './data'
 import type { ChatAttachment, ChatModel, MessageQuote, ModelGroup } from './data'
+import { displayModelName } from '../lib/models'
 
 const FILE_LIMIT = 10
 const FILE_LIMIT_BYTES = 10 * 1024 * 1024
@@ -96,13 +97,13 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
       <button
         type="button"
         className="model-pill chats-model-pill"
-        aria-label={`Choose model, ${model.label || model.id}`}
+        aria-label={`Choose model, ${model.label || displayModelName(model.id)}`}
         aria-expanded={view === 'models' && !disabled}
-        title={normalModels.length ? `Model: ${model.label || model.id}` : 'No model catalog from the gateway'}
+        title={normalModels.length ? `Model: ${model.label || displayModelName(model.id)}` : 'No model catalog from the gateway'}
         disabled={disabled || !normalModels.length}
         onClick={(event) => toggle('models', event.currentTarget)}
       >
-        <span>{model.label || model.id}</span>
+        <span>{model.label || displayModelName(model.id)}</span>
         <ChevronDown size={14} strokeWidth={1.6} />
       </button>
       {showOrchestrator ? (

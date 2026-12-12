@@ -333,7 +333,9 @@ export function ChatsView({
     if (!viewport || !prompt) return
     followLatest.current = false
     const distance = prompt.getBoundingClientRect().top - viewport.getBoundingClientRect().top
-    viewport.scrollTop += distance / getUiScale() - 16
+    const top = Math.max(0, viewport.scrollTop + distance / getUiScale() - 16)
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    viewport.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' })
     setSelectedPromptId(id)
   }
 

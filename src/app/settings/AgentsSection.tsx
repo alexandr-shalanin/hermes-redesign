@@ -5,6 +5,7 @@ import { SelectField, TextArea, TextField } from '../../ui/Inputs'
 import { MonoTag, StatusDot } from '../../ui/Badge'
 import { fetchModelOptions } from '../../lib/hermes'
 import type { HermesEndpoint, HermesModelOptions } from '../../lib/hermes'
+import { displayModelName } from '../../lib/models'
 import {
   fetchProfiles,
   fetchSoul,
@@ -199,7 +200,7 @@ function ProfileRow({
             {profile.is_default ? <MonoTag>default</MonoTag> : null}
           </span>
           <span className="t-caption">
-            {profile.model || 'No model set'}
+            {profile.model ? displayModelName(profile.model) : 'No model set'}
             {profile.description ? ` · ${profile.description}` : ''}
           </span>
         </span>
@@ -229,12 +230,16 @@ function ProfileRow({
                   setModel(nextModel)
                 }}
               >
-                {selectValue ? null : <option value="">{model || 'Choose a model…'}</option>}
+                {selectValue ? null : (
+                  <option value="">
+                    {model ? displayModelName(model) : 'Choose a model…'}
+                  </option>
+                )}
                 {providers.map((item) => (
                   <optgroup key={item.slug} label={item.name || item.slug}>
                     {item.models.map((name) => (
                       <option key={`${item.slug}-${name}`} value={`${item.slug}\u0000${name}`}>
-                        {name}
+                        {displayModelName(name)}
                       </option>
                     ))}
                   </optgroup>

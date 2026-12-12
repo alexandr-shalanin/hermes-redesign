@@ -5,6 +5,7 @@ import { SelectField, TextField } from '../../ui/Inputs'
 import { MonoTag } from '../../ui/Badge'
 import { fetchModelOptions } from '../../lib/hermes'
 import type { HermesEndpoint, HermesModelOptions } from '../../lib/hermes'
+import { displayModelName } from '../../lib/models'
 import {
   deleteEnvVar,
   fetchAuxModels,
@@ -78,7 +79,7 @@ export function ModelsSection({ endpoint }: ModelsSectionProps) {
         return
       }
       setConfirm(null)
-      setMainNotice(`Default model saved. New sessions will use ${model}.`)
+      setMainNotice(`Default model saved. New sessions will use ${displayModelName(model)}.`)
       config.reload()
       models.reload()
     } catch (reason) {
@@ -131,12 +132,16 @@ export function ModelsSection({ endpoint }: ModelsSectionProps) {
                   if (provider && model) void saveMain(provider, model)
                 }}
               >
-                {mainValue ? null : <option value="">{currentModel || 'Choose a model…'}</option>}
+                {mainValue ? null : (
+                  <option value="">
+                    {currentModel ? displayModelName(currentModel) : 'Choose a model…'}
+                  </option>
+                )}
                 {providers.map((provider) => (
                   <optgroup key={provider.slug} label={provider.name || provider.slug}>
                     {provider.models.map((model) => (
                       <option key={`${provider.slug}-${model}`} value={`${provider.slug}\u0000${model}`}>
-                        {model}
+                        {displayModelName(model)}
                       </option>
                     ))}
                   </optgroup>
@@ -145,7 +150,7 @@ export function ModelsSection({ endpoint }: ModelsSectionProps) {
               <p className="field-hint">
                 {currentModel ? (
                   <>
-                    Current: <code>{currentModel}</code>
+                    Current: <code>{displayModelName(currentModel)}</code>
                   </>
                 ) : (
                   'No default model is set on the server.'
@@ -255,7 +260,7 @@ function AuxTaskRow({
   return (
     <SettingsRow
       title={titleCaseTask(task.task)}
-      description={task.provider === 'auto' || !task.model ? 'Auto · main model' : `${task.provider} · ${task.model}`}
+      description={task.provider === 'auto' || !task.model ? 'Auto · main model' : `${task.provider} · ${displayModelName(task.model)}`}
       action={
         <SelectField
           className="settings-row-select"
@@ -269,7 +274,7 @@ function AuxTaskRow({
             <optgroup key={provider.slug} label={provider.name || provider.slug}>
               {provider.models.map((model) => (
                 <option key={`${provider.slug}-${model}`} value={`${provider.slug}\u0000${model}`}>
-                  {model}
+                  {displayModelName(model)}
                 </option>
               ))}
             </optgroup>

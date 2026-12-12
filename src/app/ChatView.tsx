@@ -13,6 +13,7 @@ import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
 import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
+import { displayModelName } from '../lib/models'
 import { mergeAssistantMessages, messageSegments } from './chatGroups'
 import { MessageMenu, useMessageMenu } from './MessageMenu'
 import { ToolRun } from './ToolRun'
@@ -78,7 +79,7 @@ export function ChatView({
   const liveStatusInfo = AGENT_STATUS[liveStatus]
   const chatModel: ChatModel = {
     id: model,
-    label: model === 'hermes-agent' ? 'Default model' : model,
+    label: model === 'hermes-agent' ? 'Default model' : displayModelName(model),
   }
 
   useEffect(() => {

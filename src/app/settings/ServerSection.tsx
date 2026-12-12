@@ -5,6 +5,7 @@ import { SelectField } from '../../ui/Inputs'
 import { MonoTag, StatusDot } from '../../ui/Badge'
 import { ConfirmDialog } from '../../ui/Dialog'
 import type { HermesEndpoint } from '../../lib/hermes'
+import { displayModelName } from '../../lib/models'
 import {
   fetchLogs,
   fetchMessaging,
@@ -225,7 +226,7 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
               {(usage.data.by_model ?? []).slice(0, 6).map((model) => (
                 <SettingsRow
                   key={model.model}
-                  title={<code className="settings-model-name">{model.model}</code>}
+                  title={<code className="settings-model-name">{displayModelName(model.model)}</code>}
                   meta={
                     <span className="settings-inline-metrics tnum">
                       <span>{formatTokens(model.input_tokens)} in</span>
