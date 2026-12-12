@@ -1,5 +1,5 @@
 import { isValidElement } from 'react'
-import type { ReactNode } from 'react'
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import type { Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -21,9 +21,38 @@ function renderCode(children: ReactNode, streaming: boolean) {
   )
 }
 
+function followMessageLink(
+  event: ReactMouseEvent<HTMLAnchorElement>,
+  href: string,
+) {
+  const id = decodeURIComponent(href.slice(1))
+  const target = document.getElementById(id)
+  if (!target) return
+  event.preventDefault()
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  target.scrollIntoView({
+    behavior: reduced ? 'auto' : 'smooth',
+    block: 'center',
+  })
+  target.classList.remove('is-link-target')
+  // Restart the highlight when the same link is followed twice.
+  void target.offsetWidth
+  target.classList.add('is-link-target')
+  window.setTimeout(() => target.classList.remove('is-link-target'), 1000)
+}
+
 const components: Components = {
   a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noreferrer">{children}</a>
+    <a
+      href={href}
+      target={href?.startsWith('#') ? undefined : '_blank'}
+      rel={href?.startsWith('#') ? undefined : 'noreferrer'}
+      onClick={href?.startsWith('#')
+        ? (event) => followMessageLink(event, href)
+        : undefined}
+    >
+      {children}
+    </a>
   ),
   img: ({ src, alt }) => (
     <a href={src} target="_blank" rel="noreferrer">{alt || 'Open image'}</a>

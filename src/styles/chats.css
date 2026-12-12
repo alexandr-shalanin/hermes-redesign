@@ -669,6 +669,25 @@
   border-radius: 20px 20px 6px 20px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+  scroll-margin-block: 24px;
+}
+
+.msg-user.is-link-target {
+  animation: message-link-target 1s var(--ease) both;
+}
+
+@keyframes message-link-target {
+  0%,
+  30% {
+    box-shadow:
+      0 0 0 2px var(--focus-ring),
+      0 0 0 7px color-mix(in srgb, var(--focus-ring) 18%, transparent);
+  }
+  100% {
+    box-shadow:
+      0 0 0 2px transparent,
+      0 0 0 7px transparent;
+  }
 }
 
 .chats-thread .msg-user .t-body,
