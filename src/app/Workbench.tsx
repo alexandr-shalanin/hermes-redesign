@@ -646,6 +646,7 @@ export function Workbench() {
   const unpublishedChatIds = useRef(new Set<string>())
   const rosterRequest = useRef(0)
   const agentStartingRef = useRef(false)
+  const [agentStarting, setAgentStarting] = useState(false)
   const localProjects = useRef<Project[]>([])
   const historyLoadedRef = useRef<Set<string>>(new Set())
   const turnRef = useRef<ChatTurn | null>(null)
@@ -858,8 +859,10 @@ export function Workbench() {
     turnRef.current = null
     setChatTurn(null)
     if (live) {
-      const statusAgentId = turn.profile ? agentIdForProfile(turn.profile) : chatAgent.id
-      updateAgentStatus(statusAgentId, status === 'Failed' ? 'error' : status === 'Completed' ? 'done' : 'idle')
+      const statusAgentId = turn.profile ? agentIdForProfile(turn.profile) : null
+      if (statusAgentId) {
+        updateAgentStatus(statusAgentId, status === 'Failed' ? 'error' : status === 'Completed' ? 'done' : 'idle')
+      }
       }
   }
 
@@ -894,7 +897,7 @@ export function Workbench() {
       session_id?: string
     }
     const turn = turnRef.current
-    const turnAgentId = turn?.profile ? agentIdForProfile(turn.profile) : chatAgent.id
+    const turnAgentId = turn?.profile ? agentIdForProfile(turn.profile) : null
 
     if (type === 'gateway.closed') {
       runtimeRef.current.clear()
@@ -948,10 +951,10 @@ export function Workbench() {
 
     if (type === 'message.start' && turn.stage !== 'Stopping') {
       turn.stage = turn.orchestrating ? 'Consulting models' : 'Thinking'
-      updateAgentStatus(turnAgentId, 'thinking')
+      if (turnAgentId) updateAgentStatus(turnAgentId, 'thinking')
       } else if (type === 'thinking.delta' || type === 'reasoning.delta' || type === 'reasoning.available') {
       if (turn.stage !== 'Stopping') {
-        updateAgentStatus(turnAgentId, 'thinking')
+        if (turnAgentId) updateAgentStatus(turnAgentId, 'thinking')
           }
       return
     } else if (type === 'moa.progress' && turn.stage !== 'Stopping') {
@@ -971,12 +974,12 @@ export function Workbench() {
       turn.text += delta
       if (turn.stage !== 'Stopping') {
         turn.stage = 'Writing'
-        updateAgentStatus(turnAgentId, 'composing')
+        if (turnAgentId) updateAgentStatus(turnAgentId, 'composing')
           }
     } else if ((type === 'tool.start' || type === 'tool.progress') && turn.stage !== 'Stopping') {
       turn.stage = 'Using tool'
       turn.tool = typeof payload.name === 'string' ? payload.name : undefined
-      updateAgentStatus(turnAgentId, turn.tool ? statusForTool(turn.tool) : 'working')
+      if (turnAgentId) updateAgentStatus(turnAgentId, turn.tool ? statusForTool(turn.tool) : 'working')
       } else if (type === 'tool.complete') {
       const result =
         typeof payload.summary === 'string'
@@ -992,7 +995,7 @@ export function Workbench() {
       }]
       if (turn.stage !== 'Stopping') {
         turn.stage = turn.text ? 'Writing' : 'Thinking'
-        updateAgentStatus(turnAgentId, turn.text ? 'composing' : 'thinking')
+        if (turnAgentId) updateAgentStatus(turnAgentId, turn.text ? 'composing' : 'thinking')
           }
     } else if (type === 'message.complete') {
       const text = textFromContent(payload.text)
@@ -1281,6 +1284,7 @@ export function Workbench() {
       setAgentMeta({})
       setAgentSessionIds({})
       setAgentSessionId(null)
+      setAgentStarting(false)
       setAgentStatuses(
         Object.fromEntries(AGENTS.map((agent) => [agent.id, agent.initialStatus])),
       )
@@ -2353,8 +2357,8 @@ export function Workbench() {
   async function sendLiveTurn(turn: ChatTurn, text: string, modelChoice?: ChatModel) {
     const gateway = ensureGateway()
     const projectForTurn = draftProject
-    const statusAgentId = turn.profile ? agentIdForProfile(turn.profile) : chatAgent.id
-    updateAgentStatus(statusAgentId, 'thinking')
+    const statusAgentId = turn.profile ? agentIdForProfile(turn.profile) : null
+    if (statusAgentId) updateAgentStatus(statusAgentId, 'thinking')
     const stagedImages: string[] = []
     function checkTurn() {
       if (turnRef.current !== turn || turn.stage === 'Stopping') throw new Error('Send stopped.')
@@ -2488,7 +2492,7 @@ export function Workbench() {
   }
 
   function sendChat(text: string, files: File[], replyTo?: MessageQuote) {
-    if (turnRef.current || changingModel === activeChat.id || (!text && !files.length)) return
+    if (turnRef.current || agentStartingRef.current || changingModel === activeChat.id || (!text && !files.length)) return
     setChatActionError('')
     const turn = beginTurn(activeChat.id, text, files, undefined, replyTo)
     if (live) {
@@ -2563,6 +2567,7 @@ export function Workbench() {
     }
     const agent = activeAgent
     const profileName = profileForAgent(agent)
+    setPendingKey(key)
     try {
       // Only the built-in messenger profile needs the on-demand SOUL patch.
       // Agents created on the server already have their instructions.
@@ -2591,8 +2596,10 @@ export function Workbench() {
       const turn = beginTurn(id, text, [], key, replyTo)
       turn.profile = profileName
       void sendLiveTurn(turn, text)
+      setPendingKey((current) => (current === key ? null : current))
       void refreshRoster(endpoint)
     } catch (error) {
+      setPendingKey((current) => (current === key ? null : current))
       setChatActionError(describeHermesError(error))
     }
   }
@@ -2613,8 +2620,10 @@ export function Workbench() {
       // First message for this agent (or a session from another profile):
       // create a session under the agent's own Hermes profile.
       agentStartingRef.current = true
+      setAgentStarting(true)
       void startAgentProfileTurn(text, key, replyTo).finally(() => {
         agentStartingRef.current = false
+        setAgentStarting(false)
       })
       return
     }
@@ -2714,6 +2723,7 @@ export function Workbench() {
     setAgentMeta({})
     setAgentSessionIds({})
     setAgentSessionId(null)
+    setAgentStarting(false)
     setContextByChat({})
     setWorkspaceFiles({})
     setWorkspacePreviews({})
@@ -2902,7 +2912,7 @@ export function Workbench() {
             preview={!live}
             messages={messages}
             run={activeChatTurn}
-            busyElsewhere={Boolean(chatTurn && !activeChatTurn)}
+            busyElsewhere={Boolean(chatTurn && !activeChatTurn) || agentStarting}
             loadingHistory={loadingHistory}
             historyError={activeHistoryError}
             actionError={chatActionError}
@@ -2955,6 +2965,7 @@ export function Workbench() {
                 agentChat
                 messages={messages}
                 pending={Boolean(activeAgentTurn) || pendingKey === threadKey}
+                busyElsewhere={Boolean(chatTurn && !activeAgentTurn) || agentStarting}
                 reactions={messageReactions}
                 onReactMessage={toggleMessageReaction}
                 model={model}

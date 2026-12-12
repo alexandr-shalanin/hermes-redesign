@@ -34,6 +34,7 @@ interface ChatViewProps {
   agentChat?: boolean
   messages: ChatMessage[]
   pending: boolean
+  busyElsewhere?: boolean
   model: string
   modelGroups?: ModelGroup[]
   modelNote?: ReactNode
@@ -52,6 +53,7 @@ export function ChatView({
   agentChat = false,
   messages,
   pending,
+  busyElsewhere = false,
   model,
   modelGroups,
   modelNote,
@@ -215,7 +217,7 @@ export function ChatView({
             showOrchestrator={false}
             changingModel={false}
             refreshingModels={false}
-            blocked={pending}
+            blocked={pending || busyElsewhere}
             autoFocus={false}
             pending={pending}
             stopping={false}
@@ -223,6 +225,7 @@ export function ChatView({
             onCancelReply={() => setReplyTo(undefined)}
             onModelChange={(choice) => onModelChange?.(choice.id)}
             onSend={(text) => {
+              if (pending || busyElsewhere) return
               const next = text.trim()
               if (!next) return
               onSend(next, replyTo)
@@ -232,8 +235,10 @@ export function ChatView({
             }}
             onStop={() => onStop?.()}
           />
-          <div className="chat-hint">
-            Enter sends · Shift + Enter adds a line
+          <div className="chat-hint" role={busyElsewhere && !pending ? 'status' : undefined}>
+            {busyElsewhere && !pending
+              ? 'A reply is running in another chat.'
+              : 'Enter sends · Shift + Enter adds a line'}
           </div>
         </div>
       </div>
