@@ -1,4 +1,4 @@
-name: Release beta
+name: Release
 
 on:
   workflow_dispatch:
@@ -58,20 +58,20 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build and publish beta
+      - name: Build and publish release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: v0.2.0-beta.2
-          releaseName: "Hermes Desktop v0.2.0 Beta 2"
+          tagName: v1.0.0
+          releaseName: "Hermes Desktop v1.0.0"
           releaseDraft: false
-          prerelease: true
+          prerelease: false
           args: ${{ matrix.args }}
           releaseBody: |
             <img src="https://raw.githubusercontent.com/alexandr-shalanin/hermes-redesign/main/docs/chats.png" alt="Hermes Desktop" width="100%">
 
-            **Hermes Desktop v0.2.0 Beta 2** — a calm, native-feeling client for Hermes Agent on macOS, Windows and Linux.
+            **Hermes Desktop v1.0.0** — a calm, native-feeling client for Hermes Agent on macOS, Windows and Linux.
 
             Projects, chats, agents, models and scoped memory in one window, talking directly to your Hermes gateway over REST and WebSocket.
 
@@ -85,31 +85,23 @@ jobs:
 
             > Builds are unsigned. On macOS use **System Settings → Privacy & Security → Open Anyway**; on Windows SmartScreen may ask for confirmation.
 
-            ## What's new in Beta 2
-
-            - **Message actions** — right-click any message for a contextual menu with **Reply**, **Copy** and reactions. Replies quote the original message in the composer and in the sent bubble.
-            - **Reactions** — react to AI replies with ❤️ 👍 🔥 😂 🎉. The agent can react back: a closing “thanks” may get a reaction instead of a reply, and wins get a 🔥 plus an answer.
-            - **Agent chat polish** — assistant bubbles use a comfortable reading width, long words wrap instead of overflowing, and the agent pill sits at the top of the macOS window.
-            - **Desktop chrome** — the right Workspace panel border now runs unbroken to the title bar, headers line up with the left sidebar, and the agent inspector opens and closes with a smooth width transition instead of snapping the chat.
-            - **Quieter tool activity** — tool calls collapse into one expandable line above the answer.
-
             ## Highlights
 
-            - **Real data only** — the desktop app connects to the live gateway and shows your real projects, sessions and history. No demo data.
-            - **Streaming chats** — token streaming, tool steps, stop, attachments, dictation, model picker and Orchestrator presets.
-            - **Agents** — live Hermes status, animated mascots, an inspector and profile editing; create agents with 15 silhouettes.
-            - **Settings** — connection, models, agents, skills, toolsets, server, logs and appearance.
-            - **Desktop details** — native HTTP/WebSocket transport, macOS overlay title bar and a warm newsprint dark theme.
+            - **Chats and projects** — one message per turn, inline tool activity, smooth navigation and concurrent chats across projects.
+            - **Agents** — per-agent profiles, live status, compact activity panel, custom mascots and instant avatar persistence.
+            - **Models** — clean model names, a Current model section and a stable model picker.
+            - **Attachments** — images open in a centered lightbox; files and images are staged as real gateway attachments.
+            - **Desktop details** — macOS overlay title bar with window dragging, native HTTP/WebSocket transport and a warm newsprint theme.
 
             ## Before you start
 
             1. Start a Hermes backend: `hermes serve --skip-build --port 9119` (or reach a remote `hermes-server`).
-            2. Launch Hermes Desktop. It probes `127.0.0.1:9119` and `:9120`, connects automatically and opens **Chats**.
+            2. Launch Hermes Desktop. It probes `127.0.0.1:9119` and `:9120`, connects automatically and restores your last tab.
             3. For a remote gateway, open **Settings → Connection**, enter the address and dashboard token, then press **Test connection**.
 
             ## Notes
 
-            - This beta talks to the Hermes desktop/webapp backend, not the OpenAI-compatible API on `8642`.
+            - This client talks to the Hermes desktop/webapp backend, not the OpenAI-compatible API on `8642`.
             - The Mac runtime profile uses SSH and requires Remote Login plus the reverse tunnel described in the README.
             - No telemetry and no bundled credentials.
 

@@ -1,6 +1,6 @@
 [package]
 name = "hermes-desktop"
-version = "0.2.0-beta.2"
+version = "1.0.0"
 description = "Hermes desktop client"
 authors = ["Alexandr Shalanin"]
 edition = "2021"
