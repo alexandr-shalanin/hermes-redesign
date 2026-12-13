@@ -107,6 +107,7 @@ const SECTION_COPY: Record<SettingsSection, string> = {
 }
 
 const REPO_URL = 'https://github.com/alexandr-shalanin/hermes-redesign'
+const BUILD_STAMP = __BUILD_STAMP__.replace('T', ' ').slice(0, 16)
 
 export function SettingsView({
   pref,
@@ -201,7 +202,7 @@ export function SettingsView({
             </nav>
 
             <div className="settings-rail-foot">
-              <span className="t-caption">Hermes Desktop · v0.2.0 Beta 2</span>
+              <span className="t-caption">Hermes Desktop · v{__APP_VERSION__}</span>
             </div>
           </aside>
 
@@ -324,7 +325,9 @@ function AboutPanel() {
     <section className="settings-card">
       <div className="settings-card-head">
         <h2 className="t-h3">Hermes Desktop</h2>
-        <p className="t-caption">v0.2.0 Beta 2 · Tauri 2 · React 19</p>
+        <p className="t-caption">
+          v{__APP_VERSION__} · build {BUILD_STAMP} · Tauri 2 · React 19
+        </p>
       </div>
       <div className="settings-row-list">
         <SettingsRow
