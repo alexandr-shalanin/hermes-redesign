@@ -212,16 +212,15 @@ export function ChatView({
 
           {pending ? (
             agentChat && agent ? (
-              <div
-                className="agent-status-line"
-                role="status"
-                aria-label={liveStatusInfo.label}
-              >
+              <div className="agent-status-line">
                 <AgentStatusOrb
                   agent={agent}
                   status={liveStatus}
                   size={32}
                 />
+                <span className="agent-status-text" role="status">
+                  {liveStatusInfo.label}
+                </span>
               </div>
             ) : (
               <Streaming />

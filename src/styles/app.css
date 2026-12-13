@@ -2228,7 +2228,7 @@ textarea.settings-yaml {
   }
 }
 
-/* A slow highlight moves across the status text. */
+/* A slow highlight crosses the status text, then rests for a few seconds. */
 .agent-status-text {
   overflow: hidden;
   color: transparent;
@@ -2248,8 +2248,19 @@ textarea.settings-yaml {
   -webkit-background-clip: text;
   background-clip: text;
   animation:
-    status-shimmer 1.6s linear infinite,
+    status-shimmer 6s linear infinite,
     status-text-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes status-shimmer {
+  0%,
+  58% {
+    background-position: 100% 50%;
+  }
+  76%,
+  100% {
+    background-position: 0% 50%;
+  }
 }
 /* -------------------------- Agent portrait ------------------------- */
 
@@ -3154,7 +3165,7 @@ textarea.settings-yaml {
 
 /* Match the chat workspace width on the agent tab. */
 .agent-screen-chat .chat-thread {
-  gap: 27px;
+  gap: 14px;
   width: min(calc(100% - 48px), 848px);
   max-width: none;
   padding: 30px 0 20px;
