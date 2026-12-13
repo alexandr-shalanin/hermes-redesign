@@ -22,6 +22,7 @@ interface AgentsSidebarProps {
   previews: Record<string, string>
   selectedAgentId: string
   onSelectAgent: (id: string) => void
+  onReorderAgent: (sourceId: string, targetId: string) => void
   onEditAgent: (id: string) => void
   onToggleHidden: (id: string) => void
   onRequestDeleteAgent: (agent: Agent) => void
@@ -43,6 +44,7 @@ export function AgentsSidebar({
   previews,
   selectedAgentId,
   onSelectAgent,
+  onReorderAgent,
   onEditAgent,
   onToggleHidden,
   onRequestDeleteAgent,
@@ -51,6 +53,8 @@ export function AgentsSidebar({
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [hiddenOpen, setHiddenOpen] = useState(false)
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!menu) return
@@ -118,8 +122,42 @@ export function AgentsSidebar({
     const status = statuses[agent.id] ?? 'idle'
     const working = isWorking(status)
     const selected = selectedAgentId === agent.id
+    const dragging = draggingId === agent.id
+    const dropTarget = dropTargetId === agent.id && draggingId !== agent.id
     return (
-      <li key={agent.id}>
+      <li
+        key={agent.id}
+        className={[
+          dragging ? 'is-dragging' : '',
+          dropTarget ? 'is-drop-target' : '',
+        ].filter(Boolean).join(' ') || undefined}
+        draggable
+        onDragStart={(event) => {
+          setDraggingId(agent.id)
+          event.dataTransfer.effectAllowed = 'move'
+          event.dataTransfer.setData('text/plain', agent.id)
+        }}
+        onDragOver={(event) => {
+          if (!draggingId || draggingId === agent.id) return
+          event.preventDefault()
+          event.dataTransfer.dropEffect = 'move'
+          setDropTargetId(agent.id)
+        }}
+        onDragLeave={() => {
+          setDropTargetId((current) => (current === agent.id ? null : current))
+        }}
+        onDrop={(event) => {
+          event.preventDefault()
+          const source = draggingId || event.dataTransfer.getData('text/plain')
+          if (source && source !== agent.id) onReorderAgent(source, agent.id)
+          setDraggingId(null)
+          setDropTargetId(null)
+        }}
+        onDragEnd={() => {
+          setDraggingId(null)
+          setDropTargetId(null)
+        }}
+      >
         <button
           type="button"
           className={`agent-item${selected ? ' is-selected' : ''}${agent.hidden ? ' is-hidden-agent' : ''}`}

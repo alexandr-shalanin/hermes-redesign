@@ -1916,6 +1916,39 @@ textarea.settings-yaml {
   list-style: none;
 }
 
+.agent-list > li {
+  position: relative;
+  border-radius: var(--r-md);
+  transition: opacity var(--dur-1) var(--ease);
+}
+
+.agent-list > li[draggable="true"] .agent-item {
+  cursor: grab;
+}
+
+.agent-list > li[draggable="true"] .agent-item:active {
+  cursor: grabbing;
+}
+
+.agent-list > li.is-dragging {
+  opacity: 0.4;
+}
+
+.agent-list > li.is-drop-target .agent-item {
+  box-shadow: 0 0 0 1.5px var(--focus-ring);
+}
+
+.agent-list > li.is-drop-target::after {
+  position: absolute;
+  inset-inline: 6px;
+  top: -1px;
+  height: 2px;
+  border-radius: var(--r-full);
+  background: var(--text-1);
+  content: '';
+  opacity: 0.75;
+}
+
 .agent-item {
   display: flex;
   align-items: center;

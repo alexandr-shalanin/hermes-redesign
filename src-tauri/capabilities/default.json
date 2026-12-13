@@ -17,6 +17,7 @@
     "http:allow-fetch-send",
     "http:allow-fetch-read-body",
     "http:allow-fetch-cancel-body",
-    "websocket:default"
+    "websocket:default",
+    "opener:default"
   ]
 }

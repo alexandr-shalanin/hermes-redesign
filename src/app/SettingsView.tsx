@@ -23,6 +23,7 @@ import type { Appearance } from '../lib/useAppearance'
 import type { useWallpapers } from '../lib/useWallpapers'
 import type { ResolvedTheme, ThemePref } from '../lib/useTheme'
 import type { HermesEndpoint } from '../lib/hermes'
+import { openExternalLink } from '../lib/links'
 import { ModelsSection } from './settings/ModelsSection'
 import { AgentsSection } from './settings/AgentsSection'
 import { CapabilitiesSection } from './settings/CapabilitiesSection'
@@ -334,7 +335,7 @@ function AboutPanel() {
           title="Documentation"
           description="Install, connect a backend and develop locally."
           action={
-            <a className="settings-link" href={`${REPO_URL}#readme`} target="_blank" rel="noreferrer">
+            <a className="settings-link" href={`${REPO_URL}#readme`} target="_blank" rel="noreferrer" onClick={(event) => openExternalLink(event, `${REPO_URL}#readme`)}>
               README <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
             </a>
           }
@@ -343,7 +344,7 @@ function AboutPanel() {
           title="Releases"
           description="macOS, Windows and Linux builds."
           action={
-            <a className="settings-link" href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer">
+            <a className="settings-link" href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer" onClick={(event) => openExternalLink(event, `${REPO_URL}/releases`)}>
               GitHub releases <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
             </a>
           }
@@ -352,7 +353,7 @@ function AboutPanel() {
           title="Report an issue"
           description="Bugs and feature requests."
           action={
-            <a className="settings-link" href={`${REPO_URL}/issues`} target="_blank" rel="noreferrer">
+            <a className="settings-link" href={`${REPO_URL}/issues`} target="_blank" rel="noreferrer" onClick={(event) => openExternalLink(event, `${REPO_URL}/issues`)}>
               Open an issue <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
             </a>
           }

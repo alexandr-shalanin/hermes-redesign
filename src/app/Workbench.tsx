@@ -23,6 +23,7 @@ import { ProjectCreateDialog } from './ProjectCreateDialog'
 import type { CreateProjectInput } from './ProjectCreateDialog'
 import { ChatView } from './ChatView'
 import { ChatsView } from './ChatsView'
+import { BootScreen } from './BootScreen'
 import { ImageLightbox, isImageAttachment } from './FileAttachment'
 import { ChatWorkspace, workspaceUrl } from './ChatWorkspace'
 import { DEMO_CHAT_MODELS, demoReply } from './chatDemo'
@@ -81,6 +82,7 @@ const MESSAGE_REACTIONS_KEY = 'hermes-message-reactions'
 const AGENT_OVERRIDES_KEY = 'hermes-agent-overrides'
 const LOCAL_AGENTS_KEY = 'hermes-local-agents'
 const AGENT_SESSION_OWNERS_KEY = 'hermes-agent-session-owners'
+const AGENT_ORDER_KEY = 'hermes-agent-order'
 const LAST_TAB_KEY = 'hermes-last-tab'
 const DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 const DEFAULT_SERVER = 'http://127.0.0.1:9119'
@@ -254,11 +256,44 @@ function writeAgentSessionOwners(value: Record<string, string>) {
   }
 }
 
+function readAgentOrder(): string[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(AGENT_ORDER_KEY) ?? 'null') as unknown
+    return Array.isArray(parsed)
+      ? parsed.filter((value): value is string => typeof value === 'string' && value.length > 0)
+      : []
+  } catch {
+    return []
+  }
+}
+
+function writeAgentOrder(ids: string[]) {
+  try {
+    localStorage.setItem(AGENT_ORDER_KEY, JSON.stringify(ids))
+  } catch {
+    /* storage may be unavailable or full */
+  }
+}
+
+/** Apply the user's manual order; agents without a saved rank stay at the end. */
+function applyAgentOrder<T extends { id: string }>(items: T[]): T[] {
+  const order = readAgentOrder()
+  if (!order.length) return items
+  const rank = new Map(order.map((id, index) => [id, index]))
+  return [...items].sort(
+    (left, right) =>
+      (rank.get(left.id) ?? Number.MAX_SAFE_INTEGER) -
+      (rank.get(right.id) ?? Number.MAX_SAFE_INTEGER),
+  )
+}
+
 /** Base roster plus agents the user created locally. */
 function storedAgents() {
-  return applyAgentOverrides(
-    [...AGENTS, ...readLocalAgents()],
-    readAgentOverrides(),
+  return applyAgentOrder(
+    applyAgentOverrides(
+      [...AGENTS, ...readLocalAgents()],
+      readAgentOverrides(),
+    ),
   )
 }
 
@@ -739,11 +774,40 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
   return result
 }
 
+/** Run async work with a small concurrency cap while keeping order stable. */
+async function mapWithLimit<T>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+) {
+  let next = 0
+  const workers = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (next < items.length) {
+        const item = items[next]
+        next += 1
+        await worker(item)
+      }
+    },
+  )
+  await Promise.all(workers)
+}
+
 export function Workbench() {
   const { pref, resolved, setPref } = useTheme()
   const { appearance, updateAppearance } = useAppearance(resolved)
   const wallpapers = useWallpapers()
   const wallpaper = wallpapers.items.find((item) => item.id === appearance.wallpaperId)
+  const [bootReady, setBootReady] = useState(
+    () => opensDemo() || (!DESKTOP && !PROXY_URL && !readStoredConnection()),
+  )
+  const bootFinished = useRef(bootReady)
+  const bootDeadline = useRef(0)
+  const bootDelay = useRef(0)
+  const [bootPhase, setBootPhase] = useState('Connecting to Hermes')
+  const [bootDetail, setBootDetail] = useState('Preparing your workspace')
+  const [bootProgress, setBootProgress] = useState({ done: 0, total: 0 })
   const lastAppTabRef = useRef<AppTab>(readLastTab() ?? 'chats')
   const [tab, setTab] = useState<AppTab>(() => {
     if (opensDemo()) return 'chats'
@@ -1424,7 +1488,7 @@ export function Workbench() {
       })
       // A fresh session rebuilds the roster from the server, so re-apply the
       // saved avatar, name, description and visibility for every agent.
-      return applyAgentOverrides(unique, readAgentOverrides())
+      return applyAgentOrder(applyAgentOverrides(unique, readAgentOverrides()))
     })
 
     setAgentStatuses((current) => {
@@ -1565,6 +1629,11 @@ export function Workbench() {
     if (selectFirst) {
       setSelectedChatId(mostRecentChat(nextProjects, loose, meta))
     }
+    return {
+      projects: grouped.projects,
+      loose: grouped.loose,
+      agentSessions: latestAgentSessions,
+    }
   }
 
   async function fetchAgentSessions(
@@ -1612,9 +1681,86 @@ export function Workbench() {
     }
   }
 
+  async function preloadWorkspace(
+    source: HermesEndpoint,
+    roster: {
+      projects: Project[]
+      loose: Chat[]
+      agentSessions: Record<string, string>
+    },
+    sessions: HermesSessionRecord[],
+    onProgress?: (done: number, total: number) => void,
+  ) {
+    const sessionById = new Map(
+      sessions.map((session) => [session.id, session]),
+    )
+    const tasks = new Map<
+      string,
+      { key: string; historyId: string; profile: string; label: string }
+    >()
+    const add = (key: string, historyId: string, profile: string) => {
+      const label = key.startsWith('agent:') ? `${key}:${historyId}` : key
+      if (tasks.has(label) || historyLoadedRef.current.has(label)) return
+      tasks.set(label, { key, historyId, profile, label })
+    }
+
+    for (const chat of [
+      ...roster.loose,
+      ...roster.projects.flatMap((project) => project.chats),
+    ]) {
+      const session = sessionById.get(chat.id)
+      add(
+        `chat:${chat.id}`,
+        chat.id,
+        session?.profile_name ||
+          session?.profile ||
+          sessionProfilesRef.current[chat.id] ||
+          'default',
+      )
+    }
+    for (const [agentId, sessionId] of Object.entries(roster.agentSessions)) {
+      const session = sessionById.get(sessionId)
+      add(
+        `agent:${agentId}`,
+        sessionId,
+        session?.profile_name || session?.profile || 'agent',
+      )
+    }
+
+    const queue = [...tasks.values()]
+    const total = queue.length
+    if (!total) {
+      onProgress?.(0, 0)
+      return
+    }
+    let done = 0
+    await mapWithLimit(queue, 6, async (task) => {
+      try {
+        const history = await fetchHistory(source, task.historyId, task.profile)
+        historyLoadedRef.current.add(task.label)
+        setThreads((current) =>
+          current[task.key]
+            ? current
+            : { ...current, [task.key]: mapHistory(history.messages) },
+        )
+      } catch {
+        /* A chat that fails here can still load on demand. */
+      } finally {
+        done += 1
+        onProgress?.(done, total)
+      }
+    })
+  }
+
   async function connectLive(
     input: HermesEndpoint,
-    options: { persist?: boolean; select?: boolean } = {},
+    options: {
+      persist?: boolean
+      select?: boolean
+      preload?: boolean
+      onPhase?: (phase: string) => void
+      onProgress?: (done: number, total: number) => void
+    } = {},
   ) {
     setConnection({ kind: 'checking' })
     const url = normalizeUrl(input.url)
@@ -1673,7 +1819,7 @@ export function Workbench() {
       setToken(workingToken)
       setLiveModels(models)
       setLive(true)
-      applyRoster(
+      const roster = applyRoster(
         tree,
         [...sessionList.sessions, ...macSessions.sessions, ...agentSessionList],
         options.select ?? true,
@@ -1683,6 +1829,20 @@ export function Workbench() {
         kind: 'ok',
         detail: `Gateway ${tested.version} · ${tested.sessions} sessions`,
       })
+
+      if (options.preload) {
+        options.onPhase?.('Loading chats')
+        await preloadWorkspace(
+          next,
+          roster,
+          [
+            ...sessionList.sessions,
+            ...macSessions.sessions,
+            ...agentSessionList,
+          ],
+          options.onProgress,
+        )
+      }
 
       // Keep the agent-only profile in place without delaying the first paint.
       void ensureAgentProfile(next)
@@ -1709,24 +1869,77 @@ export function Workbench() {
     }
   }
 
+  function finishBoot(delay = 0) {
+    if (bootFinished.current) return
+    window.clearTimeout(bootDeadline.current)
+    if (delay > 0) {
+      window.clearTimeout(bootDelay.current)
+      bootDelay.current = window.setTimeout(() => {
+        if (bootFinished.current) return
+        bootFinished.current = true
+        setBootReady(true)
+      }, delay)
+      return
+    }
+    bootFinished.current = true
+    setBootReady(true)
+  }
+
   useEffect(() => {
-    if (bootedRef.current || opensDemo()) return
+    if (bootFinished.current) return
+    bootDeadline.current = window.setTimeout(() => {
+      if (bootFinished.current) return
+      setBootPhase('Taking longer than usual')
+      setBootDetail('Opening the app without waiting for every chat')
+      // 14.3s + the 0.7s fallback message = 15s total.
+      finishBoot(700)
+    }, 14_300)
+    return () => {
+      window.clearTimeout(bootDeadline.current)
+      window.clearTimeout(bootDelay.current)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (bootFinished.current || bootedRef.current) return
+    if (opensDemo()) {
+      finishBoot()
+      return
+    }
     bootedRef.current = true
     const bootWasSettings = tab === 'settings'
     const leaveSettings = () => {
       if (bootWasSettings) setTab(lastAppTabRef.current)
     }
+    const onPhase = (phase: string) => setBootPhase(phase)
+    const onProgress = (done: number, total: number) => {
+      setBootProgress({ done, total })
+      if (total > 0) setBootDetail(`${done} of ${total} chats`)
+    }
+    const complete = (connected: boolean) => {
+      if (connected) {
+        leaveSettings()
+      } else {
+        setBootPhase('Gateway unavailable')
+        setBootDetail('Opening the app anyway')
+      }
+      finishBoot(connected ? 0 : 800)
+    }
+
     const saved = readStoredConnection()
     if (saved) {
-      void connectLive(saved, { select: true }).then((connected) => {
-        if (connected) leaveSettings()
-      })
+      void connectLive(saved, {
+        select: true,
+        preload: true,
+        onPhase,
+        onProgress,
+      }).then(complete)
     } else if (PROXY_URL) {
-      void connectLive({ url: PROXY_URL, token: ENV_TOKEN }, { select: true }).then(
-        (connected) => {
-          if (connected) leaveSettings()
-        },
-      )
+      void connectLive(
+        { url: PROXY_URL, token: ENV_TOKEN },
+        { select: true, preload: true, onPhase, onProgress },
+      ).then(complete)
     } else if (DESKTOP) {
       void (async () => {
         for (const url of [DEFAULT_SERVER, 'http://127.0.0.1:9120']) {
@@ -1737,19 +1950,31 @@ export function Workbench() {
           }
           const connected = await connectLive(
             { url, token: '' },
-            { select: true, persist: true },
+            {
+              select: true,
+              persist: true,
+              preload: true,
+              onPhase,
+              onProgress,
+            },
           )
-          if (connected) {
-            leaveSettings()
-            return
-          }
+          complete(connected)
+          return
         }
         const connected = await connectLive(
           { url: DEFAULT_SERVER, token: '' },
-          { select: true, persist: true },
+          {
+            select: true,
+            persist: true,
+            preload: true,
+            onPhase,
+            onProgress,
+          },
         )
-        if (connected) leaveSettings()
+        complete(connected)
       })()
+    } else {
+      finishBoot()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -1921,6 +2146,20 @@ export function Workbench() {
     closeSidebarIfNarrow()
   }
 
+  function reorderAgents(sourceId: string, targetId: string) {
+    if (sourceId === targetId) return
+    setAgents((current) => {
+      const from = current.findIndex((agent) => agent.id === sourceId)
+      const to = current.findIndex((agent) => agent.id === targetId)
+      if (from < 0 || to < 0) return current
+      const next = [...current]
+      const [moved] = next.splice(from, 1)
+      next.splice(to, 0, moved)
+      writeAgentOrder(next.map((agent) => agent.id))
+      return next
+    })
+  }
+
   function editAgentFromSidebar(id: string) {
     setSelectedAgentId(id)
     setTab('agents')
@@ -1980,6 +2219,7 @@ export function Workbench() {
     setAgents(nextAgents)
     forgetAgentOverride(id)
     writeLocalAgents(nextAgents)
+    writeAgentOrder(readAgentOrder().filter((agentId) => agentId !== id))
     const owners = { ...agentSessionOwnersRef.current }
     let ownersChanged = false
     for (const [sessionId, ownerId] of Object.entries(owners)) {
@@ -3282,6 +3522,17 @@ export function Workbench() {
     : sidebarVisible ? 'Hide chat list' : 'Show chat list'
   const sidebarId = tab === 'agents' ? 'agents-sidebar' : 'chats-sidebar'
 
+  if (!bootReady) {
+    return (
+      <BootScreen
+        wallpaper={wallpaper}
+        status={bootPhase}
+        detail={bootDetail}
+        progress={bootProgress}
+      />
+    )
+  }
+
   return (
     <div
       className={`app-shell ${tab}-shell`}
@@ -3354,6 +3605,7 @@ export function Workbench() {
           previews={agentPreviews}
           selectedAgentId={activeAgent.id}
           onSelectAgent={selectAgent}
+          onReorderAgent={reorderAgents}
           onEditAgent={editAgentFromSidebar}
           onToggleHidden={toggleAgentHidden}
           onRequestDeleteAgent={setDeleteAgentTarget}

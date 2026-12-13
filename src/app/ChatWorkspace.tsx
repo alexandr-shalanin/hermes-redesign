@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, ExternalLink, FileText, Files, Globe, RotateCw, SquareTerminal, X } from 'lucide-react'
 import { basename, describeHermesError, readWorkspaceFile } from '../lib/hermes'
 import type { HermesEndpoint } from '../lib/hermes'
+import { openExternalLink } from '../lib/links'
 import { IconButton } from '../ui/IconButton'
 import { AttachmentPreview } from './FileAttachment'
 import type { ChatAttachment } from './data'
@@ -153,7 +154,7 @@ function WorkspaceBrowser({ agentUrl }: { agentUrl?: string }) {
         <input aria-label="Browser address" className="field field-sm" placeholder="Enter a URL" inputMode="url" autoComplete="off" type="text" spellCheck={false} value={draft} onChange={(event) => setDraft(event.target.value)} />
         <IconButton small type="submit" label="Open address" disabled={!draft.trim()}><ArrowRight size={16} /></IconButton>
         {address ? (
-          <a className="icon-btn icon-btn-sm" href={address} target="_blank" rel="noopener noreferrer" title="Open in a new tab" aria-label="Open in a new tab">
+          <a className="icon-btn icon-btn-sm" href={address} target="_blank" rel="noopener noreferrer" title="Open in a new tab" aria-label="Open in a new tab" onClick={(event) => openExternalLink(event, address)}>
             <ExternalLink size={15} />
           </a>
         ) : null}
