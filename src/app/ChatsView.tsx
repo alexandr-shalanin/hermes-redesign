@@ -42,18 +42,26 @@ function ReplyActions({
   time?: string
 }) {
   const [copied, setCopied] = useState(false)
+  const [copyHighlighted, setCopyHighlighted] = useState(false)
   const [failed, setFailed] = useState(false)
   const timer = useRef(0)
+  const highlightTimer = useRef(0)
 
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  useEffect(() => () => {
+    window.clearTimeout(timer.current)
+    window.clearTimeout(highlightTimer.current)
+  }, [])
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(text)
       setFailed(false)
       setCopied(true)
+      setCopyHighlighted(true)
       window.clearTimeout(timer.current)
       timer.current = window.setTimeout(() => setCopied(false), 1600)
+      window.clearTimeout(highlightTimer.current)
+      highlightTimer.current = window.setTimeout(() => setCopyHighlighted(false), 2000)
     } catch {
       setCopied(false)
       setFailed(true)
@@ -63,7 +71,7 @@ function ReplyActions({
   if (!text && !time) return null
 
   return (
-    <div className="chats-reply-actions">
+    <div className="chats-reply-actions" data-copy-highlight={copyHighlighted || undefined}>
       {text ? (
         <IconButton
           small
@@ -123,17 +131,17 @@ function FinishedStatus({ run }: { run: ChatRunResult }) {
 
 const ThreadMessage = memo(function ThreadMessage({
   message,
+  liveSegments,
   onOpenAttachment,
-}: {
-  message: ChatMessage
+}: ({ message: ChatMessage; liveSegments?: never } | { message?: never; liveSegments: MessageSegment[] }) & {
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }) {
-  const text = message.blocks
+  const text = message?.blocks
     .map((block) => block.kind === 'text' ? block.text : block.kind === 'code' ? block.code : '')
     .filter(Boolean)
-    .join('\n\n')
+    .join('\n\n') ?? ''
 
-  if (message.role === 'user') {
+  if (message?.role === 'user') {
     return (
       <UserMessage
         id={`chat-prompt-${message.id}`}
@@ -146,7 +154,7 @@ const ThreadMessage = memo(function ThreadMessage({
       </UserMessage>
     )
   }
-  if (message.error) {
+  if (message?.error) {
     return (
       <div>
         {message.run ? <FinishedStatus run={message.run} /> : null}
@@ -156,26 +164,28 @@ const ThreadMessage = memo(function ThreadMessage({
     )
   }
 
-  const segments = messageSegments(message.blocks)
+  const segments = liveSegments ?? messageSegments(message?.blocks ?? [])
 
   return (
-    <AssistantMessage name={null}>
-      {message.run ? <FinishedStatus run={message.run} /> : null}
-      {segments.map((segment, index) => {
-        if (segment.kind === 'activity') {
-          return (
-            <div className="msg-activity" key={`activity-${index}`}>
-              <ToolRun tools={segment.tools} />
-            </div>
-          )
-        }
-        if (segment.kind === 'text') {
-          return <ReplyText key={`text-${index}`} text={segment.text} />
-        }
-        return <CodeBlock key={`code-${index}`} language={segment.language} code={segment.code} />
-      })}
-      <ReplyActions text={text} time={message.time} />
-    </AssistantMessage>
+    <div className={liveSegments ? 'chats-working-turn chats-assistant-in' : undefined}>
+      <AssistantMessage name={null}>
+        {message?.run ? <FinishedStatus run={message.run} /> : null}
+        {segments.map((segment, index) => {
+          if (segment.kind === 'activity') {
+            return (
+              <div className="msg-activity" key={`activity-${index}`}>
+                <ToolRun tools={segment.tools} activeTool={segment.activeTool} />
+              </div>
+            )
+          }
+          if (segment.kind === 'text') {
+            return <ReplyText key={`text-${index}`} text={segment.text} streaming={Boolean(liveSegments)} />
+          }
+          return <CodeBlock key={`code-${index}`} language={segment.language} code={segment.code} />
+        })}
+        {message ? <ReplyActions text={text} time={message.time} /> : null}
+      </AssistantMessage>
+    </div>
   )
 })
 
@@ -191,7 +201,7 @@ interface ChatsViewProps {
   chats: (Chat & { project?: string })[]
   context?: ContextUsage
   messages: ChatMessage[]
-  run?: ChatRun
+  run?: ChatRun & { replyId: string; segments: MessageSegment[] }
   busyElsewhere: boolean
   loadingHistory: boolean
   historyError?: string
@@ -200,8 +210,6 @@ interface ChatsViewProps {
   modelGroups: ModelGroup[]
   changingModel: boolean
   refreshingModels: boolean
-  liveText?: string
-  liveSegments?: MessageSegment[]
   draft: string
   attachments: File[]
   onDraftChange: (value: string) => void
@@ -244,7 +252,6 @@ export function ChatsView({
   modelGroups,
   changingModel,
   refreshingModels,
-  liveSegments,
   draft,
   attachments,
   onDraftChange,
@@ -325,6 +332,13 @@ export function ChatsView({
 
   const pending = Boolean(run)
   const hasMessages = messages.length > 0 || pending
+  const threadMessages = shownMessages.map((message) => (
+    <ThreadMessage key={message.id} message={message} onOpenAttachment={onOpenAttachment} />
+  ))
+  if (run?.segments.length) {
+    // Keep the reply card mounted when the streamed segments become a stored message.
+    threadMessages.push(<ThreadMessage key={run.replyId} liveSegments={run.segments} />)
+  }
 
   return (
     <>
@@ -384,54 +398,11 @@ export function ChatsView({
               </div>
             ) : null}
 
-            {shownMessages.map((message) => (
-              <ThreadMessage
-                key={message.id}
-                message={message}
-                onOpenAttachment={onOpenAttachment}
-              />
-            ))}
+            {threadMessages}
 
-            {run ? (
+            {run && !run.segments.length ? (
               <div className="chats-working-turn">
-                {liveSegments?.length ? null : <WorkingStatus run={run} />}
-                {liveSegments?.length ? (
-                  <div className="chats-assistant-in">
-                    <AssistantMessage name={null}>
-                      {liveSegments.map((segment, index) => {
-                        if (segment.kind === 'activity') {
-                          return (
-                            <div
-                              className="msg-activity"
-                              key={`activity-${index}`}
-                            >
-                              <ToolRun
-                                tools={segment.tools}
-                                activeTool={segment.activeTool}
-                              />
-                            </div>
-                          )
-                        }
-                        if (segment.kind === 'text') {
-                          return (
-                            <ReplyText
-                              key={`text-${index}`}
-                              text={segment.text}
-                              streaming
-                            />
-                          )
-                        }
-                        return (
-                          <CodeBlock
-                            key={`code-${index}`}
-                            language={segment.language}
-                            code={segment.code}
-                          />
-                        )
-                      })}
-                    </AssistantMessage>
-                  </div>
-                ) : null}
+                <WorkingStatus run={run} />
               </div>
             ) : null}
           </div>
