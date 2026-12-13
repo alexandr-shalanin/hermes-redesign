@@ -1,0 +1,267 @@
+:is([data-custom-theme="violet-veil"], [data-preview-theme="violet-veil"]) {
+  --violet-wallpaper: url("../../assets/themes/violet-veil.jpg");
+  --violet-wash: linear-gradient(180deg, #100b19ba, #150e2080 43%, #100b19c9);
+  --violet-panel: rgb(25 17 36 / 79%);
+  --violet-reply: rgb(24 17 35 / 53%);
+  --violet-rail: rgb(19 13 29 / 87%);
+  --violet-shade: rgb(12 8 19 / 39%);
+  --violet-selected: #463357;
+  --violet-text-glow: rgb(211 170 255 / 27%);
+  --violet-reveal-halo: rgb(218 191 255 / 50%);
+  --violet-spark: rgb(244 229 255 / 91%);
+  --violet-spark-halo: rgb(180 121 255 / 46%);
+
+  --bg: #16101f;
+  --bg-elevated: #20172b;
+  --surface-1: #281e35;
+  --surface-2: #332642;
+  --surface-3: #48355b;
+  --border: rgb(212 185 255 / 15%);
+  --border-strong: rgb(212 185 255 / 28%);
+  --border-emphasis: rgb(212 185 255 / 45%);
+  --text-1: #eadbfb;
+  --text-2: #d7cce5;
+  --text-3: #bfb1d0;
+  --text-4: #aa99bf;
+  --inverse-bg: #d4b8ff;
+  --inverse-text: #281637;
+  --focus-ring: #d4b8ff;
+  --focus-halo: rgb(212 184 255 / 20%);
+  --pill-bg: var(--bg-elevated);
+  --bubble-assistant: var(--violet-reply);
+  --bubble-user: rgb(64 42 88 / 59%);
+  --bubble-user-text: var(--text-1);
+  --wallpaper-veil: var(--violet-shade);
+
+  --font-message: "Geist Variable", var(--font-ui-default);
+  --weight-message: 450;
+}
+
+[data-theme="light"][data-custom-theme="violet-veil"],
+[data-theme="light"] [data-preview-theme="violet-veil"] {
+  --violet-wash: linear-gradient(180deg, #f3eaffdb, #eadbf4a1 48%, #f3eaffd9);
+  --violet-panel: rgb(249 242 255 / 79%);
+  --violet-reply: rgb(252 247 255 / 68%);
+  --violet-rail: rgb(247 239 255 / 90%);
+  --violet-shade: rgb(238 225 251 / 47%);
+  --violet-selected: #e2d0f2;
+  --violet-text-glow: rgb(115 62 159 / 18%);
+  --violet-reveal-halo: rgb(119 71 160 / 46%);
+  --violet-spark: rgb(106 53 158 / 71%);
+  --violet-spark-halo: rgb(149 89 209 / 24%);
+
+  --bg: #f5edf9;
+  --bg-elevated: #faf4ff;
+  --surface-1: #efe4f7;
+  --surface-2: #e7d8f1;
+  --surface-3: #d9c4e7;
+  --border: rgb(73 41 98 / 15%);
+  --border-strong: rgb(73 41 98 / 28%);
+  --border-emphasis: rgb(73 41 98 / 44%);
+  --text-1: #271a31;
+  --text-2: #4b385b;
+  --text-3: #675173;
+  --text-4: #735d81;
+  --inverse-bg: #64418b;
+  --inverse-text: #fffaff;
+  --focus-ring: #74499d;
+  --focus-halo: rgb(100 65 139 / 17%);
+  --bubble-user: rgb(222 202 243 / 67%);
+}
+
+.appearance-theme-sample[data-preview-theme="violet-veil"] {
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(var(--violet-shade), var(--violet-shade)),
+    var(--violet-wallpaper) center 44% / cover;
+  font-family: var(--font-message);
+}
+
+[data-custom-theme="violet-veil"] {
+  .app-shell {
+    background: var(--violet-wash), var(--violet-wallpaper) 46% center / cover, var(--bg);
+  }
+
+  .app-main {
+    background: transparent;
+  }
+
+  :is(.app-sidebar, .chat-workspace) {
+    background: var(--violet-rail);
+    backdrop-filter: blur(14px);
+  }
+
+  :is(.chat-head, .settings-head, .settings-card) {
+    background: var(--violet-panel);
+    backdrop-filter: blur(14px);
+  }
+
+  :is(.settings-view, .agents-shell .app-main) {
+    background: var(--violet-shade);
+  }
+
+  :is(.tree-item.is-selected, .settings-nav-item.is-active, .seg-thumb) {
+    background: var(--violet-selected);
+  }
+
+  .glass {
+    background-color: var(--violet-rail);
+    border-color: var(--border-strong);
+  }
+
+  .chats-thread :is(.msg-assistant, .msg-user) {
+    padding: 11px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-xl);
+    box-shadow: 0 3px 14px rgb(12 8 19 / 12%);
+    backdrop-filter: blur(5px);
+  }
+
+  .chats-thread .msg-assistant {
+    width: fit-content;
+    max-width: min(100%, 660px);
+    background: var(--bubble-assistant);
+  }
+
+  .chats-thread .msg-assistant .msg-blocks {
+    gap: 6px;
+  }
+
+  .chats-thread .msg-user {
+    background: var(--bubble-user);
+    color: var(--bubble-user-text);
+  }
+
+  .chats-thread :is(.msg-user > .t-body, .chats-markdown) {
+    text-shadow: 0 0 6px var(--violet-text-glow);
+  }
+
+  .composer {
+    border-color: var(--border-strong);
+    background: var(--violet-panel);
+    backdrop-filter: blur(14px);
+  }
+
+  .composer:focus-within {
+    border-color: var(--border-emphasis);
+  }
+
+  .chats-main .chats-composer .composer-input {
+    min-height: 40px;
+    padding: 7px 8px;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+  }
+
+  :is(.msg-reply-quote-text, .chats-reply-draft-text),
+  .agent-screen-chat :is(.msg-user .t-body, .msg-assistant .msg-blocks p, .composer-input) {
+    font-family: var(--font-message);
+    font-weight: var(--weight-message);
+  }
+
+  ::selection {
+    background: var(--violet-selected);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-custom-theme="violet-veil"] {
+    .chats-content {
+      --spark-small: var(--violet-spark) 0.5px, var(--violet-spark-halo) 1.2px, transparent 4px;
+      --spark-medium: var(--violet-spark) 0.8px, var(--violet-spark-halo) 1.8px, transparent 5px;
+      --spark-bright: var(--violet-spark) 1px, var(--violet-spark-halo) 2px, transparent 6px;
+      isolation: isolate;
+    }
+
+    .chats-content .wallpaper-chat-layer {
+      z-index: -2;
+    }
+
+    .chats-content::before,
+    .chats-content::after {
+      position: absolute;
+      inset: 20px;
+      z-index: -1;
+      pointer-events: none;
+      content: "";
+    }
+
+    .chats-content::before {
+      --violet-spark-drift: 15px;
+      background:
+        radial-gradient(circle at 7% 26%, var(--spark-medium)),
+        radial-gradient(circle at 18% 49%, var(--spark-small)),
+        radial-gradient(circle at 25% 7%, var(--spark-small)),
+        radial-gradient(circle at 29% 78%, var(--spark-small)),
+        radial-gradient(circle at 42% 60%, var(--spark-medium)),
+        radial-gradient(circle at 52% 43%, var(--spark-medium)),
+        radial-gradient(circle at 60% 19%, var(--spark-small)),
+        radial-gradient(circle at 75% 86%, var(--spark-small)),
+        radial-gradient(circle at 83% 32%, var(--spark-medium)),
+        radial-gradient(circle at 91% 57%, var(--spark-bright)),
+        radial-gradient(circle at 95% 78%, var(--spark-small));
+      animation: violet-spark-drift 15s ease-in-out -5s infinite;
+    }
+
+    .chats-content::after {
+      --violet-spark-drift: -17px;
+      background:
+        radial-gradient(circle at 5% 47%, var(--spark-small)),
+        radial-gradient(circle at 11% 93%, var(--spark-medium)),
+        radial-gradient(circle at 13% 64%, var(--spark-small)),
+        radial-gradient(circle at 34% 33%, var(--spark-bright)),
+        radial-gradient(circle at 38% 14%, var(--spark-small)),
+        radial-gradient(circle at 45% 88%, var(--spark-small)),
+        radial-gradient(circle at 57% 72%, var(--spark-medium)),
+        radial-gradient(circle at 69% 59%, var(--spark-medium)),
+        radial-gradient(circle at 73% 10%, var(--spark-small)),
+        radial-gradient(circle at 88% 18%, var(--spark-medium)),
+        radial-gradient(circle at 97% 37%, var(--spark-bright));
+      animation: violet-spark-drift 21s ease-in-out -13s infinite;
+    }
+
+    .chats-thread .msg-user:has(+ .chats-working-turn) > .t-body,
+    .chats-markdown :is(.reveal-word, .reveal-line) {
+      animation: violet-text-reveal 400ms cubic-bezier(0.25, 0.6, 0.35, 1) both;
+    }
+
+    .chats-assistant-in {
+      animation: chats-word-in 240ms ease-out both;
+    }
+
+    .chats-markdown .reveal-word {
+      animation-delay: calc(var(--reveal-order, 0) * 4ms);
+    }
+  }
+}
+
+@keyframes violet-spark-drift {
+  0% { opacity: 0; transform: translate(0, 16px); }
+  25% { opacity: 0.8; }
+  52% { opacity: 0.4; transform: translate(var(--violet-spark-drift), 0); }
+  76% { opacity: 0.7; }
+  100% { opacity: 0; transform: translate(0, -18px); }
+}
+
+@keyframes violet-text-reveal {
+  from {
+    opacity: 0;
+    color: transparent;
+    text-shadow: 0 0 7px rgb(255 255 255 / 90%), 0 0 12px var(--violet-reveal-halo);
+  }
+
+  24% {
+    opacity: 0.8;
+    color: transparent;
+    text-shadow: 0 0 5px rgb(255 255 255 / 90%), 0 0 10px var(--violet-reveal-halo);
+  }
+
+  62% {
+    color: inherit;
+  }
+
+  to {
+    opacity: 1;
+    color: inherit;
+    text-shadow: 0 0 6px var(--violet-text-glow), 0 0 0 transparent;
+  }
+}

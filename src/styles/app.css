@@ -3356,6 +3356,11 @@ textarea.settings-yaml {
   white-space: pre-wrap;
 }
 
+[data-custom-theme] .agent-screen-chat .chat-thread .msg-user {
+  background: var(--bubble-user);
+  color: var(--bubble-user-text);
+}
+
 .agent-screen-chat .chat-thread .msg-user .t-body {
   color: inherit;
   font-size: 0.875rem;
