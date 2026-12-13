@@ -1109,10 +1109,43 @@ export function Workbench() {
       error: Boolean(options.error && !turn.text && !turn.tools.length),
       run: { status, durationMs: performance.now() - turn.startedAt },
     }
+    let replies: ChatMessage[] = [reply]
+    // Agent turns carry intentional messages, not one report: keep every text
+    // fragment as its own bubble so progress stays readable after a reload.
+    if (key.startsWith('agent:') && turn.segments.length) {
+      const split: ChatMessage[] = []
+      let index = 0
+      for (const segment of turn.segments) {
+        if (segment.kind === 'activity') continue
+        if (segment.kind === 'text' && !segment.text.trim()) continue
+        split.push({
+          id: `${turn.userMessage.id}-reply-${index++}`,
+          role: 'assistant',
+          time: nowTime(),
+          blocks: segment.kind === 'text'
+            ? [{ kind: 'text', text: segment.text }]
+            : [{ kind: 'code', language: segment.language, code: segment.code }],
+        })
+      }
+      if (split.length) {
+        if (options.error) {
+          split.push({
+            id: `${turn.userMessage.id}-reply-error`,
+            role: 'assistant',
+            time: nowTime(),
+            blocks: [{ kind: 'text', text: options.error }],
+            error: !turn.text && !turn.tools.length,
+          })
+        }
+        const last = split.length - 1
+        split[last] = { ...split[last], run: reply.run }
+        replies = split
+      }
+    }
     setThreads((current) => {
       const thread = current[key] ?? []
       const kept = restoreDraft ? thread.filter((message) => message.id !== turn.userMessage.id) : thread
-      return { ...current, [key]: [...kept, reply] }
+      return { ...current, [key]: [...kept, ...replies] }
     })
     turnsRef.current.delete(key)
     setChatTurns((current) => {
@@ -3342,6 +3375,7 @@ export function Workbench() {
                 agentChat
                 messages={messages}
                 pending={Boolean(activeAgentTurn) || Boolean(pendingKeys[threadKey])}
+                liveSegments={activeAgentTurn?.segments}
                 loadingHistory={loadingHistory}
                 busyElsewhere={false}
                 reactions={messageReactions}

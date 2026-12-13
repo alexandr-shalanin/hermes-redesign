@@ -13,16 +13,17 @@ import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
 import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
+import type { MessageSegment } from './chatGroups'
 import { displayModelName } from '../lib/models'
 import { MessageMenu, useMessageMenu } from './MessageMenu'
 import type { Agent, ChatMessage, ChatModel, MessageQuote, MessageReaction, ModelGroup } from './data'
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 
-function ReplyText({ text }: { text: string }) {
+function ReplyText({ text, streaming }: { text: string; streaming?: boolean }) {
   return (
     <Suspense fallback={<div className="chats-markdown chats-markdown-fallback">{text}</div>}>
-      <ChatMarkdown text={text} />
+      <ChatMarkdown text={text} streaming={streaming} />
     </Suspense>
   )
 }
@@ -34,6 +35,7 @@ interface ChatViewProps {
   agentChat?: boolean
   messages: ChatMessage[]
   pending: boolean
+  liveSegments?: MessageSegment[]
   loadingHistory?: boolean
   busyElsewhere?: boolean
   model: string
@@ -54,6 +56,7 @@ export function ChatView({
   agentChat = false,
   messages,
   pending,
+  liveSegments,
   loadingHistory = false,
   busyElsewhere = false,
   model,
@@ -77,6 +80,15 @@ export function ChatView({
     : undefined
   const liveStatus = agentStatus === 'idle' ? 'thinking' : agentStatus
   const liveStatusInfo = AGENT_STATUS[liveStatus]
+  const liveProgress = liveSegments?.reduce(
+    (total, segment) =>
+      total + (segment.kind === 'text'
+        ? segment.text.length
+        : segment.kind === 'code'
+          ? segment.code.length
+          : 0),
+    0,
+  ) ?? 0
   const chatModel: ChatModel = {
     id: model,
     label: model === 'hermes-agent' ? 'Default model' : displayModelName(model),
@@ -85,7 +97,7 @@ export function ChatView({
   useEffect(() => {
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [messages.length, pending])
+  }, [messages.length, pending, liveProgress])
 
   const shownMessages = useMemo(
     () =>
@@ -209,6 +221,34 @@ export function ChatView({
                   </AssistantMessage>
                 )
               })}
+
+              {agentChat
+                ? liveSegments?.map((segment, index) => {
+                    if (segment.kind === 'activity') return null
+                    if (segment.kind === 'text') {
+                      if (!segment.text.trim()) return null
+                      return (
+                        <AssistantMessage
+                          key={`live-${index}`}
+                          name={assistantName}
+                        >
+                          <ReplyText text={segment.text} streaming />
+                        </AssistantMessage>
+                      )
+                    }
+                    return (
+                      <AssistantMessage
+                        key={`live-${index}`}
+                        name={assistantName}
+                      >
+                        <CodeBlock
+                          language={segment.language}
+                          code={segment.code}
+                        />
+                      </AssistantMessage>
+                    )
+                  })
+                : null}
 
           {pending ? (
             agentChat && agent ? (
