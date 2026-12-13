@@ -1,4 +1,5 @@
-import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { ArrowDown, Check, ChevronRight, CircleAlert, PanelRight, Paperclip, Pencil, Plus, Square, SquareTerminal, Workflow, X } from 'lucide-react'
 import type { ContextUsage } from '../lib/hermes'
 import { getUiScale } from '../lib/useAppearance'
@@ -221,53 +222,75 @@ const ThreadMessage = memo(function ThreadMessage({
     : 0
   const collapsed = hasAnswer && !showProgress
   const showToggle = hiddenUpdates > 0 || hiddenActivities > 0
+  const firstHidden = hasAnswer
+    ? segments.findIndex((segment, index) =>
+        segment.kind === 'activity' ||
+        (segment.kind === 'text' && !visibleTexts.has(index)),
+      )
+    : -1
+  const progressToggle = showToggle ? (
+    <button
+      type="button"
+      className="chats-progress-toggle"
+      aria-expanded={showProgress}
+      onClick={() => setShowProgress((current) => !current)}
+    >
+      <ChevronRight
+        className={showProgress ? 'is-open' : undefined}
+        size={13}
+        strokeWidth={1.6}
+        aria-hidden="true"
+      />
+      <span>
+        {showProgress
+          ? 'Hide progress updates'
+          : hiddenUpdates > 0
+            ? `Show ${hiddenUpdates} progress update${hiddenUpdates === 1 ? '' : 's'}`
+            : 'Show progress'}
+      </span>
+    </button>
+  ) : null
 
   return (
     <AssistantMessage name={null}>
       {message.run ? <FinishedStatus run={message.run} /> : null}
       {segments.map((segment, index) => {
-        if (collapsed && segment.kind === 'activity') return null
+        const toggleHere = index === firstHidden ? progressToggle : null
+        let content: ReactNode = null
         if (
-          segment.kind === 'text' &&
-          !visibleTexts.has(index) &&
-          !showProgress
-        ) {
-          return null
-        }
-        if (segment.kind === 'activity') {
-          return (
-            <div className="msg-activity" key={`activity-${index}`}>
-              <ToolRun tools={segment.tools} />
-            </div>
+          !(collapsed && segment.kind === 'activity') &&
+          !(
+            segment.kind === 'text' &&
+            !visibleTexts.has(index) &&
+            !showProgress
           )
+        ) {
+          if (segment.kind === 'activity') {
+            content = (
+              <div className="msg-activity" key={`activity-${index}`}>
+                <ToolRun tools={segment.tools} />
+              </div>
+            )
+          } else if (segment.kind === 'text') {
+            content = <ReplyText key={`text-${index}`} text={segment.text} />
+          } else {
+            content = (
+              <CodeBlock
+                key={`code-${index}`}
+                language={segment.language}
+                code={segment.code}
+              />
+            )
+          }
         }
-        if (segment.kind === 'text') {
-          return <ReplyText key={`text-${index}`} text={segment.text} />
-        }
-        return <CodeBlock key={`code-${index}`} language={segment.language} code={segment.code} />
+        if (!toggleHere && !content) return null
+        return (
+          <Fragment key={`segment-${index}`}>
+            {toggleHere}
+            {content}
+          </Fragment>
+        )
       })}
-      {showToggle ? (
-        <button
-          type="button"
-          className="chats-progress-toggle"
-          aria-expanded={showProgress}
-          onClick={() => setShowProgress((current) => !current)}
-        >
-          <ChevronRight
-            className={showProgress ? 'is-open' : undefined}
-            size={13}
-            strokeWidth={1.6}
-            aria-hidden="true"
-          />
-          <span>
-            {showProgress
-              ? 'Hide progress updates'
-              : hiddenUpdates > 0
-                ? `Show ${hiddenUpdates} progress update${hiddenUpdates === 1 ? '' : 's'}`
-                : 'Show progress'}
-          </span>
-        </button>
-      ) : null}
       <ReplyActions text={text} time={message.time} />
     </AssistantMessage>
   )

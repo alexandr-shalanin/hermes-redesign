@@ -926,9 +926,7 @@
   font-family: var(--font-ui);
   font-size: 0.75rem;
   line-height: 1rem;
-  transition:
-    background-color var(--dur-1) var(--ease),
-    color var(--dur-1) var(--ease);
+  transition: color var(--dur-1) var(--ease);
 }
 
 .chats-progress-toggle svg {
@@ -943,7 +941,6 @@
 }
 
 .chats-progress-toggle:hover {
-  background: var(--surface-2);
   color: var(--text-1);
 }
 

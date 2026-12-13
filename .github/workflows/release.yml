@@ -63,15 +63,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: v1.0.0
-          releaseName: "Hermes Desktop v1.0.0"
+          tagName: v1.0.1
+          releaseName: "Hermes Desktop v1.0.1"
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
           releaseBody: |
             <img src="https://raw.githubusercontent.com/alexandr-shalanin/hermes-redesign/main/docs/chats.png" alt="Hermes Desktop" width="100%">
 
-            **Hermes Desktop v1.0.0** — a calm, native-feeling client for Hermes Agent on macOS, Windows and Linux.
+            **Hermes Desktop v1.0.1** — a calm, native-feeling client for Hermes Agent on macOS, Windows and Linux.
 
             Projects, chats, agents, models and scoped memory in one window, talking directly to your Hermes gateway over REST and WebSocket.
 
@@ -84,6 +84,14 @@ jobs:
             | Linux | `.AppImage` and `.deb` |
 
             > Builds are unsigned. On macOS use **System Settings → Privacy & Security → Open Anyway**; on Windows SmartScreen may ask for confirmation.
+
+            ## What’s new in 1.0.1
+
+            - **Quiet progress** — chats keep the acknowledgement, the key update and the final answer; the rest of the tool trace sits behind a `progress updates` disclosure.
+            - **Agents message as they work** — each agent message appears as soon as it streams instead of one blob at the end.
+            - **Calmer agent rules** — agents acknowledge a task first, report only meaningful milestones, and never use tables or markdown reports.
+            - **Tighter transcript** — smaller gaps between agent bubbles and better-aligned tool rows.
+            - **Status polish** — the live status label shimmers on a calm 3 s cycle and no longer clips its last letter.
 
             ## Highlights
 

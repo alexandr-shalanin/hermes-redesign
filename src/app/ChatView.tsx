@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import {
@@ -70,6 +70,8 @@ export function ChatView({
   onStop,
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  const threadRef = useRef<HTMLDivElement>(null)
+  const followLatest = useRef(true)
   const assistantName = agent?.name ?? 'Hermes'
   const [draft, setDraft] = useState('')
   const [attachments, setAttachments] = useState<File[]>([])
@@ -98,6 +100,20 @@ export function ChatView({
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
   }, [messages.length, pending, liveProgress])
+
+  // Opening the agent inspector narrows the chat and reflows the text. Keep
+  // the viewport anchored to the bottom while the reader is already there.
+  useLayoutEffect(() => {
+    const viewport = scrollRef.current
+    if (!viewport) return
+    const keepAtBottom = () => {
+      if (followLatest.current) viewport.scrollTop = viewport.scrollHeight
+    }
+    const observer = new ResizeObserver(keepAtBottom)
+    observer.observe(viewport)
+    if (threadRef.current) observer.observe(threadRef.current)
+    return () => observer.disconnect()
+  }, [])
 
   const shownMessages = useMemo(
     () =>
@@ -143,9 +159,18 @@ export function ChatView({
         <div className="chat-pill-spacer" aria-hidden="true" />
       ) : null}
 
-      <div className="chat-scroll" ref={scrollRef}>
+      <div
+        className="chat-scroll"
+        ref={scrollRef}
+        onScroll={(event) => {
+          const { scrollHeight, scrollTop, clientHeight } = event.currentTarget
+          followLatest.current =
+            scrollHeight - scrollTop - clientHeight < 48
+        }}
+      >
         <div
           className={`chat-thread${messages.length === 0 ? ' is-empty' : ''}`}
+          ref={threadRef}
           style={bubbleTone}
           aria-live="polite"
         >

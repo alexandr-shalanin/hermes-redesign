@@ -16,7 +16,8 @@ export const AGENT_STYLE_SECTION = [
   AGENT_STYLE_HEADING,
   '- Это чат в мессенджере, а не отчёт. Пиши как живой сотрудник: коротко и по делу.',
   '- По умолчанию — не больше 3 коротких предложений. Подробный разбор — только по прямой просьбе.',
-  '- Никаких таблиц, заголовков, нумерованных списков и markdown-разметки. Если без перечисления не обойтись — до 3 коротких пунктов.',
+  '- Таблицы запрещены всегда, даже для сравнений и списков. Вместо таблицы — короткий текст или до 3 пунктов.',
+  '- Никаких заголовков, нумерованных списков и markdown-разметки. Если без перечисления не обойтись — до 3 коротких пунктов.',
   '- Без извинений и финальных резюме.',
   '- Если просят что-то сделать: первым сообщением коротко подтверди, что берёшься, и назови первый шаг — без пересказа запроса. Только потом начинай работу.',
   '- Не отчитывайся о каждом шаге, инструменте или промежуточной мысли. Пиши только когда есть значимый результат, возник блокер или нужно решение пользователя.',
@@ -36,6 +37,10 @@ interface ProfileListResponse {
   profiles: HermesProfile[]
 }
 
+/** Profiles that are not conversational agents. Everything else gets the
+ *  agent style section, including profiles created by the user. */
+const NON_AGENT_PROFILES = new Set(['default', 'mac'])
+
 function withAgentStyle(soul: string) {
   const start = soul.indexOf(AGENT_STYLE_HEADING)
   if (start >= 0) {
@@ -48,29 +53,37 @@ function withAgentStyle(soul: string) {
   return base ? `${base}\n\n${AGENT_STYLE_SECTION}\n` : `${AGENT_STYLE_SECTION}\n`
 }
 
+async function applyAgentStyle(endpoint: HermesEndpoint, name: string) {
+  const soul = await request<SoulResponse>(
+    endpoint,
+    `/api/profiles/${encodeURIComponent(name)}/soul`,
+  )
+  const next = withAgentStyle(soul.content)
+  if (next === soul.content) return
+  await request(
+    endpoint,
+    `/api/profiles/${encodeURIComponent(name)}/soul`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: next }),
+    },
+  )
+}
+
 async function provisionAgentProfile(endpoint: HermesEndpoint) {
   const { profiles } = await request<ProfileListResponse>(endpoint, '/api/profiles')
-  const existing = profiles.find((profile) => profile.name === AGENT_PROFILE_NAME)
+  const agentProfiles = profiles.filter(
+    (profile) => !profile.is_default && !NON_AGENT_PROFILES.has(profile.name),
+  )
 
-  if (existing) {
-    const soul = await request<SoulResponse>(
-      endpoint,
-      `/api/profiles/${encodeURIComponent(AGENT_PROFILE_NAME)}/soul`,
-    )
-    const next = withAgentStyle(soul.content)
-    if (next !== soul.content) {
-      await request(
-        endpoint,
-        `/api/profiles/${encodeURIComponent(AGENT_PROFILE_NAME)}/soul`,
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: next }),
-        },
-      )
-    }
-    return
-  }
+  // Keep the formatting rules in every agent profile, not just the built-in
+  // one: server agents run with their own SOUL and otherwise ignore them.
+  await Promise.allSettled(
+    agentProfiles.map((profile) => applyAgentStyle(endpoint, profile.name)),
+  )
+
+  if (profiles.some((profile) => profile.name === AGENT_PROFILE_NAME)) return
 
   const baseSoul = await request<SoulResponse>(endpoint, '/api/profiles/default/soul')
     .then((result) => result.content)
