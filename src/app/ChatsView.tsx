@@ -125,20 +125,6 @@ function visibleTextIndexes(
   return visible
 }
 
-/** While a turn is live only the acknowledgement and the latest note stay
- *  visible, so progress narration does not pile up in the transcript. */
-function liveTextIndexes(segments: MessageSegment[]) {
-  const indexes = textSegmentIndexes(segments)
-  const visible = new Set<number>()
-  if (indexes.length <= 2) {
-    for (const index of indexes) visible.add(index)
-    return visible
-  }
-  visible.add(indexes[0])
-  visible.add(indexes[indexes.length - 1])
-  return visible
-}
-
 function WorkingStatus({ run }: { run: ChatRun }) {
   const [now, setNow] = useState(() => performance.now())
   useEffect(() => {
@@ -213,21 +199,14 @@ const ThreadMessage = memo(function ThreadMessage({
   const segments = messageSegments(message.blocks)
   const textIndexes = textSegmentIndexes(segments)
   const visibleTexts = visibleTextIndexes(segments, textIndexes)
-  const hasAnswer = textIndexes.length >= 2
   const hiddenUpdates = textIndexes.filter(
     (index) => !visibleTexts.has(index),
   ).length
-  const hiddenActivities = hasAnswer
-    ? segments.filter((segment) => segment.kind === 'activity').length
-    : 0
-  const collapsed = hasAnswer && !showProgress
-  const showToggle = hiddenUpdates > 0 || hiddenActivities > 0
-  const firstHidden = hasAnswer
-    ? segments.findIndex((segment, index) =>
-        segment.kind === 'activity' ||
-        (segment.kind === 'text' && !visibleTexts.has(index)),
-      )
-    : -1
+  const showToggle = hiddenUpdates > 0
+  const firstHidden = segments.findIndex(
+    (segment, index) =>
+      segment.kind === 'text' && !visibleTexts.has(index),
+  )
   const progressToggle = showToggle ? (
     <button
       type="button"
@@ -244,9 +223,7 @@ const ThreadMessage = memo(function ThreadMessage({
       <span>
         {showProgress
           ? 'Hide progress updates'
-          : hiddenUpdates > 0
-            ? `Show ${hiddenUpdates} progress update${hiddenUpdates === 1 ? '' : 's'}`
-            : 'Show progress'}
+          : `Show ${hiddenUpdates} progress update${hiddenUpdates === 1 ? '' : 's'}`}
       </span>
     </button>
   ) : null
@@ -258,30 +235,27 @@ const ThreadMessage = memo(function ThreadMessage({
         const toggleHere = index === firstHidden ? progressToggle : null
         let content: ReactNode = null
         if (
-          !(collapsed && segment.kind === 'activity') &&
-          !(
-            segment.kind === 'text' &&
-            !visibleTexts.has(index) &&
-            !showProgress
-          )
+          segment.kind === 'text' &&
+          !visibleTexts.has(index) &&
+          !showProgress
         ) {
-          if (segment.kind === 'activity') {
-            content = (
-              <div className="msg-activity" key={`activity-${index}`}>
-                <ToolRun tools={segment.tools} />
-              </div>
-            )
-          } else if (segment.kind === 'text') {
-            content = <ReplyText key={`text-${index}`} text={segment.text} />
-          } else {
-            content = (
-              <CodeBlock
-                key={`code-${index}`}
-                language={segment.language}
-                code={segment.code}
-              />
-            )
-          }
+          // Hidden progress note: only the disclosure shows here.
+        } else if (segment.kind === 'activity') {
+          content = (
+            <div className="msg-activity" key={`activity-${index}`}>
+              <ToolRun tools={segment.tools} />
+            </div>
+          )
+        } else if (segment.kind === 'text') {
+          content = <ReplyText key={`text-${index}`} text={segment.text} />
+        } else {
+          content = (
+            <CodeBlock
+              key={`code-${index}`}
+              language={segment.language}
+              code={segment.code}
+            />
+          )
         }
         if (!toggleHere && !content) return null
         return (
@@ -393,10 +367,6 @@ export function ChatsView({
   const prompts = useMemo(() => collectChatPrompts(messages), [messages])
   const topics = useMemo(() => collectChatTopics(prompts), [prompts])
   const shownMessages = useMemo(() => mergeAssistantMessages(messages), [messages])
-  const liveTexts = useMemo(
-    () => liveTextIndexes(liveSegments ?? []),
-    [liveSegments],
-  )
   const activeTopicId = topics.find((topic) => selectedPromptId && topic.promptIds.includes(selectedPromptId))?.id ?? topics.at(-1)?.id
 
   useLayoutEffect(() => {
@@ -515,17 +485,10 @@ export function ChatsView({
 
             {run ? (
               <div className="chats-working-turn">
-                {liveSegments?.length ? null : <WorkingStatus run={run} />}
                 {liveSegments?.length ? (
                   <div className="chats-assistant-in">
                     <AssistantMessage name={null}>
                       {liveSegments.map((segment, index) => {
-                        if (
-                          segment.kind === 'text' &&
-                          !liveTexts.has(index)
-                        ) {
-                          return null
-                        }
                         if (segment.kind === 'activity') {
                           return (
                             <div
@@ -559,6 +522,7 @@ export function ChatsView({
                     </AssistantMessage>
                   </div>
                 ) : null}
+                <WorkingStatus run={run} />
               </div>
             ) : null}
           </div>

@@ -20,10 +20,10 @@ import type { Agent, ChatMessage, ChatModel, MessageQuote, MessageReaction, Mode
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 
-function ReplyText({ text, streaming }: { text: string; streaming?: boolean }) {
+function ReplyText({ text }: { text: string }) {
   return (
     <Suspense fallback={<div className="chats-markdown chats-markdown-fallback">{text}</div>}>
-      <ChatMarkdown text={text} streaming={streaming} />
+      <ChatMarkdown text={text} />
     </Suspense>
   )
 }
@@ -91,6 +91,13 @@ export function ChatView({
           : 0),
     0,
   ) ?? 0
+  // Messenger-style agents: the message that is still being generated stays
+  // hidden behind the status orb and appears as a finished bubble.
+  const lastLiveIndex = liveSegments ? liveSegments.length - 1 : -1
+  const streamingTextIndex =
+    pending && lastLiveIndex >= 0 && liveSegments?.[lastLiveIndex]?.kind === 'text'
+      ? lastLiveIndex
+      : -1
   const chatModel: ChatModel = {
     id: model,
     label: model === 'hermes-agent' ? 'Default model' : displayModelName(model),
@@ -99,7 +106,7 @@ export function ChatView({
   useEffect(() => {
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [messages.length, pending, liveProgress])
+  }, [messages.length, pending, liveProgress, liveSegments?.length])
 
   // Opening the agent inspector narrows the chat and reflows the text. Keep
   // the viewport anchored to the bottom while the reader is already there.
@@ -251,13 +258,15 @@ export function ChatView({
                 ? liveSegments?.map((segment, index) => {
                     if (segment.kind === 'activity') return null
                     if (segment.kind === 'text') {
-                      if (!segment.text.trim()) return null
+                      if (!segment.text.trim() || index === streamingTextIndex) {
+                        return null
+                      }
                       return (
                         <AssistantMessage
                           key={`live-${index}`}
                           name={assistantName}
                         >
-                          <ReplyText text={segment.text} streaming />
+                          <ReplyText text={segment.text} />
                         </AssistantMessage>
                       )
                     }
