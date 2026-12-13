@@ -913,6 +913,40 @@
   overflow-wrap: anywhere;
 }
 
+.chats-progress-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  width: fit-content;
+  padding: 2px 7px 2px 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-3);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  transition:
+    background-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+
+.chats-progress-toggle svg {
+  flex: none;
+  /* Match the optical left edge of the message text. */
+  translate: -5px 0;
+  transition: transform 160ms var(--ease);
+}
+
+.chats-progress-toggle svg.is-open {
+  transform: rotate(90deg);
+}
+
+.chats-progress-toggle:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
 .chats-reply-actions {
   display: flex;
   align-items: center;
