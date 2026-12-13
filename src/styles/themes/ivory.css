@@ -1,0 +1,264 @@
+:is([data-custom-theme="ivory"], [data-preview-theme="ivory"]) {
+  --ivory-wallpaper: url("../../assets/themes/hermes-marble.png");
+  --ivory-wash: linear-gradient(180deg, #1a1208bc, #1a120854 49%, #1a1208c4);
+  --ivory-panel: rgb(34 25 16 / 85%);
+  --ivory-rail: rgb(29 22 15 / 92%);
+  --ivory-scrim: rgb(26 18 8 / 50%);
+  --ivory-gold-halo: rgb(234 178 94 / 27%);
+  --ivory-engraving: rgb(245 203 124 / 31%);
+  --ivory-writing-light: rgb(250 214 153 / 72%);
+
+  --bg: #211a13;
+  --bg-elevated: #201910;
+  --surface-1: #30261a;
+  --surface-2: #3d3122;
+  --surface-3: #50402b;
+  --border: rgb(234 206 148 / 17%);
+  --border-strong: rgb(234 206 148 / 31%);
+  --border-emphasis: rgb(234 206 148 / 46%);
+  --text-1: #f2dfb6;
+  --text-2: #dbc69c;
+  --text-3: #c4ae85;
+  --text-4: #b19a73;
+  --inverse-bg: #ead2a0;
+  --inverse-text: #2b2114;
+  --focus-ring: #dec18b;
+  --focus-halo: rgb(222 193 139 / 19%);
+  --pill-bg: var(--bg-elevated);
+  --bubble-assistant: rgb(31 22 14 / 81%);
+  --bubble-user: rgb(74 54 34 / 85%);
+  --bubble-user-text: var(--text-1);
+  --font-ui: "Source Sans 3 Variable", var(--font-ui-default);
+  --font-message: "PT Serif", var(--font-message-default);
+  --weight-message: 400;
+}
+
+[data-theme="light"][data-custom-theme="ivory"],
+[data-theme="light"] [data-preview-theme="ivory"] {
+  --ivory-wash: linear-gradient(180deg, #fff4dce6, #f8e9c5ac 48%, #fff4dce3);
+  --ivory-panel: rgb(255 246 225 / 89%);
+  --ivory-rail: rgb(250 240 217 / 94%);
+  --ivory-scrim: rgb(252 240 219 / 55%);
+  --ivory-gold-halo: rgb(154 105 36 / 22%);
+  --ivory-engraving: rgb(144 100 48 / 25%);
+  --ivory-writing-light: rgb(139 93 39 / 64%);
+
+  --bg: #f8edd6;
+  --bg-elevated: #fff6e3;
+  --surface-1: #f5e8cc;
+  --surface-2: #eadbbc;
+  --surface-3: #dbc7a1;
+  --border: rgb(72 48 22 / 16%);
+  --border-strong: rgb(72 48 22 / 28%);
+  --border-emphasis: rgb(72 48 22 / 43%);
+  --text-1: #35281b;
+  --text-2: #513e28;
+  --text-3: #655036;
+  --text-4: #715b40;
+  --inverse-bg: #634925;
+  --inverse-text: #fff5df;
+  --focus-ring: #7c592c;
+  --focus-halo: rgb(124 89 44 / 16%);
+  --bubble-assistant: rgb(255 246 225 / 88%);
+  --bubble-user: rgb(230 210 174 / 92%);
+}
+
+.appearance-theme-sample[data-preview-theme="ivory"] {
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(var(--ivory-scrim), var(--ivory-scrim)),
+    var(--ivory-wallpaper) 40% center / cover;
+  font-family: var(--font-message);
+}
+
+[data-custom-theme="ivory"] {
+  .app-shell {
+    background: var(--ivory-wash), var(--ivory-wallpaper) 28% center / cover, var(--bg);
+  }
+
+  .app-main {
+    background: transparent;
+  }
+
+  :is(.settings-view, .agents-shell .app-main) {
+    background: var(--ivory-scrim);
+  }
+
+  :is(.app-sidebar, .chat-workspace, .glass) {
+    background-color: var(--ivory-rail);
+    backdrop-filter: blur(14px);
+  }
+
+  :is(.chat-head, .settings-head, .settings-card, .composer) {
+    background-color: var(--ivory-panel);
+    backdrop-filter: blur(12px);
+  }
+
+  .chats-thread :is(.msg-assistant, .msg-user),
+  .chats-main .chats-composer {
+    border: 1px solid var(--border);
+  }
+
+  .chats-main .chats-composer {
+    position: relative;
+    border-radius: var(--r-md);
+  }
+
+  .chats-main .chats-composer::after {
+    position: absolute;
+    inset: -1px 14px auto;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--ivory-writing-light) 35%, transparent 85%);
+    box-shadow: 0 0 10px var(--ivory-gold-halo);
+    opacity: 0;
+    pointer-events: none;
+    content: "";
+  }
+
+  .chats-main .chats-composer[data-input-active]:focus-within::after {
+    opacity: 1;
+  }
+
+  .chats-main .chats-composer:focus-within {
+    border-color: var(--border-strong);
+  }
+
+  .chats-main .chats-composer.is-dragging {
+    border-color: var(--focus-ring);
+  }
+
+  .chats-thread :is(.msg-assistant, .msg-user) {
+    padding: 11px 16px;
+    backdrop-filter: blur(6px);
+  }
+
+  .chats-thread .msg-assistant {
+    position: relative;
+    width: fit-content;
+    max-width: min(100%, 660px);
+    border-radius: 8px 24px 24px 8px;
+    background: var(--bubble-assistant);
+  }
+
+  .chats-thread .msg-assistant::after {
+    position: absolute;
+    inset: -1px;
+    border: 1px solid var(--ivory-writing-light);
+    border-radius: inherit;
+    box-shadow: 0 0 12px var(--ivory-gold-halo);
+    opacity: 0;
+    pointer-events: none;
+    content: "";
+  }
+
+  .chats-assistant-in .msg-assistant:has(.chats-markdown, .code-block)::after,
+  .chats-thread .msg-assistant:has(.chats-reply-actions[data-copy-highlight])::after {
+    opacity: 1;
+  }
+
+  .chats-thread .msg-user {
+    border-radius: 24px 8px 8px 24px;
+    background: var(--bubble-user);
+    color: var(--bubble-user-text);
+  }
+
+  .chats-thread :is(.msg-user .t-body, .chats-markdown) {
+    font-size: 0.9375rem;
+  }
+
+  .chats-main .chats-composer .composer-input {
+    --ivory-composer-row: max(40px, calc(1.6em + 14px));
+    height: var(--ivory-composer-row);
+    min-height: var(--ivory-composer-row);
+    padding: 7px 9px;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+  }
+
+  :is(.msg-reply-quote-text, .chats-reply-draft-text),
+  .agent-screen-chat :is(.msg-user .t-body, .msg-assistant .msg-blocks p, .composer-input) {
+    font-family: var(--font-message);
+    font-weight: var(--weight-message);
+  }
+
+  ::selection {
+    background: var(--surface-3);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-custom-theme="ivory"] {
+    .chats-content {
+      isolation: isolate;
+    }
+
+    .chats-content .wallpaper-chat-layer {
+      z-index: -2;
+    }
+
+    .chats-content::before,
+    .chats-content::after {
+      position: absolute;
+      inset: 12px;
+      z-index: -1;
+      pointer-events: none;
+      content: "";
+    }
+
+    .chats-content::before {
+      background: repeating-radial-gradient(ellipse at 0% 100%, transparent 0 24px, var(--ivory-engraving) 25px, transparent 26px 42px);
+      mask-image: radial-gradient(ellipse at 9% 83%, #000 0%, transparent 61%);
+      animation: ivory-engraving-reveal 21s ease-in-out -7s infinite;
+    }
+
+    .chats-content::after {
+      background:
+        repeating-linear-gradient(45deg, transparent 0 26px, var(--ivory-engraving) 27px, transparent 28px 46px),
+        repeating-linear-gradient(-45deg, transparent 0 26px, var(--ivory-engraving) 27px, transparent 28px 46px);
+      mask-image: radial-gradient(ellipse at 86% 32%, #000 0%, transparent 54%);
+      animation: ivory-engraving-reveal 26s ease-in-out -17s infinite;
+    }
+
+    .chats-thread .msg-assistant::after {
+      transition: opacity 1s linear;
+    }
+
+    .chats-main .chats-composer::after {
+      transition: opacity 330ms ease-out;
+    }
+
+    .chats-main .chats-composer[data-input-active]:focus-within::after {
+      transition-duration: 110ms;
+    }
+
+    .chats-assistant-in {
+      animation: chats-word-in 180ms ease-out both;
+    }
+
+    .chats-thread .msg-user:has(+ .chats-working-turn) > .t-body,
+    .chats-markdown :is(.reveal-word, .reveal-line) {
+      position: relative;
+      animation: ivory-text-in 400ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+    }
+
+    .chats-markdown .reveal-word {
+      animation-delay: calc(var(--reveal-order, 0) * 5ms);
+    }
+  }
+
+  @starting-style {
+    [data-custom-theme="ivory"] .chats-assistant-in .msg-assistant:has(.chats-markdown, .code-block)::after {
+      opacity: 0;
+    }
+  }
+}
+
+@keyframes ivory-engraving-reveal {
+  0%, 100% { opacity: 0; }
+  37%, 64% { opacity: 0.9; }
+}
+
+@keyframes ivory-text-in {
+  from { opacity: 0; inset-block-start: 1.35em; filter: blur(3px); }
+  27% { opacity: 0.72; inset-block-start: 0.74em; filter: blur(1.9px); }
+  63%, to { opacity: 1; inset-block-start: 0; filter: none; }
+}

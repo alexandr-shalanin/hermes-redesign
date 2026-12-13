@@ -14,11 +14,14 @@
     "desktop:build": "tauri build"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/golos-text": "^5.3.1",
     "@fontsource-variable/jost": "^5.3.1",
+    "@fontsource-variable/manrope": "^5.3.2",
     "@fontsource-variable/noto-serif": "^5.3.1",
     "@fontsource-variable/source-sans-3": "^5.3.2",
     "@fontsource-variable/source-serif-4": "^5.3.2",
+    "@fontsource/pt-serif": "^5.3.1",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-http": "^2.10.0",
     "@tauri-apps/plugin-websocket": "^2.5.1",

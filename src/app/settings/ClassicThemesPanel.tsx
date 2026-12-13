@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Check, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { classicThemeStyle, randomThemeColor } from '../../lib/classicTheme'
 import type { ClassicTheme } from '../../lib/classicTheme'
 import { NIGHT_OWL_COLORS } from '../../lib/useAppearance'
@@ -9,6 +9,7 @@ import type { ResolvedTheme } from '../../lib/useTheme'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
 import { ClassicThemeEditor } from './ClassicThemeEditor'
+import { ThemeChoice } from './ThemeChoice'
 
 interface ClassicThemesPanelProps {
   appearance: Appearance
@@ -18,6 +19,11 @@ interface ClassicThemesPanelProps {
 
 export function ClassicThemesPanel({ appearance, resolved, onChange }: ClassicThemesPanelProps) {
   const [editor, setEditor] = useState<{ theme: ClassicTheme; isNew: boolean } | null>(null)
+  const activeTheme = appearance.customTheme ? null : appearance.classicTheme
+
+  function selectTheme(classicTheme: string) {
+    onChange({ classicTheme, customTheme: null })
+  }
 
   function startTheme() {
     const uuid = crypto.randomUUID?.() ?? `${Date.now()}-${crypto.getRandomValues(new Uint32Array(1))[0]}`
@@ -39,7 +45,7 @@ export function ClassicThemesPanel({ appearance, resolved, onChange }: ClassicTh
       classicThemes: isNew
         ? [...appearance.classicThemes, theme]
         : appearance.classicThemes.map((item) => item.id === theme.id ? theme : item),
-      ...(isNew ? { classicTheme: theme.id } : {}),
+      ...(isNew ? { classicTheme: theme.id, customTheme: null } : {}),
     })
     setEditor(null)
   }
@@ -64,15 +70,15 @@ export function ClassicThemesPanel({ appearance, resolved, onChange }: ClassicTh
         <ThemeChoice
           label="Default"
           theme="default"
-          selected={appearance.classicTheme === 'default'}
-          onSelect={() => onChange({ classicTheme: 'default' })}
+          selected={activeTheme === 'default'}
+          onSelect={() => selectTheme('default')}
         />
         <ThemeChoice
           label="Night Owl"
           theme="night-owl"
           swatches={NIGHT_OWL_COLORS.map((color) => `var(--owl-${color})`)}
-          selected={appearance.classicTheme === 'night-owl'}
-          onSelect={() => onChange({ classicTheme: 'night-owl' })}
+          selected={activeTheme === 'night-owl'}
+          onSelect={() => selectTheme('night-owl')}
         />
         {appearance.classicThemes.map((theme) => {
           const style = classicThemeStyle(theme, resolved)
@@ -83,8 +89,8 @@ export function ClassicThemesPanel({ appearance, resolved, onChange }: ClassicTh
                 theme="generated"
                 swatches={['--bg', '--surface-2', '--classic-accent-fill', '--inverse-bg', '--text-1'].map((key) => style[key])}
                 style={style as CSSProperties}
-                selected={appearance.classicTheme === theme.id}
-                onSelect={() => onChange({ classicTheme: theme.id })}
+                selected={activeTheme === theme.id}
+                onSelect={() => selectTheme(theme.id)}
               />
               <div className="appearance-gallery-actions">
                 <IconButton
@@ -105,33 +111,5 @@ export function ClassicThemesPanel({ appearance, resolved, onChange }: ClassicTh
         <ClassicThemeEditor theme={editor.theme} isNew={editor.isNew} onSave={saveTheme} onCancel={() => setEditor(null)} />
       ) : null}
     </section>
-  )
-}
-
-function ThemeChoice({ theme, label, swatches, style, selected, onSelect }: {
-  theme: 'default' | 'night-owl' | 'generated'
-  label: string
-  swatches?: string[]
-  style?: CSSProperties
-  selected: boolean
-  onSelect: () => void
-}) {
-  return (
-    <button className="appearance-choice" type="button" aria-pressed={selected} title={label} onClick={onSelect}>
-      <span className="appearance-theme-sample" data-preview-theme={theme} style={style} aria-hidden="true">
-        <span className="appearance-theme-type">Aa</span>
-        {swatches ? (
-          <span className="appearance-swatches">
-            {swatches.map((color, index) => (
-              <span key={index} style={{ '--swatch': color } as CSSProperties} />
-            ))}
-          </span>
-        ) : null}
-      </span>
-      <span className="appearance-choice-label">
-        <span>{label}</span>
-        {selected ? <Check size={16} aria-hidden="true" /> : null}
-      </span>
-    </button>
   )
 }

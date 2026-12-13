@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { Palette, RotateCcw, Type } from 'lucide-react'
+import { RotateCcw, Type } from 'lucide-react'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Segmented'
+import { CUSTOM_THEMES } from '../../lib/customThemes'
 import { FONT_RANGE, SCALE_RANGE } from '../../lib/useAppearance'
 import type { Appearance } from '../../lib/useAppearance'
 import type { useWallpapers } from '../../lib/useWallpapers'
 import type { ResolvedTheme, ThemePref } from '../../lib/useTheme'
 import { AppearanceSlider } from './AppearanceSlider'
 import { ClassicThemesPanel } from './ClassicThemesPanel'
+import { ThemeChoice } from './ThemeChoice'
 import { WallpapersPanel } from './WallpapersPanel'
 
 const DISPLAY_MODES = [
@@ -80,11 +82,18 @@ export function AppearanceSection({
       ) : null}
 
       {panel === 'custom' ? (
-        <section className="settings-card appearance-empty">
-          <Palette size={22} strokeWidth={1.5} aria-hidden="true" />
-          <div className="settings-card-head">
-            <h3 className="t-h3">Custom themes</h3>
-            <p className="t-caption">No custom themes available yet.</p>
+        <section className="settings-card">
+          <div className="appearance-theme-grid" role="group" aria-label="Custom theme">
+            {CUSTOM_THEMES.map(({ id, name }) => (
+              <ThemeChoice
+                key={id}
+                theme={id}
+                label={name}
+                swatches={['var(--bg)', 'var(--surface-3)', 'var(--inverse-bg)', 'var(--text-1)']}
+                selected={appearance.customTheme === id}
+                onSelect={() => onAppearanceChange({ customTheme: appearance.customTheme === id ? null : id })}
+              />
+            ))}
           </div>
         </section>
       ) : null}

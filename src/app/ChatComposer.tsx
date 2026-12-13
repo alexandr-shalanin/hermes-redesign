@@ -269,6 +269,8 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const inputActivityTimer = useRef(0)
+  const [inputActive, setInputActive] = useState(false)
   const [fileError, setFileError] = useState('')
   const [dragging, setDragging] = useState(false)
   const voice = useChatDictation(transcribe, (text) => {
@@ -279,13 +281,29 @@ export function ChatComposer({
   useLayoutEffect(() => {
     const textarea = inputRef.current
     if (!textarea) return
-    textarea.style.height = 'auto'
-    textarea.style.height = `${Math.min(textarea.scrollHeight, 144)}px`
+    textarea.style.removeProperty('height')
+    if (value && textarea.scrollHeight > textarea.clientHeight) {
+      textarea.style.height = `${Math.min(textarea.scrollHeight, 144)}px`
+    }
   }, [value])
 
   useEffect(() => {
     if (replyTo) inputRef.current?.focus()
   }, [replyTo])
+
+  useEffect(() => () => window.clearTimeout(inputActivityTimer.current), [])
+
+  function stopInputActivity() {
+    window.clearTimeout(inputActivityTimer.current)
+    setInputActive(false)
+  }
+
+  function changeInput(next: string) {
+    onChange(next)
+    window.clearTimeout(inputActivityTimer.current)
+    setInputActive(true)
+    inputActivityTimer.current = window.setTimeout(() => setInputActive(false), 520)
+  }
 
   function addFiles(files: FileList | File[]) {
     let error = ''
@@ -313,6 +331,7 @@ export function ChatComposer({
 
   function send() {
     if (!canSend) return
+    stopInputActivity()
     setFileError('')
     onSend(value.trim())
     inputRef.current?.focus()
@@ -321,6 +340,7 @@ export function ChatComposer({
   return (
     <div
       className={`composer chats-composer${dragging ? ' is-dragging' : ''}${value ? ' is-writing' : ''}`}
+      data-input-active={inputActive || undefined}
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes('Files')) {
           event.preventDefault()
@@ -385,7 +405,8 @@ export function ChatComposer({
         autoFocus={autoFocus}
         aria-label="Message"
         placeholder={replyTo ? 'Reply…' : 'Ask anything…'}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => changeInput(event.target.value)}
+        onBlur={stopInputActivity}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault()

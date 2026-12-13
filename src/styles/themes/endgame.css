@@ -1,0 +1,162 @@
+:is([data-custom-theme="endgame"], [data-preview-theme="endgame"]) {
+  --endgame-wallpaper: url("../../assets/themes/endgame.png");
+  --endgame-wash: linear-gradient(180deg, #0b0b0bbf, #0b0b0b6b 46%, #0b0b0bc9);
+  --endgame-panel: rgb(21 21 21 / 78%);
+  --endgame-rail: rgb(16 16 16 / 90%);
+  --endgame-scrim: rgb(13 13 13 / 48%);
+
+  --bg: #141414;
+  --bg-elevated: #191919;
+  --surface-1: #222;
+  --surface-2: #2e2e2e;
+  --surface-3: #3c3c3c;
+  --border: rgb(255 255 255 / 13%);
+  --border-strong: rgb(255 255 255 / 24%);
+  --border-emphasis: rgb(255 255 255 / 40%);
+  --text-1: #f0f0f0;
+  --text-2: #ccc;
+  --text-3: #b1b1b1;
+  --text-4: #969696;
+  --inverse-bg: #efefef;
+  --inverse-text: #181818;
+  --focus-ring: #d3d3d3;
+  --focus-halo: rgb(255 255 255 / 14%);
+  --pill-bg: var(--bg-elevated);
+  --bubble-assistant: rgb(21 21 21 / 77%);
+  --bubble-user: rgb(56 56 56 / 82%);
+  --bubble-user-text: var(--text-1);
+  --font-ui: "Manrope Variable", var(--font-ui-default);
+  --font-message: "Source Serif 4 Variable", var(--font-message-default);
+  --weight-message: 450;
+}
+
+[data-theme="light"][data-custom-theme="endgame"],
+[data-theme="light"] [data-preview-theme="endgame"] {
+  --endgame-wash: linear-gradient(180deg, #f8f8f8e6, #eeeeee9e 46%, #f8f8f8e6);
+  --endgame-panel: rgb(251 251 251 / 83%);
+  --endgame-rail: rgb(246 246 246 / 92%);
+  --endgame-scrim: rgb(246 246 246 / 49%);
+
+  --bg: #f4f4f4;
+  --bg-elevated: #fafafa;
+  --surface-1: #f0f0f0;
+  --surface-2: #e4e4e4;
+  --surface-3: #d2d2d2;
+  --border: rgb(0 0 0 / 12%);
+  --border-strong: rgb(0 0 0 / 23%);
+  --border-emphasis: rgb(0 0 0 / 38%);
+  --text-1: #171717;
+  --text-2: #3f3f3f;
+  --text-3: #5b5b5b;
+  --text-4: #686868;
+  --inverse-bg: #222;
+  --inverse-text: #fff;
+  --focus-ring: #555;
+  --focus-halo: rgb(0 0 0 / 12%);
+  --bubble-assistant: rgb(250 250 250 / 85%);
+  --bubble-user: rgb(222 222 222 / 88%);
+}
+
+.appearance-theme-sample[data-preview-theme="endgame"] {
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(var(--endgame-scrim), var(--endgame-scrim)),
+    var(--endgame-wallpaper) center / cover;
+  font-family: var(--font-message);
+}
+
+[data-custom-theme="endgame"] {
+  .app-shell {
+    background: var(--endgame-wash), var(--endgame-wallpaper) 53% center / cover, var(--bg);
+  }
+
+  .app-main {
+    background: transparent;
+  }
+
+  :is(.settings-view, .agents-shell .app-main) {
+    background: var(--endgame-scrim);
+  }
+
+  :is(.app-sidebar, .chat-workspace, .glass) {
+    background-color: var(--endgame-rail);
+    backdrop-filter: blur(14px);
+  }
+
+  :is(.chat-head, .settings-head, .settings-card, .composer) {
+    background-color: var(--endgame-panel);
+    backdrop-filter: blur(12px);
+  }
+
+  .chats-thread :is(.msg-assistant, .msg-user),
+  .chats-main .chats-composer {
+    border: 1px solid color-mix(in srgb, var(--border), var(--border-strong) 55%);
+    border-radius: var(--r-md);
+  }
+
+  .chats-main .chats-composer:focus-within {
+    border-color: var(--border-strong);
+  }
+
+  .chats-main .chats-composer.is-dragging {
+    border-color: var(--focus-ring);
+  }
+
+  .chats-thread :is(.msg-assistant, .msg-user) {
+    padding: 11px 16px;
+    backdrop-filter: blur(6px);
+  }
+
+  .chats-thread .msg-assistant {
+    width: fit-content;
+    max-width: min(100%, 660px);
+    background: var(--bubble-assistant);
+  }
+
+  .chats-thread .msg-user {
+    background: var(--bubble-user);
+    color: var(--bubble-user-text);
+  }
+
+  .chats-thread :is(.msg-user .t-body, .chats-markdown) {
+    font-size: 1rem;
+  }
+
+  .chats-main .chats-composer .composer-input {
+    --endgame-composer-row: max(40px, calc(1.5em + 14px));
+    height: var(--endgame-composer-row);
+    min-height: var(--endgame-composer-row);
+    padding: 7px 9px;
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  :is(.msg-reply-quote-text, .chats-reply-draft-text),
+  .agent-screen-chat :is(.msg-user .t-body, .msg-assistant .msg-blocks p, .composer-input) {
+    font-family: var(--font-message);
+    font-weight: var(--weight-message);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-custom-theme="endgame"] {
+    .chats-assistant-in {
+      animation: chats-word-in 180ms ease-out both;
+    }
+
+    .chats-thread .msg-user:has(+ .chats-working-turn) > .t-body,
+    .chats-markdown :is(.reveal-word, .reveal-line) {
+      /* Relative offsets keep streamed words inline and preserve their wrapping. */
+      position: relative;
+      animation: endgame-text-in 360ms cubic-bezier(0.18, 0.68, 0.35, 1) both;
+    }
+
+    .chats-markdown .reveal-word {
+      animation-delay: calc(var(--reveal-order, 0) * 4ms);
+    }
+  }
+}
+
+@keyframes endgame-text-in {
+  from { opacity: 0; inset-block-start: -1.15em; }
+  to { opacity: 1; inset-block-start: 0; }
+}

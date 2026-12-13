@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { classicThemeStyle, normalizeFontFamily, normalizeThemeColor } from './classicTheme'
 import type { ClassicTheme } from './classicTheme'
+import { CUSTOM_THEMES } from './customThemes'
+import type { CustomThemeId } from './customThemes'
 import type { ResolvedTheme } from './useTheme'
 
 export const NIGHT_OWL_COLORS = ['sky', 'stone', 'slate', 'ash', 'ink']
@@ -10,6 +12,7 @@ export const SCALE_RANGE = { min: 80, max: 125, step: 5 }
 export interface Appearance {
   classicTheme: string
   classicThemes: ClassicTheme[]
+  customTheme: CustomThemeId | null
   fontSize: number
   uiScale: number
   wallpaperId: string | null
@@ -17,7 +20,7 @@ export interface Appearance {
 
 const STORAGE_KEY = 'hermes-appearance'
 const defaults: Appearance = {
-  classicTheme: 'default', classicThemes: [], fontSize: 100, uiScale: 100, wallpaperId: null,
+  classicTheme: 'default', classicThemes: [], customTheme: null, fontSize: 100, uiScale: 100, wallpaperId: null,
 }
 
 function readClassicThemes(value: unknown): ClassicTheme[] {
@@ -54,6 +57,7 @@ function readAppearance(): Appearance {
     return {
       classicTheme: selected === 'night-owl' || classicThemes.some(({ id }) => id === selected) ? selected : 'default',
       classicThemes,
+      customTheme: CUSTOM_THEMES.find(({ id }) => id === stored?.customTheme)?.id ?? null,
       fontSize: readPercent(stored?.fontSize, FONT_RANGE),
       uiScale: readPercent(stored?.uiScale, SCALE_RANGE),
       wallpaperId: typeof stored?.wallpaperId === 'string' ? stored.wallpaperId : null,
@@ -80,6 +84,11 @@ export function useAppearance(resolved: ResolvedTheme) {
 
   useLayoutEffect(() => {
     const root = document.documentElement
+    if (appearance.customTheme) {
+      root.dataset.customTheme = appearance.customTheme
+      root.dataset.classicTheme = 'default'
+      return () => { delete root.dataset.customTheme }
+    }
     root.dataset.classicTheme = selectedTheme ? 'generated' : appearance.classicTheme
     if (!selectedTheme) return
     const properties = Object.entries(classicThemeStyle(selectedTheme, resolved))
@@ -87,7 +96,7 @@ export function useAppearance(resolved: ResolvedTheme) {
     return () => {
       for (const [key] of properties) root.style.removeProperty(key)
     }
-  }, [appearance.classicTheme, resolved, selectedTheme])
+  }, [appearance.classicTheme, appearance.customTheme, resolved, selectedTheme])
 
   useEffect(() => {
     try {

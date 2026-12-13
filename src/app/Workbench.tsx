@@ -282,6 +282,7 @@ function writeLastTab(tab: 'chats' | 'agents') {
 interface ChatTurn extends ChatRun {
   chatId: string
   threadKey: string
+  replyId: string
   /** Agent whose turn this is; local agents share the `agent` profile. */
   agentId?: string
   /** Agent profile used for status, when the turn belongs to an agent. */
@@ -1136,7 +1137,7 @@ export function Workbench() {
     }
 
     const reply: ChatMessage = {
-      id: turn.userMessage.id + '-reply',
+      id: turn.replyId,
       role: 'assistant',
       time: nowTime(),
       blocks,
@@ -2723,11 +2724,13 @@ export function Workbench() {
     replyTo?: MessageQuote,
     allowReactions = false,
   ): ChatTurn {
+    const userMessageId = 'local-' + Date.now()
     const turn: ChatTurn = {
       chatId,
       threadKey,
+      replyId: userMessageId + '-reply',
       userMessage: {
-        id: 'local-' + Date.now(),
+        id: userMessageId,
         role: 'user',
         blocks: text ? [{ kind: 'text', text }] : [],
         attachments: files.map((file) => ({
@@ -3421,8 +3424,6 @@ export function Workbench() {
             modelGroups={modelGroups}
             changingModel={changingModel === activeChat.id}
             refreshingModels={refreshingModels}
-            liveText={activeChatTurn?.text}
-            liveSegments={activeChatTurn?.segments}
             sidebarOpen={sidebarVisible}
             workspaceOpen={workspaceOpen}
             searchOpen={searchOpen}
