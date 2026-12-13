@@ -80,6 +80,7 @@ const SESSION_PROFILES_KEY = 'hermes-session-profiles'
 const MESSAGE_REACTIONS_KEY = 'hermes-message-reactions'
 const AGENT_OVERRIDES_KEY = 'hermes-agent-overrides'
 const LOCAL_AGENTS_KEY = 'hermes-local-agents'
+const AGENT_SESSION_OWNERS_KEY = 'hermes-agent-session-owners'
 const LAST_TAB_KEY = 'hermes-last-tab'
 const DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 const DEFAULT_SERVER = 'http://127.0.0.1:9119'
@@ -225,6 +226,34 @@ function writeLocalAgents(agents: Agent[]) {
   }
 }
 
+/** Local agents share the `agent` profile, so remember which UI agent owns
+ *  each server session. Without this all their sessions look like Hermes. */
+function readAgentSessionOwners(): Record<string, string> {
+  try {
+    const parsed = JSON.parse(
+      localStorage.getItem(AGENT_SESSION_OWNERS_KEY) ?? 'null',
+    ) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const next: Record<string, string> = {}
+    for (const [sessionId, agentId] of Object.entries(
+      parsed as Record<string, unknown>,
+    )) {
+      if (typeof agentId === 'string' && agentId) next[sessionId] = agentId
+    }
+    return next
+  } catch {
+    return {}
+  }
+}
+
+function writeAgentSessionOwners(value: Record<string, string>) {
+  try {
+    localStorage.setItem(AGENT_SESSION_OWNERS_KEY, JSON.stringify(value))
+  } catch {
+    /* storage may be unavailable or full */
+  }
+}
+
 /** Base roster plus agents the user created locally. */
 function storedAgents() {
   return applyAgentOverrides(
@@ -253,6 +282,8 @@ function writeLastTab(tab: 'chats' | 'agents') {
 interface ChatTurn extends ChatRun {
   chatId: string
   threadKey: string
+  /** Agent whose turn this is; local agents share the `agent` profile. */
+  agentId?: string
   /** Agent profile used for status, when the turn belongs to an agent. */
   profile?: string
   /** Hermes profile that owns the session (chat projects may use `mac`). */
@@ -821,6 +852,9 @@ export function Workbench() {
   const localProjects = useRef<Project[]>([])
   const historyLoadedRef = useRef<Set<string>>(new Set())
   const turnsRef = useRef<Map<string, ChatTurn>>(new Map())
+  const agentSessionOwnersRef = useRef<Record<string, string>>(
+    readAgentSessionOwners(),
+  )
   const eventHandlerRef = useRef<(params: unknown) => void>(() => {})
   const bootedRef = useRef(false)
 
@@ -1154,7 +1188,8 @@ export function Workbench() {
       return next
     })
     if (live) {
-      const statusAgentId = turn.profile ? agentIdForProfile(turn.profile) : null
+      const statusAgentId =
+        turn.agentId ?? (turn.profile ? agentIdForProfile(turn.profile) : null)
       if (statusAgentId) {
         updateAgentStatus(statusAgentId, status === 'Failed' ? 'error' : status === 'Completed' ? 'done' : 'idle')
       }
@@ -1196,7 +1231,10 @@ export function Workbench() {
           (active) => active.runtime === sessionId,
         )
       : undefined
-    const turnAgentId = turn?.profile ? agentIdForProfile(turn.profile) : null
+    const turnAgentId = turn
+      ? turn.agentId ??
+        (turn.profile ? agentIdForProfile(turn.profile) : null)
+      : null
 
     if (type === 'gateway.closed') {
       runtimeRef.current.clear()
@@ -1483,13 +1521,31 @@ export function Workbench() {
     setAgentMeta(nextAgentMeta)
     const latestAgentSessions: Record<string, string> = {}
     const latestAgentTimes: Record<string, number> = {}
+    const sessionOwners = agentSessionOwnersRef.current
+    const localAgentStarts = agents
+      .filter((agent) => agent.local)
+      .map((agent) => {
+        const created = Number(agent.id.replace(/^agent-/, ''))
+        return { id: agent.id, at: Number.isFinite(created) ? created / 1000 : 0 }
+      })
+      .filter((entry) => entry.at > 0)
+      .sort((a, b) => b.at - a.at)
     for (const session of nextAgentSessions) {
       const profile = session.profile_name || session.profile || AGENT_PROFILE_NAME
-      const agentId = agentIdForProfile(profile)
-      const time = session.last_active ?? session.started_at ?? 0
-      if (!latestAgentSessions[agentId] || time > (latestAgentTimes[agentId] ?? -Infinity)) {
+      // A local agent and Hermes share the `agent` profile; the owner map
+      // keeps their sessions apart after a reload. Older sessions without an
+      // owner fall back to the newest local agent created before them.
+      const ownedBy =
+        profile === AGENT_PROFILE_NAME ? sessionOwners[session.id] : undefined
+      const sessionTime = session.last_active ?? session.started_at ?? 0
+      const inferredOwner =
+        profile === AGENT_PROFILE_NAME && !ownedBy
+          ? localAgentStarts.find((entry) => entry.at <= sessionTime)?.id
+          : undefined
+      const agentId = ownedBy || inferredOwner || agentIdForProfile(profile)
+      if (!latestAgentSessions[agentId] || sessionTime > (latestAgentTimes[agentId] ?? -Infinity)) {
         latestAgentSessions[agentId] = session.id
-        latestAgentTimes[agentId] = time
+        latestAgentTimes[agentId] = sessionTime
       }
     }
     setAgentSessionIds((current) => {
@@ -1923,6 +1979,24 @@ export function Workbench() {
     setAgents(nextAgents)
     forgetAgentOverride(id)
     writeLocalAgents(nextAgents)
+    const owners = { ...agentSessionOwnersRef.current }
+    let ownersChanged = false
+    for (const [sessionId, ownerId] of Object.entries(owners)) {
+      if (ownerId === id) {
+        delete owners[sessionId]
+        ownersChanged = true
+      }
+    }
+    if (ownersChanged) {
+      agentSessionOwnersRef.current = owners
+      writeAgentSessionOwners(owners)
+    }
+    setAgentSessionIds((current) => {
+      if (!(id in current)) return current
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
     setAgentStatuses((current) => {
       const next = { ...current }
       delete next[id]
@@ -1991,8 +2065,11 @@ export function Workbench() {
       initialStatus: 'idle',
       mascot: input.mascot,
     }
-    setAgents((current) => [...current, agent])
-    writeLocalAgents([...agents, agent])
+    setAgents((current) => {
+      const next = [...current, agent]
+      writeLocalAgents(next)
+      return next
+    })
     setAgentStatuses((current) => ({ ...current, [id]: 'idle' }))
     setSelectedAgentId(id)
     setCreatingAgent(false)
@@ -2719,7 +2796,8 @@ export function Workbench() {
   async function sendLiveTurn(turn: ChatTurn, text: string, modelChoice?: ChatModel) {
     const gateway = ensureGateway()
     const projectForTurn = draftProject
-    const statusAgentId = turn.profile ? agentIdForProfile(turn.profile) : null
+    const statusAgentId =
+      turn.agentId ?? (turn.profile ? agentIdForProfile(turn.profile) : null)
     if (statusAgentId) updateAgentStatus(statusAgentId, 'thinking')
     const stagedImages: string[] = []
     function checkTurn() {
@@ -2964,6 +3042,13 @@ export function Workbench() {
     }
   }
 
+  function rememberAgentSession(sessionId: string, agentId: string) {
+    if (agentSessionOwnersRef.current[sessionId] === agentId) return
+    const next = { ...agentSessionOwnersRef.current, [sessionId]: agentId }
+    agentSessionOwnersRef.current = next
+    writeAgentSessionOwners(next)
+  }
+
   async function startAgentProfileTurn(text: string, key: string, replyTo?: MessageQuote) {
     if (!endpoint) {
       setChatActionError('No server is connected.')
@@ -2987,6 +3072,7 @@ export function Workbench() {
       if (gatewayRef.current !== gateway) return
 
       const id = created.stored_session_id
+      rememberAgentSession(id, agent.id)
       runtimeRef.current.set(id, created.session_id)
       const nextProfiles = { ...sessionProfilesRef.current, [id]: profileName }
       sessionProfilesRef.current = nextProfiles
@@ -2999,6 +3085,7 @@ export function Workbench() {
 
       const turn = beginTurn(id, text, [], key, replyTo, true)
       turn.profile = profileName
+      turn.agentId = agent.id
       void sendLiveTurn(turn, text)
       markPending(key, false)
       void refreshRoster(endpoint)
@@ -3016,8 +3103,10 @@ export function Workbench() {
       const profileName = profileForAgent(agent)
       const sessionId = agentSessionIds[agent.id]
       if (sessionId && agentProfileForSession(sessionId) === profileName) {
+        rememberAgentSession(sessionId, agent.id)
         const turn = beginTurn(sessionId, text, [], key, replyTo, true)
         turn.profile = profileName
+        turn.agentId = agent.id
         void sendLiveTurn(turn, text)
         return
       }
