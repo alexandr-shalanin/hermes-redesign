@@ -87,6 +87,7 @@ jobs:
 
             ## What’s new in 1.0.1
 
+            - **Custom themes** — Violet Veil, Endgame and Ivory, with theme-colored agent chat bubbles.
             - **Quiet progress** — chats keep the acknowledgement, the key update and the final answer; the rest of the tool trace sits behind a `progress updates` disclosure.
             - **Agents message as they work** — each agent message appears as soon as it streams instead of one blob at the end.
             - **Calmer agent rules** — agents acknowledge a task first, report only meaningful milestones, and never use tables or markdown reports.
