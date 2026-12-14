@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getUiScale } from '../lib/useAppearance'
-import type { MouseEvent as ReactMouseEvent } from 'react'
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import {
   ChevronDown,
   Eye,
   EyeOff,
+  GripVertical,
   Pencil,
   Plus,
   Search,
@@ -55,6 +56,63 @@ export function AgentsSidebar({
   const [hiddenOpen, setHiddenOpen] = useState(false)
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
+  const dragSource = useRef<string | null>(null)
+  const dragTarget = useRef<string | null>(null)
+
+  function rowAt(clientX: number, clientY: number) {
+    const element = document.elementFromPoint(clientX, clientY) as HTMLElement | null
+    return element?.closest<HTMLElement>('.agent-list > li') ?? null
+  }
+
+  function startAgentDrag(
+    event: ReactPointerEvent<HTMLButtonElement>,
+    agent: Agent,
+  ) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    dragSource.current = agent.id
+    dragTarget.current = null
+    setDraggingId(agent.id)
+    setDropTargetId(null)
+  }
+
+  function moveAgentDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (!dragSource.current) return
+    event.preventDefault()
+    const row = rowAt(event.clientX, event.clientY)
+    const target = row?.dataset.agentId ?? null
+    const next = target && target !== dragSource.current ? target : null
+    dragTarget.current = next
+    setDropTargetId(next)
+  }
+
+  function finishAgentDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (!dragSource.current) return
+    event.preventDefault()
+    event.stopPropagation()
+    const source = dragSource.current
+    const target = dragTarget.current
+    dragSource.current = null
+    dragTarget.current = null
+    setDraggingId(null)
+    setDropTargetId(null)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    if (target && target !== source) onReorderAgent(source, target)
+  }
+
+  function cancelAgentDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    dragSource.current = null
+    dragTarget.current = null
+    setDraggingId(null)
+    setDropTargetId(null)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+  }
 
   useEffect(() => {
     if (!menu) return
@@ -127,36 +185,11 @@ export function AgentsSidebar({
     return (
       <li
         key={agent.id}
+        data-agent-id={agent.id}
         className={[
           dragging ? 'is-dragging' : '',
           dropTarget ? 'is-drop-target' : '',
         ].filter(Boolean).join(' ') || undefined}
-        draggable
-        onDragStart={(event) => {
-          setDraggingId(agent.id)
-          event.dataTransfer.effectAllowed = 'move'
-          event.dataTransfer.setData('text/plain', agent.id)
-        }}
-        onDragOver={(event) => {
-          if (!draggingId || draggingId === agent.id) return
-          event.preventDefault()
-          event.dataTransfer.dropEffect = 'move'
-          setDropTargetId(agent.id)
-        }}
-        onDragLeave={() => {
-          setDropTargetId((current) => (current === agent.id ? null : current))
-        }}
-        onDrop={(event) => {
-          event.preventDefault()
-          const source = draggingId || event.dataTransfer.getData('text/plain')
-          if (source && source !== agent.id) onReorderAgent(source, agent.id)
-          setDraggingId(null)
-          setDropTargetId(null)
-        }}
-        onDragEnd={() => {
-          setDraggingId(null)
-          setDropTargetId(null)
-        }}
       >
         <button
           type="button"
@@ -185,6 +218,19 @@ export function AgentsSidebar({
               </span>
             </span>
           </span>
+        </button>
+        <button
+          type="button"
+          className="agent-drag-handle"
+          aria-label={`Reorder ${agent.name}`}
+          title="Drag to reorder"
+          onPointerDown={(event) => startAgentDrag(event, agent)}
+          onPointerMove={moveAgentDrag}
+          onPointerUp={finishAgentDrag}
+          onPointerCancel={cancelAgentDrag}
+          onLostPointerCapture={cancelAgentDrag}
+        >
+          <GripVertical size={15} strokeWidth={1.6} aria-hidden="true" />
         </button>
       </li>
     )

@@ -1922,12 +1922,48 @@ textarea.settings-yaml {
   transition: opacity var(--dur-1) var(--ease);
 }
 
-.agent-list > li[draggable="true"] .agent-item {
-  cursor: grab;
+.agent-list > li .agent-item {
+  padding-right: 30px;
 }
 
-.agent-list > li[draggable="true"] .agent-item:active {
+.agent-drag-handle {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 30px;
+  padding: 0;
+  translate: 0 -50%;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-4);
+  cursor: grab;
+  opacity: 0.45;
+  touch-action: none;
+  transition:
+    background-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease),
+    opacity var(--dur-1) var(--ease);
+}
+
+.agent-list > li:is(:hover, :focus-within) .agent-drag-handle {
+  color: var(--text-2);
+  opacity: 1;
+}
+
+.agent-drag-handle:hover {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+
+.agent-drag-handle:active,
+.agent-list > li.is-dragging .agent-drag-handle {
   cursor: grabbing;
+  opacity: 1;
 }
 
 .agent-list > li.is-dragging {
