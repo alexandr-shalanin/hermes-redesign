@@ -13,13 +13,13 @@ import {
   Settings2,
   X,
 } from 'lucide-react'
-import { Mascot } from '../mascot/Mascot'
+import { AgentPortrait } from './AgentPortrait'
 import { SHAPE_LABELS } from '../mascot/mascot-catalog'
 import type { Agent } from './data'
 import { AgentAvatar } from './AgentAvatar'
 import { AutoSizeInput } from './AutoSizeInput'
 import {
-  AGENT_COLORS,
+  AGENT_SWATCHES,
   AGENT_SHAPES,
   agentColorLabel,
   defaultMascot,
@@ -160,7 +160,6 @@ export function AgentInspector({
                   agent={agent}
                   status="idle"
                   size={104}
-                  animated={false}
                   followCursor="panel"
                 />
                 <span className="agent-avatar-veil" aria-hidden="true">
@@ -514,14 +513,14 @@ function AvatarEditor({
                   })
                 }
               >
-                <Mascot look={{ ...agent.mascot, shape }} size={52} />
+                <AgentPortrait look={{ ...agent.mascot, shape }} size={52} thumbnail />
               </button>
             )
           })}
         </div>
 
         <div className="avatar-colors" role="group" aria-label="Color">
-          {AGENT_COLORS.map((color) => {
+          {AGENT_SWATCHES.map((color) => {
             const selected = !agent.avatar && agent.mascot.color === color
             return (
               <button

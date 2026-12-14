@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '../ui/Button'
-import { Mascot } from '../mascot/Mascot'
+import { AgentPortrait } from './AgentPortrait'
 import { DEFAULT_EYE_GEOMETRY } from '../mascot/engine/eye-geometry'
 import { SHAPE_LABELS } from '../mascot/mascot-catalog'
 import type { ShapeId } from '../mascot/engine/bot-types'
 import type { MascotLook } from '../mascot/mascot-types'
 import {
-  AGENT_COLORS,
+  AGENT_SWATCHES,
   AGENT_SHAPES,
   agentColorLabel,
 } from './agentLook'
@@ -101,7 +101,7 @@ export function AgentCreateDialog({
 
         <div className="agent-create-body">
           <div className="agent-create-preview">
-            <Mascot look={look} size={132} animated lively label="New agent" />
+            <AgentPortrait look={look} size={132} followZone=".agent-create" label="New agent" />
           </div>
 
           <AutoSizeInput
@@ -136,9 +136,10 @@ export function AgentCreateDialog({
                 title={SHAPE_LABELS[option]}
                 onClick={() => setShape(option)}
               >
-                <Mascot
+                <AgentPortrait
                   look={{ ...look, shape: option }}
                   size={52}
+                  thumbnail
                 />
               </button>
             ))}
@@ -149,7 +150,7 @@ export function AgentCreateDialog({
             role="group"
             aria-label="Color"
           >
-            {AGENT_COLORS.map((option) => (
+            {AGENT_SWATCHES.map((option) => (
               <button
                 key={option}
                 type="button"

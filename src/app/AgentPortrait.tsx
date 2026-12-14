@@ -1,0 +1,166 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { MascotSvg } from '../mascot/MascotSvg'
+import type { MascotLook } from '../mascot/mascot-types'
+import { agentModel, mixModel, projectAgent } from './agentModel'
+import { mixPose, motionPose, pointerPose, restPose } from './agentMotion'
+import type { AgentPose, PortraitMotion } from './agentMotion'
+
+interface AgentPortraitProps {
+  look: MascotLook
+  size: number
+  motion?: PortraitMotion
+  followZone?: string
+  thumbnail?: boolean
+  label?: string
+  className?: string
+}
+
+function useAgentModel(shape: MascotLook['shape'], animate: boolean) {
+  const next = agentModel(shape)
+  const [model, setModel] = useState(next)
+  const current = useRef(model)
+  useEffect(() => {
+    const from = current.current
+    if (from === next) return
+    if (!animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      current.current = next
+      setModel(next)
+      return
+    }
+
+    const start = performance.now()
+    let raf = requestAnimationFrame(morph)
+    function morph(now: number) {
+      const t = Math.max(0, now - start) / 360
+      current.current = t >= 1 ? next : mixModel(from, next, 1 - (1 - t) ** 3)
+      setModel(current.current)
+      if (t < 1) raf = requestAnimationFrame(morph)
+    }
+    return () => cancelAnimationFrame(raf)
+  }, [next, animate])
+  return animate ? model : next
+}
+
+export function AgentPortrait({
+  look,
+  size,
+  motion = 'idle',
+  followZone,
+  thumbnail = false,
+  label,
+  className,
+}: AgentPortraitProps) {
+  const root = useRef<HTMLSpanElement>(null)
+  const [pose, setPose] = useState(() => motionPose(motion, 0))
+  const current = useRef(pose)
+  const model = useAgentModel(look.shape, !thumbnail && Boolean(followZone))
+  const frame = useMemo(() => projectAgent(look, pose, model), [look, pose, model])
+
+  useEffect(() => {
+    const node = root.current
+    if (!node || thumbnail) return
+    const playing = motion === 'work' || motion === 'chat'
+    const zone = !playing && followZone ? node.closest<HTMLElement>(followZone) : null
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const start = performance.now()
+    const initial = current.current
+    const neutral = motionPose(motion, 0)
+    let target: AgentPose = neutral
+    let last = start
+    let changed = start
+    let raf = 0
+
+    function draw(next: AgentPose) {
+      current.current = next
+      setPose(next)
+    }
+
+    function tick(now: number) {
+      raf = 0
+      if (playing) {
+        const time = Math.max(0, now - start) / 1000
+        const next = motionPose(motion, time)
+        const blend = Math.min(1, time / 0.26)
+        draw(blend < 1 ? mixPose(initial, next, blend * (2 - blend)) : next)
+      } else {
+        if (now - changed >= 420) {
+          draw(target)
+          return
+        }
+        // Exponential catch-up preserves momentum across rapid pointer events
+        // and gives the same response on 60 Hz and high refresh displays.
+        const blend = 1 - Math.exp(-Math.max(0, now - last) / 82)
+        draw(mixPose(current.current, target, blend))
+      }
+      last = now
+      raf = requestAnimationFrame(tick)
+    }
+
+    function aim(next: AgentPose) {
+      target = next
+      changed = performance.now()
+      if (!raf) {
+        last = changed
+        raf = requestAnimationFrame(tick)
+      }
+    }
+
+    const follow = (event: PointerEvent) => {
+      if (reduced.matches || event.pointerType === 'touch') return
+      const box = node.getBoundingClientRect()
+      if (!box.width || !box.height) return
+      aim(pointerPose(
+        (event.clientX - box.left) / box.width - 0.5,
+        (event.clientY - box.top) / box.height - 0.5,
+      ))
+    }
+
+    function release() {
+      if (target !== neutral) aim(neutral)
+    }
+
+    function sync() {
+      cancelAnimationFrame(raf)
+      raf = 0
+      target = neutral
+      if (reduced.matches) draw(playing ? restPose : neutral)
+      else if (playing || current.current !== neutral) aim(neutral)
+    }
+
+    sync()
+    const listeners = new AbortController()
+    const options = { signal: listeners.signal }
+    reduced.addEventListener('change', sync, options)
+    if (zone) {
+      zone.addEventListener('pointerenter', follow, options)
+      zone.addEventListener('pointermove', follow, options)
+      zone.addEventListener('pointerleave', release, options)
+      zone.addEventListener('pointercancel', release, options)
+      window.addEventListener('blur', release, options)
+      window.addEventListener('scroll', release, { ...options, capture: true })
+      window.addEventListener('resize', release, options)
+    }
+    return () => {
+      cancelAnimationFrame(raf)
+      listeners.abort()
+    }
+  }, [motion, followZone, thumbnail])
+
+  return (
+    <span
+      ref={root}
+      className={className ? `mascot ${className}` : 'mascot'}
+      style={{ width: size, height: size }}
+      aria-hidden={!label || undefined}
+    >
+      <MascotSvg
+        frame={frame}
+        size={size}
+        portrait={!thumbnail}
+        color={look.color}
+        blush={look.blush}
+        label={label}
+      />
+    </span>
+  )
+}
