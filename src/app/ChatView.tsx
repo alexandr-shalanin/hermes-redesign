@@ -9,7 +9,8 @@ import {
   UserMessage,
 } from '../ui/Chat'
 import { ChatComposer } from './ChatComposer'
-import { AgentAvatar, AgentStatusOrb } from './AgentAvatar'
+import { AgentAvatar } from './AgentAvatar'
+import { AgentPortrait } from './AgentPortrait'
 import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
@@ -142,13 +143,7 @@ export function ChatView({
           aria-haspopup="dialog"
           onClick={onOpenAgent}
         >
-          <AgentAvatar
-            agent={agent}
-            status="idle"
-            size={20}
-            animated={false}
-            paused
-          />
+          <AgentAvatar agent={agent} size={20} />
           <span className="chat-pill-name">{title}</span>
           <ChevronRight
             className="chat-pill-chevron"
@@ -188,13 +183,7 @@ export function ChatView({
                 <div className="chats-empty">
                   <span className="chats-empty-mark">
                     {agent ? (
-                      <AgentAvatar
-                        agent={agent}
-                        status="done"
-                        size={132}
-                        animated={false}
-                        paused
-                      />
+                      <AgentAvatar agent={agent} size={132} />
                     ) : null}
                   </span>
                   <h2>No messages yet</h2>
@@ -286,15 +275,12 @@ export function ChatView({
 
           {pending ? (
             agentChat && agent ? (
-              <div className="agent-status-line">
-                <AgentStatusOrb
-                  agent={agent}
-                  status={liveStatus}
-                  size={32}
-                />
-                <span className="agent-status-text" role="status">
-                  {liveStatusInfo.label}
-                </span>
+              <div
+                className="agent-status-line"
+                role="status"
+              >
+                <AgentPortrait look={agent.mascot} motion="chat" size={32} />
+                <span className="agent-task-label">{liveStatusInfo.label}</span>
               </div>
             ) : (
               <Streaming />

@@ -32,6 +32,9 @@ export const AGENT_COLORS = [
   AGENT_MONO_COLOR,
 ]
 
+// Keep the palette used to assign profile colours by hash stable.
+export const AGENT_SWATCHES = ['#fc2c3e', '#15c372', ...AGENT_COLORS]
+
 export function agentColorLabel(color: string): string {
   return color === AGENT_MONO_COLOR ? 'Theme contrast' : color
 }

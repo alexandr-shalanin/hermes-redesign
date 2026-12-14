@@ -1,4 +1,5 @@
 import { Mascot } from '../mascot/Mascot'
+import { AgentPortrait } from './AgentPortrait'
 import { AGENT_STATUS } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import type { Agent } from './data'
@@ -7,30 +8,19 @@ interface AgentAvatarProps {
   agent: Agent
   status?: AgentStatus
   size?: number
-  animated?: boolean
-  /** Freeze the avatar on its current pose: no loop, no morphs. */
-  paused?: boolean
-  lively?: boolean
-  /** Follow the pointer with the eyes; `row` activates over the whole list row. */
-  followCursor?: 'self' | 'row' | 'panel'
-  className?: string
+  followCursor?: 'row' | 'panel'
 }
 
-/** Maskot avatar. Motion follows the status and runs only while the agent works. */
 export function AgentAvatar({
   agent,
   status = 'idle',
   size = 36,
-  animated,
-  paused,
-  lively = false,
   followCursor,
-  className,
 }: AgentAvatarProps) {
   if (agent.avatar) {
     return (
       <span
-        className={`agent-avatar agent-avatar-photo${className ? ` ${className}` : ''}`}
+        className="agent-avatar agent-avatar-photo"
         style={{ width: size, height: size }}
       >
         <img
@@ -42,18 +32,14 @@ export function AgentAvatar({
     )
   }
 
-  const info = AGENT_STATUS[status]
-
+  const motion = status === 'idle' || status === 'done' || status === 'offline' || status === 'error'
+    ? status
+    : 'work'
   return (
-    <Mascot
+    <AgentPortrait
       look={agent.mascot}
-      motion={info.motion}
-      expression={info.expression}
+      motion={motion}
       size={size}
-      animated={animated ?? info.active}
-      paused={paused}
-      lively={lively}
-      followCursor={Boolean(followCursor)}
       followZone={
         followCursor === 'row'
           ? '.agent-item'
@@ -61,15 +47,12 @@ export function AgentAvatar({
             ? '.agent-panel'
             : undefined
       }
-      decorative
-      portrait
-      label={`${agent.name} mascot`}
-      className={className ? `agent-avatar ${className}` : 'agent-avatar'}
+      className="agent-avatar"
     />
   )
 }
 
-/** The same mascot as an inline status glyph (used next to status text). */
+/** Original status glyphs for the standalone status preview. */
 export function AgentStatusOrb({
   agent,
   status,
