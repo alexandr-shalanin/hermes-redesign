@@ -27,8 +27,8 @@ import { ImageLightbox, isImageAttachment } from './FileAttachment'
 import { ChatWorkspace, workspaceUrl } from './ChatWorkspace'
 import { DEMO_CHAT_MODELS, demoReply } from './chatDemo'
 import { RenameChatDialog } from './ChatActions'
-import { statusForTool } from './agentStatus'
-import type { AgentStatus } from './agentStatus'
+import { isWorking, statusForTool } from './agentStatus'
+import type { AgentActivity, AgentStatus } from './agentStatus'
 import type { MessageSegment } from './chatGroups'
 import { AGENT_COLORS, defaultMascot } from './agentLook'
 import { displayModelName } from '../lib/models'
@@ -254,7 +254,7 @@ interface ChatTurn extends ChatRun {
   chatId: string
   threadKey: string
   replyId: string
-  /** Agent profile used for status, when the turn belongs to an agent. */
+  /** Runtime profile. Multiple local agents can share it. */
   profile?: string
   /** Hermes profile that owns the session (chat projects may use `mac`). */
   sessionProfile?: string
@@ -543,6 +543,16 @@ function agentIdForProfile(profile?: string | null): string {
   return profile
 }
 
+function agentIdForTurn(turn?: ChatTurn) {
+  return turn?.threadKey.startsWith('agent:') ? turn.threadKey.slice('agent:'.length) : null
+}
+
+function initialAgentActivity(): Record<string, AgentActivity> {
+  return Object.fromEntries(
+    storedAgents().map((agent) => [agent.id, { status: agent.initialStatus }]),
+  )
+}
+
 function profileForAgent(agent: Agent): string {
   return agent.profile || (agent.local ? AGENT_PROFILE_NAME : agent.id)
 }
@@ -760,13 +770,7 @@ export function Workbench() {
   const [inspectorClosing, setInspectorClosing] = useState(false)
   const [deleteAgentTarget, setDeleteAgentTarget] = useState<Agent | null>(null)
   const [pendingKeys, setPendingKeys] = useState<Record<string, boolean>>({})
-  const [agentStatuses, setAgentStatuses] = useState<
-    Record<string, AgentStatus>
-  >(() =>
-    Object.fromEntries(
-      storedAgents().map((agent) => [agent.id, agent.initialStatus]),
-    ),
-  )
+  const [agentActivity, setAgentActivity] = useState(initialAgentActivity)
   const [chatModels, setChatModels] = useState<Record<string, string>>({})
   const [messageReactions, setMessageReactions] = useState<Record<string, MessageReaction>>(readMessageReactions)
   const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({})
@@ -942,7 +946,6 @@ export function Workbench() {
       agents.find((agent) => agent.id === inspectorAgentId)) ||
     null
   const chatAgent = agents.find((agent) => agent.id === 'hermes') ?? agents[0]
-  const activeAgentStatus = agentStatuses[activeAgent.id] ?? 'idle'
   const agentPreviews = useMemo(
     () =>
       Object.fromEntries(
@@ -1122,11 +1125,23 @@ export function Workbench() {
       return next
     })
     if (live) {
-      const statusAgentId = turn.profile ? agentIdForProfile(turn.profile) : null
+      const statusAgentId = agentIdForTurn(turn)
       if (statusAgentId) {
         updateAgentStatus(statusAgentId, status === 'Failed' ? 'error' : status === 'Completed' ? 'done' : 'idle')
       }
       }
+  }
+
+  function resetAgentActivity() {
+    // Drop pending starts and delayed status changes from the previous connection.
+    setPendingKeys({})
+    for (const timer of timers.current) window.clearTimeout(timer)
+    timers.current.length = 0
+    for (const [id, timer] of Object.entries(statusTimers.current)) {
+      window.clearTimeout(timer)
+      delete statusTimers.current[id]
+    }
+    setAgentActivity(initialAgentActivity())
   }
 
   function updateAgentStatus(
@@ -1139,13 +1154,17 @@ export function Workbench() {
       window.clearTimeout(existing)
       delete statusTimers.current[agentId]
     }
-    setAgentStatuses((current) =>
-      current[agentId] === status ? current : { ...current, [agentId]: status },
-    )
+    const now = performance.now()
+    setAgentActivity((current) => {
+      const previous = current[agentId]
+      if (previous?.status === status) return current
+      const startedAt = isWorking(status) ? previous?.startedAt ?? now : undefined
+      return { ...current, [agentId]: { status, startedAt } }
+    })
     if (autoIdle && (status === 'done' || status === 'error')) {
       statusTimers.current[agentId] = window.setTimeout(
         () => {
-          setAgentStatuses((current) => ({ ...current, [agentId]: 'idle' }))
+          setAgentActivity((current) => ({ ...current, [agentId]: { status: 'idle' } }))
           delete statusTimers.current[agentId]
         },
         status === 'done' ? 2600 : 5000,
@@ -1164,7 +1183,7 @@ export function Workbench() {
           (active) => active.runtime === sessionId,
         )
       : undefined
-    const turnAgentId = turn?.profile ? agentIdForProfile(turn.profile) : null
+    const turnAgentId = agentIdForTurn(turn)
 
     if (type === 'gateway.closed') {
       runtimeRef.current.clear()
@@ -1356,9 +1375,9 @@ export function Workbench() {
       return applyAgentOverrides(unique, readAgentOverrides())
     })
 
-    setAgentStatuses((current) => {
+    setAgentActivity((current) => {
       const next = { ...current }
-      for (const agent of serverAgents) next[agent.id] ??= 'idle'
+      for (const agent of serverAgents) next[agent.id] ??= { status: 'idle' }
       return next
     })
   }
@@ -1567,11 +1586,7 @@ export function Workbench() {
       setAgentMeta({})
       setAgentSessionIds({})
       setAgentSessionId(null)
-      setAgentStatuses(
-        Object.fromEntries(
-          storedAgents().map((agent) => [agent.id, agent.initialStatus]),
-        ),
-      )
+      resetAgentActivity()
       setContextByChat({})
       setWorkspaceFiles({})
       setWorkspacePreviews({})
@@ -1891,7 +1906,7 @@ export function Workbench() {
     setAgents(nextAgents)
     forgetAgentOverride(id)
     writeLocalAgents(nextAgents)
-    setAgentStatuses((current) => {
+    setAgentActivity((current) => {
       const next = { ...current }
       delete next[id]
       return next
@@ -1961,7 +1976,7 @@ export function Workbench() {
     }
     setAgents((current) => [...current, agent])
     writeLocalAgents([...agents, agent])
-    setAgentStatuses((current) => ({ ...current, [id]: 'idle' }))
+    setAgentActivity((current) => ({ ...current, [id]: { status: 'idle' } }))
     setSelectedAgentId(id)
     setCreatingAgent(false)
     setTab('agents')
@@ -2689,7 +2704,7 @@ export function Workbench() {
   async function sendLiveTurn(turn: ChatTurn, text: string, modelChoice?: ChatModel) {
     const gateway = ensureGateway()
     const projectForTurn = draftProject
-    const statusAgentId = turn.profile ? agentIdForProfile(turn.profile) : null
+    const statusAgentId = agentIdForTurn(turn)
     if (statusAgentId) updateAgentStatus(statusAgentId, 'thinking')
     const stagedImages: string[] = []
     function checkTurn() {
@@ -2941,12 +2956,14 @@ export function Workbench() {
     }
     const agent = activeAgent
     const profileName = profileForAgent(agent)
+    const gateway = ensureGateway()
     markPending(key, true)
+    updateAgentStatus(agent.id, 'thinking')
     try {
       // Only the built-in messenger profile needs the on-demand SOUL patch.
       // Agents created on the server already have their instructions.
       if (profileName === AGENT_PROFILE_NAME) await ensureAgentProfile(endpoint)
-      const gateway = ensureGateway()
+      if (gatewayRef.current !== gateway) return
       const created = await gateway.request<{
         session_id: string
         stored_session_id: string
@@ -2973,7 +2990,9 @@ export function Workbench() {
       markPending(key, false)
       void refreshRoster(endpoint)
     } catch (error) {
+      if (gatewayRef.current !== gateway) return
       markPending(key, false)
+      updateAgentStatus(agent.id, 'error')
       setChatActionError(describeHermesError(error))
     }
   }
@@ -3100,19 +3119,10 @@ export function Workbench() {
     setWorkspacePreviews({})
     setConnection({ kind: 'idle' })
     setSavedAt(null)
-    setPendingKeys({})
-    for (const timer of Object.values(statusTimers.current)) {
-      window.clearTimeout(timer)
-    }
-    statusTimers.current = {}
+    resetAgentActivity()
     setAgents(storedAgents())
     setInspectorAgentId(null)
     setDeleteAgentTarget(null)
-    setAgentStatuses(
-      Object.fromEntries(
-        storedAgents().map((agent) => [agent.id, agent.initialStatus]),
-      ),
-    )
     localProjects.current = []
     setProjects(USE_DEMO ? PROJECTS : [])
     setLooseChats(USE_DEMO ? LOOSE_CHATS : [])
@@ -3228,7 +3238,7 @@ export function Workbench() {
         <AgentsSidebar
           open={sidebarVisible}
           agents={agents}
-          statuses={agentStatuses}
+          activity={agentActivity}
           previews={agentPreviews}
           selectedAgentId={activeAgent.id}
           onSelectAgent={selectAgent}
@@ -3339,7 +3349,7 @@ export function Workbench() {
                 key={threadKey}
                 title={activeAgent.name}
                 agent={activeAgent}
-                agentStatus={activeAgentStatus}
+                agentActivity={agentActivity[activeAgent.id]}
                 agentChat
                 messages={messages}
                 pending={Boolean(activeAgentTurn) || Boolean(pendingKeys[threadKey])}

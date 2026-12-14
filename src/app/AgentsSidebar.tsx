@@ -12,13 +12,13 @@ import {
 } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
 import { AGENT_STATUS, isWorking } from './agentStatus'
-import type { AgentStatus } from './agentStatus'
+import type { AgentActivity } from './agentStatus'
 import type { Agent } from './data'
 
 interface AgentsSidebarProps {
   open: boolean
   agents: Agent[]
-  statuses: Record<string, AgentStatus>
+  activity: Record<string, AgentActivity>
   previews: Record<string, string>
   selectedAgentId: string
   onSelectAgent: (id: string) => void
@@ -39,7 +39,7 @@ const MENU_WIDTH = 212
 export function AgentsSidebar({
   open,
   agents,
-  statuses,
+  activity,
   previews,
   selectedAgentId,
   onSelectAgent,
@@ -115,7 +115,7 @@ export function AgentsSidebar({
   }
 
   function renderAgent(agent: Agent) {
-    const status = statuses[agent.id] ?? 'idle'
+    const status = activity[agent.id]?.status ?? 'idle'
     const working = isWorking(status)
     const selected = selectedAgentId === agent.id
     return (
@@ -132,7 +132,7 @@ export function AgentsSidebar({
         >
           <AgentAvatar
             agent={agent}
-            status={status}
+            activity={activity[agent.id]}
             size={40}
             followCursor={working ? undefined : 'row'}
           />

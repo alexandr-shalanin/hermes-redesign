@@ -158,7 +158,6 @@ export function AgentInspector({
               >
                 <AgentAvatar
                   agent={agent}
-                  status="idle"
                   size={104}
                   followCursor="panel"
                 />

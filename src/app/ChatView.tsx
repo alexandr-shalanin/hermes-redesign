@@ -10,9 +10,8 @@ import {
 } from '../ui/Chat'
 import { ChatComposer } from './ChatComposer'
 import { AgentAvatar } from './AgentAvatar'
-import { AgentPortrait } from './AgentPortrait'
-import { AGENT_STATUS } from './agentStatus'
-import type { AgentStatus } from './agentStatus'
+import { AGENT_STATUS, isWorking } from './agentStatus'
+import type { AgentActivity } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
 import { displayModelName } from '../lib/models'
 import { MessageMenu, useMessageMenu } from './MessageMenu'
@@ -31,7 +30,7 @@ function ReplyText({ text }: { text: string }) {
 interface ChatViewProps {
   title: string
   agent?: Agent
-  agentStatus?: AgentStatus
+  agentActivity?: AgentActivity
   agentChat?: boolean
   messages: ChatMessage[]
   pending: boolean
@@ -51,7 +50,7 @@ interface ChatViewProps {
 export function ChatView({
   title,
   agent,
-  agentStatus = 'idle',
+  agentActivity,
   agentChat = false,
   messages,
   pending,
@@ -76,8 +75,9 @@ export function ChatView({
   const bubbleTone = agentChat && agent
     ? (agentBubbleTone(agent.mascot.color) as CSSProperties)
     : undefined
-  const liveStatus = agentStatus === 'idle' ? 'thinking' : agentStatus
-  const liveStatusInfo = AGENT_STATUS[liveStatus]
+  const liveActivity: AgentActivity = agentActivity && isWorking(agentActivity.status)
+    ? agentActivity
+    : { status: 'thinking' }
   const chatModel: ChatModel = {
     id: model,
     label: model === 'hermes-agent' ? 'Default model' : displayModelName(model),
@@ -205,8 +205,8 @@ export function ChatView({
                 className="agent-status-line"
                 role="status"
               >
-                <AgentPortrait look={agent.mascot} motion="chat" size={32} />
-                <span className="agent-task-label">{liveStatusInfo.label}</span>
+                <AgentAvatar agent={agent} activity={liveActivity} size={32} />
+                <span className="agent-task-label">{AGENT_STATUS[liveActivity.status].label}</span>
               </div>
             ) : (
               <Streaming />

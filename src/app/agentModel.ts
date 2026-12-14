@@ -11,8 +11,8 @@ const rad = Math.PI / 180
 const square = regularPolygonProfile(4, Math.SQRT2 * 0.8 + 0.2, 0.2, 45)
 const drop = profileFromPolygon(hullOfCircles(0, 0.18, 1, 0, -0.88, 0.3), 0, 0)
 const faceScale: Partial<Record<MascotLook['shape'], number>> = {
-  capsule: 0.75, triangle: 0.83, coeur: 0.84, nuage: 0.84,
-  ovale: 0.89, oeuf: 0.87, etoile5: 0.9, galet: 0.93, hexagone: 0.94,
+  capsule: 0.72, triangle: 0.77, coeur: 0.84, nuage: 0.84,
+  ovale: 0.89, oeuf: 0.87, etoile5: 0.85, fleur5: 0.88, galet: 0.93, hexagone: 0.94,
 }
 
 interface AgentModel {
@@ -145,9 +145,10 @@ export function projectAgent(look: MascotLook, pose: AgentPose, model = agentMod
       center.x + scaleX * (right.x * x + down.x * y + forward.x * faceDepth * z),
       center.y + scaleY * (right.y * x + down.y * y + forward.y * faceDepth * z),
     ]
+    const tilt = pose.eyeTilt ? ` rotate(${r2(-side * pose.eyeTilt)})` : ''
     frame.eyes.push({
       d: eyeShapePath(w, h, eyes, eyes, 1),
-      matrix: `matrix(${matrix.map(r2).join(' ')})`,
+      matrix: `matrix(${matrix.map(r2).join(' ')})${tilt}`,
       alpha: clamp(facing / 0.22),
     })
   }
