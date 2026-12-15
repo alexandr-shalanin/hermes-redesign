@@ -81,33 +81,70 @@ function cube(point: Project): Solid {
   return { bodyPath: rounded(hull([...front, ...back]), 10), facets }
 }
 
-const ring = Array.from({ length: 32 }, (_, i) => {
-  const t = TAU * i / 32
-  return [Math.cos(t), Math.sin(t)] as const
-})
+// Orient a cylinder's cross-section towards the viewer. The first diameter
+// spans the silhouette, the second gives the signed bow of its visible rim.
+function cylinderAxis(project: Project) {
+  const origin = project(0, 0, 0)
+  const along = project(0, 1, 0)
+  const cross = (p: Point) =>
+    (p.x - origin.x) * (along.y - origin.y) - (p.y - origin.y) * (along.x - origin.x)
+  const angle = Math.atan2(-cross(project(0, 0, 1)), cross(project(1, 0, 0)))
+  const c = Math.cos(angle), s = Math.sin(angle)
+  const at = (x: number, y: number, z = 0) => {
+    const p = project(x * c + z * s, y, z * c - x * s)
+    return `${r2(p.x)} ${r2(p.y)}`
+  }
+  const near = project(s, 0, c)
+  const fromAbove = (near.x - origin.x) * (along.x - origin.x)
+    + (near.y - origin.y) * (along.y - origin.y) > 0
+
+  return (top: number, bottom: number, radius: number, bevel: number) => {
+    // Trim the cap curves and meet the sides tangentially. The bevel stays
+    // round even when the end of the cylinder is viewed exactly edge-on.
+    const k = 1 - bevel / radius
+    function edge(y: number, direction: number, depth: number) {
+      const x = direction * radius
+      const z = depth * (1 - k * k)
+      const corner = depth * (1 - k) ** 2
+      return `L${at(-x, y + direction * bevel)}`
+        + `Q${at(-x, y, corner)} ${at(-x * k, y, z)}`
+        + `Q${at(0, y, depth * (1 + k * k))} ${at(x * k, y, z)}`
+        + `Q${at(x, y, corner)} ${at(x, y + direction * bevel)}`
+    }
+    const outline = (a: number, b: number) =>
+      `M${at(-radius, bottom - bevel)}${edge(top, 1, a)}${edge(bottom, -1, b)}Z`
+    const topDepth = fromAbove ? -radius : radius
+    const body = outline(topDepth, -topDepth)
+    return {
+      body,
+      // The barrel and dome hide the rear arc of a band. At a free end
+      // we also see the outside face when the axis points towards us.
+      surface: (freeEnd = false) => freeEnd && !fromAbove ? body : outline(radius, radius),
+    }
+  }
+}
 
 function hydrant(point: Project): Solid {
-  // Stack a barrel, two flanges and the cap along the local vertical axis.
-  const drum = (top: number, bottom: number, radius: number) => {
-    const ends = [top, bottom].flatMap(y =>
-      ring.map(([x, z]) => point(x * radius, y, z * radius)))
-    return rounded(hull(ends), 5)
-  }
-  const pipe = (side: number, start: number, end: number, radius: number) => {
-    const ends = [start, end].flatMap(x =>
-      ring.map(([y, z]) => point(x * side, 0.13 + y * radius, z * radius)))
-    return rounded(hull(ends), 6)
-  }
-  const rim = drum(-0.61, -0.43, 0.82)
-  const base = drum(0.84, 1.05, 0.78)
-  let bodyPath = drum(-0.54, 0.91, 0.62) + rim + base + drum(-1.22, -1.02, 0.18)
+  const drum = cylinderAxis(point)
+  const rim = drum(-0.64, -0.41, 0.82, 0.11)
+  const base = drum(0.81, 1.06, 0.78, 0.12)
+  let bodyPath = drum(-0.54, 0.94, 0.62, 0.1).body + rim.body + base.body
+    + drum(-1.22, -0.98, 0.19, 0.09).body
   const dome = point(0, -0.54, 0)
   bodyPath += ellipse(dome, [point(0.65, -0.54, 0), point(0, -1.1, 0), point(0, -0.54, 0.65)])
-  const facets = [{ d: rim, shade: 0.14 }, { d: base, shade: -0.13 }]
+  const facets = [{ d: rim.surface(), shade: 0.12 }, { d: base.surface(true), shade: -0.1 }]
   for (const side of [-1, 1]) {
-    const cap = pipe(side, 0.86, 1.08, 0.36)
-    bodyPath += pipe(side, 0.42, 0.96, 0.24) + cap
-    facets.push({ d: cap, shade: -0.16 })
+    const pipe = cylinderAxis((x, y, z) => point(side * y, 0.13 - side * x, z))
+    const cap = pipe(0.82, 1.1, 0.36, 0.13)
+    // Flare the socket into the barrel instead of a right-angled joint.
+    const socket = (x: number, y: number) => {
+      const p = point(x * side, 0.13 + y * side, 0)
+      return `${r2(p.x)} ${r2(p.y)}`
+    }
+    bodyPath += `M${socket(0.58, -0.38)}Q${socket(0.61, -0.24)} ${socket(0.76, -0.24)}`
+      + `L${socket(0.76, 0.24)}Q${socket(0.61, 0.24)} ${socket(0.58, 0.38)}Z`
+    bodyPath += pipe(0.4, 0.97, 0.24, 0.09).body + cap.body
+    facets.push({ d: cap.surface(true), shade: -0.13 })
   }
   return { bodyPath, facets }
 }
