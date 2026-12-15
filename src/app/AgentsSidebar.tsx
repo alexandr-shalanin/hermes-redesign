@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
+import { sidebarPreview } from './sidebarPreview'
 import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentStatus } from './agentStatus'
 import type { Agent } from './data'
@@ -285,11 +286,14 @@ export function AgentsSidebar({
   }, [])
 
   const q = query.trim().toLowerCase()
+  const plainPreviews = new Map(
+    agents.map((agent) => [agent.id, sidebarPreview(previews[agent.id])]),
+  )
   const matches = (agent: Agent) =>
     !q ||
     agent.name.toLowerCase().includes(q) ||
     agent.role.toLowerCase().includes(q) ||
-    (previews[agent.id] ?? '').toLowerCase().includes(q)
+    (plainPreviews.get(agent.id) ?? '').toLowerCase().includes(q)
 
   const visible = agents.filter((agent) => !agent.hidden && matches(agent))
   const hidden = agents.filter((agent) => agent.hidden && matches(agent))
@@ -388,6 +392,7 @@ export function AgentsSidebar({
     const working = isWorking(status)
     const selected = selectedAgentId === agent.id
     const dragging = draggingId === agent.id
+    const preview = plainPreviews.get(agent.id) ?? ''
     const offset = reorderable ? rowOffset(index) : 0
     const markerClass =
       reorderable && marker?.id === agent.id
@@ -440,9 +445,9 @@ export function AgentsSidebar({
             <span className={`agent-line${working ? ' is-status is-live' : ''}`}>
               <span
                 className="agent-line-text"
-                key={working ? status : `${agent.id}:${previews[agent.id] ?? ''}`}
+                key={working ? status : `${agent.id}:${preview}`}
               >
-                {working ? AGENT_STATUS[status].label : previews[agent.id]}
+                {working ? AGENT_STATUS[status].label : preview}
               </span>
             </span>
           </span>

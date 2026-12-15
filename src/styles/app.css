@@ -1926,12 +1926,7 @@ textarea.settings-yaml {
 }
 
 .agent-list > li.is-reorderable .agent-item {
-  cursor: grab;
   user-select: none;
-}
-
-.agent-list > li.is-reorderable .agent-item:active {
-  cursor: grabbing;
 }
 
 body.is-agent-dragging .agent-item:hover {
