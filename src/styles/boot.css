@@ -1,20 +1,33 @@
+.boot-shell {
+  display: block;
+}
+
 .boot-screen {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 45;
-  display: grid;
-  place-items: center;
   overflow: hidden;
-  background: var(--bg);
   color: var(--text-1);
-  animation: boot-screen-in 260ms var(--ease) both;
+  background:
+    radial-gradient(
+      56% 50% at 50% 41%,
+      color-mix(in srgb, var(--inverse-bg) 10%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      110% 75% at 50% 112%,
+      color-mix(in srgb, var(--inverse-bg) 7%, transparent),
+      transparent 72%
+    );
+  animation: boot-screen-in 420ms var(--ease) both;
 }
 
 .boot-wallpaper {
   position: absolute;
   inset: 0;
   z-index: 0;
-  width: auto;
+  width: 100%;
+  height: 100%;
   aspect-ratio: auto;
 }
 
@@ -28,132 +41,210 @@
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: radial-gradient(
-    90% 70% at 50% 38%,
-    transparent 0%,
-    color-mix(in srgb, var(--bg) 52%, transparent) 100%
-  );
+  background:
+    radial-gradient(
+      74% 66% at 50% 43%,
+      transparent 0%,
+      color-mix(in srgb, var(--bg) 30%, transparent) 76%,
+      color-mix(in srgb, var(--bg) 58%, transparent) 100%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--bg) 12%, transparent),
+      transparent 30%,
+      transparent 66%,
+      color-mix(in srgb, var(--bg) 46%, transparent)
+    );
   pointer-events: none;
 }
 
-.boot-card {
-  position: relative;
+.boot-stage {
+  position: absolute;
+  inset: 0;
   z-index: 2;
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  width: min(430px, calc(100vw - 48px));
-  padding: 38px 34px 32px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-xl);
-  background: color-mix(in srgb, var(--bg-elevated) 74%, transparent);
-  box-shadow: 0 28px 90px rgb(0 0 0 / 32%);
-  backdrop-filter: blur(24px) saturate(1.08);
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 3vh, 28px);
+  padding-bottom: clamp(60px, 13vh, 130px);
+  pointer-events: none;
 }
 
 .boot-mark {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 112px;
-  height: 112px;
-  color: var(--text-1);
-  animation: boot-mark-breathe 3.2s var(--ease) infinite;
+  width: clamp(132px, 19vw, 176px);
+  aspect-ratio: 1;
+  animation: boot-mark-float 6.5s ease-in-out infinite;
+}
+
+.boot-mark::before {
+  position: absolute;
+  inset: -38%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--inverse-bg) 18%, transparent) 0%,
+    color-mix(in srgb, var(--inverse-bg) 7%, transparent) 42%,
+    transparent 70%
+  );
+  filter: blur(18px);
+  content: "";
+  animation: boot-halo 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.boot-mark::after {
+  position: absolute;
+  inset: -10%;
+  border: 1px solid color-mix(in srgb, var(--text-1) 10%, transparent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 18px color-mix(in srgb, var(--text-1) 2.5%, transparent);
+  content: "";
+  pointer-events: none;
 }
 
 .boot-mark img {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 14px 28px rgb(0 0 0 / 28%));
+  filter:
+    drop-shadow(0 24px 44px rgb(0 0 0 / 32%))
+    drop-shadow(0 4px 10px rgb(0 0 0 / 18%));
+}
+
+.boot-brand {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  animation: boot-rise 750ms var(--ease) 140ms both;
+}
+
+.boot-brand-name {
+  color: var(--text-1);
+  font-family: var(--font-message);
+  font-size: clamp(1.9rem, 3.4vw, 2.6rem);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1;
 }
 
 .boot-eyebrow {
+  padding-left: 0.34em;
   color: var(--text-3);
-  font-size: 0.6875rem;
+  font-size: 0.625rem;
   font-weight: var(--weight-label);
-  letter-spacing: 0.16em;
-  line-height: 1rem;
+  letter-spacing: 0.34em;
+  line-height: 1;
   text-transform: uppercase;
+}
+
+.boot-footer {
+  position: absolute;
+  inset-inline: 0;
+  bottom: clamp(30px, 6.5vh, 58px);
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding-inline: 24px;
+  text-align: center;
+  animation: boot-rise 750ms var(--ease) 260ms both;
+  pointer-events: none;
+}
+
+.boot-status {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
 }
 
 .boot-title {
   margin: 0;
-  font-size: clamp(1.25rem, 2vw, 1.5rem);
-  font-weight: var(--weight-heading);
-  letter-spacing: -0.025em;
-  line-height: 1.25;
+  color: var(--text-1);
+  font-size: 0.9375rem;
+  font-weight: var(--weight-label);
+  letter-spacing: 0.01em;
+  line-height: 1.3;
 }
 
 .boot-detail {
-  min-height: 1.125rem;
+  min-height: 1rem;
   margin: 0;
-  color: var(--text-2);
-  font-size: 0.8125rem;
-  line-height: 1.125rem;
+  color: var(--text-3);
+  font-size: 0.75rem;
+  line-height: 1rem;
 }
 
 .boot-progress {
   position: relative;
-  width: 100%;
-  height: 3px;
-  margin-top: 8px;
+  width: min(240px, 58vw);
+  height: 2px;
   overflow: hidden;
   border-radius: var(--r-full);
-  background: color-mix(in srgb, var(--text-1) 10%, transparent);
+  background: color-mix(in srgb, var(--text-1) 14%, transparent);
 }
 
 .boot-progress > span {
   display: block;
-  width: 38%;
+  width: 36%;
   height: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, transparent, var(--text-1), transparent);
-  animation: boot-progress-slide 1.6s var(--ease) infinite;
+  animation: boot-progress-slide 1.8s var(--ease) infinite;
 }
 
 .boot-progress.is-determinate > span {
   width: 0;
   background: var(--text-1);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--text-1) 40%, transparent);
   animation: none;
-  transition: width 240ms var(--ease);
+  transition: width 260ms var(--ease);
 }
 
 @keyframes boot-screen-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-@keyframes boot-mark-breathe {
+@keyframes boot-mark-float {
   0%,
-  100% {
-    opacity: 0.82;
-    transform: translateY(0) scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: translateY(-2px) scale(1.015);
-  }
+  100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+
+@keyframes boot-halo {
+  0%,
+  100% { opacity: 0.75; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
+@keyframes boot-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes boot-progress-slide {
-  from {
-    transform: translateX(-120%);
-  }
-  to {
-    transform: translateX(320%);
-  }
+  from { transform: translateX(-120%); }
+  to { transform: translateX(320%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .boot-screen,
   .boot-mark,
+  .boot-mark::before,
+  .boot-brand,
+  .boot-footer,
   .boot-progress > span {
     animation: none;
+  }
+
+  .boot-progress.is-determinate > span {
+    transition: none;
   }
 }
