@@ -62,7 +62,7 @@ function assemble(word: HTMLSpanElement) {
   }
   word.append(canvas)
   const start = performance.now() + Number(font.getPropertyValue('--reveal-order')) * 42
-  ctx.fillStyle = '#fff6ec'
+  ctx.fillStyle = font.getPropertyValue('--nacre-dust').trim()
   let frame = requestAnimationFrame(draw)
   function draw(now: number) {
     const t = (now - start) / 650

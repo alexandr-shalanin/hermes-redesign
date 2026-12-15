@@ -29,7 +29,13 @@ function systemTheme(): ResolvedTheme {
  * to <html data-theme> so every token switches at once.
  */
 export function useTheme() {
-  const [pref, setPref] = useState<ThemePref>(readPref)
+  const [previewMode] = useState<ResolvedTheme | undefined>(() => {
+    const params = new URLSearchParams(location.search)
+    if (params.get('demo') !== '1' || !params.has('theme')) return
+    const mode = params.get('mode')
+    if (mode === 'light' || mode === 'dark') return mode
+  })
+  const [pref, setPref] = useState<ThemePref>(() => previewMode ?? readPref())
   const [system, setSystem] = useState<ResolvedTheme>(systemTheme)
 
   const resolved: ResolvedTheme = pref === 'system' ? system : pref
@@ -47,12 +53,13 @@ export function useTheme() {
   }, [resolved])
 
   useEffect(() => {
+    if (previewMode) return
     try {
       localStorage.setItem(STORAGE_KEY, pref)
     } catch {
       /* ignore */
     }
-  }, [pref])
+  }, [pref, previewMode])
 
   return { pref, resolved, setPref }
 }

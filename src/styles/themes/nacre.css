@@ -1,7 +1,13 @@
 :is([data-custom-theme="nacre"], [data-preview-theme="nacre"]) {
-  --nacre-peaks: url("../../assets/themes/nacre.jpg");
+  --nacre-peaks: url("../../assets/themes/nacre-peaks.png");
   --nacre-glass: rgb(32 32 32 / 83%);
-  --nacre-veil: linear-gradient(#1616169c, #2222 45%, #1119);
+  --nacre-veil: linear-gradient(#16161684, #2222 45%, #1117);
+  --nacre-rim: #ffffff3d;
+  --nacre-reflection: #ffffff0c;
+  --nacre-glint: #fff;
+  --nacre-spectrum: #ffe8ac, #fffaf0 40px, #dfcaff 87px, #ffc9de 132px,
+    #fff 171px, #acf2d9 216px, #ffe8ac 269px;
+  --nacre-dust: #fff6ec;
   --bg: #242424;
   --bg-elevated: #191919;
   --surface-1: #292929;
@@ -19,8 +25,8 @@
   --focus-ring: #eeeeeeaa;
   --focus-halo: #ffffff13;
   --pill-bg: var(--nacre-glass);
-  --bubble-assistant: rgb(24 24 24 / 90%);
-  --bubble-user: #f4f4f4;
+  --bubble-assistant: rgb(5 5 6 / 68%);
+  --bubble-user: rgb(255 255 255 / 79%);
   --bubble-user-text: #212121;
   --font-ui: "Geist Variable", var(--font-ui-default);
   --font-message: "Manrope Variable", var(--font-message-default);
@@ -30,7 +36,15 @@
 [data-theme="light"][data-custom-theme="nacre"],
 [data-theme="light"] [data-preview-theme="nacre"] {
   --nacre-glass: rgb(250 250 250 / 87%);
-  --nacre-veil: linear-gradient(#ffffff99, #ffffff15 47%, #ffffff66);
+  --nacre-veil: linear-gradient(#ffffff66, #ffffff08 47%, #ffffff52);
+  --nacre-rim: #ffffffaa;
+  --nacre-reflection: #ffffff38;
+  --nacre-glint: #141317;
+  --nacre-spectrum: #553812, #201e1d 40px, #4a2d70 87px, #702f4d 132px,
+    #211e20 171px, #0d4c40 216px, #553812 269px;
+  --nacre-dust: #433747;
+  --bubble-assistant: rgb(255 255 255 / 67%);
+  --bubble-user: rgb(237 237 237 / 84%);
   --bg: #ededed;
   --bg-elevated: #fff;
   --surface-1: #f7f7f7;
@@ -51,7 +65,7 @@
 
 .appearance-theme-sample[data-preview-theme="nacre"] {
   aspect-ratio: 16 / 9;
-  background: var(--nacre-veil), var(--nacre-peaks) center / cover;
+  background: var(--nacre-veil), url("../../assets/themes/nacre.jpg") center / cover;
   filter: grayscale(1);
   font-family: var(--font-message);
 }
@@ -59,15 +73,41 @@
 [data-custom-theme="nacre"] {
   .app-shell {
     isolation: isolate;
+    background: var(--nacre-veil), var(--nacre-peaks) center / cover, var(--bg);
   }
 
-  .app-shell::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: var(--nacre-veil), var(--nacre-peaks) center / cover;
-    filter: grayscale(1);
+  @media (prefers-reduced-motion: no-preference) {
+    .app-shell::before,
+    .app-shell::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      pointer-events: none;
+    }
+
+    .app-shell::before {
+      inset: 12% -18% 0;
+      background:
+        radial-gradient(ellipse 29% 9% at 33% 34%, #ffffff59, transparent),
+        radial-gradient(ellipse 20% 5% at 45% 37%, #ffffff45, transparent),
+        radial-gradient(ellipse 27% 10% at 72% 61%, #ffffff4d, transparent),
+        radial-gradient(ellipse 13% 5% at 61% 58%, #ffffff40, transparent);
+      animation: nacre-mist 24s ease-in-out infinite alternate;
+    }
+
+    /* Drift by one tile so the wind loops without a visible jump. */
+    .app-shell::after {
+      inset: -283px 0 0 -389px;
+      background-image:
+        radial-gradient(circle at 8% 41%, #fffa 0.6px, transparent 1.7px),
+        radial-gradient(circle at 24% 84%, #fff8 0.3px, transparent 1.2px),
+        radial-gradient(circle at 46% 28%, #fff9 0.5px, transparent 1.5px),
+        radial-gradient(circle at 69% 65%, #fff7 0.8px, transparent 2.4px),
+        radial-gradient(circle at 87% 14%, #fff8 0.5px, transparent 1.3px),
+        radial-gradient(circle at 96% 87%, #fffa 0.6px, transparent 1.5px);
+      background-size: 389px 283px;
+      animation: nacre-snow 18s linear infinite;
+    }
   }
 
   .app-main { background: transparent; }
@@ -87,6 +127,11 @@
     border-radius: 16px;
   }
 
+  .msg-user {
+    backdrop-filter: blur(20px);
+    box-shadow: inset 0 0 0 1px var(--nacre-rim), 0 3px 14px #0000000c;
+  }
+
   .chats-thread .msg-user {
     background: var(--bubble-user);
     color: var(--bubble-user-text);
@@ -103,20 +148,13 @@
   }
 
   :is(.chats-thread .msg-assistant, .agent-screen-chat .chat-thread .msg-assistant .msg-blocks) {
-    --text-1: #fafafa;
-    --text-2: #e2e2e2;
-    --text-3: #bebebe;
-    --text-4: #aaa;
-    --surface-1: #242424;
-    --surface-2: #333;
-    --surface-3: #454545;
-    --bg: #191919;
-    --border: #fff2;
+    --text-3: var(--text-2);
     color: var(--text-1);
-    border: 1px solid #fff3;
-    background: var(--bubble-assistant);
-    backdrop-filter: blur(14px);
-    box-shadow: inset 0 1px #ffffff18, 0 6px 22px #0001;
+    border: 1px solid var(--nacre-rim);
+    background: linear-gradient(150deg, var(--nacre-reflection), transparent 42%),
+      var(--bubble-assistant);
+    backdrop-filter: blur(17px);
+    box-shadow: inset 0 1px var(--nacre-reflection), 0 5px 24px #00000012;
   }
 
   :is(.chats-empty h2, .chat-hint) {
@@ -132,11 +170,11 @@
   @media (forced-colors: none) {
     .chats-markdown :is(p, li, h1, h2, h3, h4, h5, h6, th, td, .pearl-word > span) {
       background-image:
-        radial-gradient(ellipse at center, #fff 0%, transparent 32%),
-        repeating-linear-gradient(116deg, #fff4d4, #fafafa 37px, #e0d4ff 79px,
-          #f9dbe6 114px, #fff 152px, #ccebdc 194px, #f8f2d5 235px);
-      background-size: 180% 210%, 1600px 600px;
+        radial-gradient(ellipse at center, var(--nacre-glint), transparent 24%),
+        repeating-linear-gradient(116deg, var(--nacre-spectrum));
+      background-size: 200% 240%, calc(100% + 470px) calc(100% + 230px);
       background-position: var(--pearl-x, 48%) var(--pearl-y, 45%);
+      background-repeat: no-repeat;
       background-clip: text;
       -webkit-text-fill-color: transparent;
     }
@@ -158,6 +196,17 @@
     inset: -32px auto auto -32px;
     max-width: none;
   }
+}
+
+@keyframes nacre-mist {
+  0% { transform: translate(-12%, 3%); opacity: 0.42; }
+  55% { opacity: 0.9; }
+  100% { transform: translate(11%, -3%); opacity: 0.6; }
+}
+
+@keyframes nacre-snow {
+  from { transform: translate(0, 0); }
+  to { transform: translate(389px, 283px); }
 }
 
 @keyframes nacre-form {
