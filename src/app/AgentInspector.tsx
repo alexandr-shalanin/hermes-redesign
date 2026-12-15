@@ -21,6 +21,7 @@ import { AgentAvatar } from './AgentAvatar'
 import { AutoSizeInput } from './AutoSizeInput'
 import {
   AGENT_SHAPES,
+  agentRoleStyle,
   defaultMascot,
   randomMascot,
 } from './agentLook'
@@ -173,6 +174,7 @@ export function AgentInspector({
               name={agent.name}
               onSave={(name) => update({ name })}
             />
+            <RoleEditor key={agent.id} agent={agent} onSave={role => update({ role })} />
 
             <div className="agent-tabs" role="tablist" aria-label="Agent details">
               <button
@@ -248,6 +250,50 @@ export function AgentInspector({
           )
         : null}
     </aside>
+  )
+}
+
+function RoleEditor({ agent, onSave }: { agent: Agent; onSave: (role: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const style = agentRoleStyle(agent.mascot.color)
+  if (draft === null) {
+    return (
+      <button
+        type="button"
+        className="agent-edit-role"
+        aria-label="Edit agent role"
+        title={agent.role || 'Add role'}
+        style={agent.role ? style : undefined}
+        onClick={() => setDraft(agent.role)}
+      >
+        <span>{agent.role || 'Add role'}</span>
+        <Pencil size={12} />
+      </button>
+    )
+  }
+  return (
+    <AutoSizeInput
+      className="agent-role-input"
+      aria-label="Agent role"
+      placeholder="Agent role"
+      autoFocus
+      value={draft}
+      inputStyle={draft.trim() ? style : undefined}
+      onFocus={event => event.currentTarget.select()}
+      onChange={event => setDraft(event.target.value)}
+      onBlur={() => {
+        if (draft.trim() !== agent.role) onSave(draft.trim())
+        setDraft(null)
+      }}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing) return
+        if (event.key === 'Enter') event.currentTarget.blur()
+        if (event.key === 'Escape') {
+          event.stopPropagation()
+          setDraft(null)
+        }
+      }}
+    />
   )
 }
 

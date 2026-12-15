@@ -1,10 +1,11 @@
-import { isValidElement } from 'react'
+import { isValidElement, useContext, useEffect, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import type { Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { CodeBlock } from '../ui/Chat'
-import { responseReveal } from './responseReveal'
+import { responseReveal, waveReveal } from './responseReveal'
+import { CustomThemeContext } from '../lib/customThemes'
 
 function renderCode(children: ReactNode, streaming: boolean) {
   if (!isValidElement<{ className?: string; children?: ReactNode }>(children)) {
@@ -68,14 +69,31 @@ const streamingComponents: Components = {
   pre: ({ children }) => renderCode(children, true),
 }
 
-export default function ChatMarkdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
+interface ChatMarkdownProps {
+  text: string
+  streaming?: boolean
+  arriving?: boolean
+}
+
+export default function ChatMarkdown({ text, streaming = false, arriving = false }: ChatMarkdownProps) {
+  const theme = useContext(CustomThemeContext)
+  const [wave, setWave] = useState(() =>
+    (streaming || arriving) && theme === 'north-atlantic'
+      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
+  // Keep the last letters mounted as the live reply becomes a saved message.
+  useEffect(() => {
+    if (!wave || streaming) return
+    const timer = window.setTimeout(() => setWave(false), 1300)
+    return () => window.clearTimeout(timer)
+  }, [streaming, wave])
   return (
     <div className="chats-markdown" data-reveal={streaming || undefined}>
       <Markdown
         skipHtml
         components={streaming ? streamingComponents : components}
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={streaming ? [responseReveal] : undefined}
+        rehypePlugins={wave ? [waveReveal] : streaming ? [responseReveal] : undefined}
       >
         {text}
       </Markdown>

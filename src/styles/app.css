@@ -1331,6 +1331,7 @@ textarea.settings-yaml {
 }
 
 .agent-item-main {
+  container: agent-row / inline-size;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1957,7 +1958,51 @@ textarea.settings-yaml {
   white-space: nowrap;
 }
 
+:root { --agent-role-ink: #000; }
+[data-theme="light"] { --agent-role-ink: #fff; }
+
+.agent-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.agent-role {
+  flex: none;
+  max-width: 57%;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font: 650 0.6875rem/1.26 var(--font-ui);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+@container agent-row (max-width: 150px) {
+  .agent-heading { gap: 4px; }
+  .agent-role {
+    font-size: 0.625rem;
+    padding-inline: 4px;
+  }
+}
+
+.agent-role,
+.agent-edit-role span,
+.agent-menu .chat-menu-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.agent-menu {
+  max-height: calc(var(--app-vh) - 16px);
+  overflow-y: auto;
+  z-index: 90;
+}
+
 .agent-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   overflow: hidden;
   color: var(--text-3);
   font-size: 0.8125rem;
@@ -1971,12 +2016,20 @@ textarea.settings-yaml {
 }
 
 .agent-line-text {
+  min-width: 0;
   display: inline-block;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   animation: agent-status-in 220ms var(--ease) both;
+}
+
+.agent-pin {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-2);
+  transform: rotate(30deg);
 }
 
 @media (forced-colors: none) {
@@ -2091,15 +2144,19 @@ textarea.settings-yaml {
 }
 
 .agent-create-name {
-  max-width: 100%;
-  font-size: 1.25rem;
-  font-weight: 600;
-  line-height: 1.625rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  width: min(100%, 340px);
+  gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 550;
 }
 
 .agent-create-name input {
+  width: 100%;
+  min-width: 0;
   height: 44px;
-  padding: 0 18px;
+  padding: 0 10px;
   border: 0;
   border-radius: 12px;
   background: var(--surface-2);
@@ -2110,10 +2167,30 @@ textarea.settings-yaml {
   box-shadow: none;
 }
 
-.agent-create-name input:focus,
+.agent-edit-role,
+.agent-role-input input {
+  padding: 4px 12px;
+  min-height: 28px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  text-align: center;
+}
+
+.agent-edit-role,
+.agent-role-input {
+  font: 600 0.8125rem/1.25 var(--font-ui);
+  max-width: 100%;
+}
+
+.agent-edit-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
 .agent-create-name input:focus-visible {
-  outline: none;
-  box-shadow: none;
+  box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
 .agent-create-shapes,

@@ -7,11 +7,11 @@ import { DEFAULT_EYE_GEOMETRY } from '../mascot/engine/eye-geometry'
 import { SHAPE_LABELS } from '../mascot/mascot-catalog'
 import type { ShapeId } from '../mascot/engine/bot-types'
 import type { MascotLook } from '../mascot/mascot-types'
-import { AGENT_SHAPES } from './agentLook'
-import { AutoSizeInput } from './AutoSizeInput'
+import { AGENT_SHAPES, agentRoleStyle } from './agentLook'
 
 export interface CreateAgentInput {
   name: string
+  role: string
   mascot: MascotLook
 }
 
@@ -20,12 +20,13 @@ interface AgentCreateDialogProps {
   onCreate: (input: CreateAgentInput) => void
 }
 
-/** Compact version of the Maskot studio: name, silhouette, color. */
+/** Compact editor for agent identity and appearance. */
 export function AgentCreateDialog({
   onClose,
   onCreate,
 }: AgentCreateDialogProps) {
   const [name, setName] = useState('')
+  const [role, setRole] = useState('')
   const [shape, setShape] = useState<ShapeId>('cercle')
   const [color, setColor] = useState('#e152b0')
   const [closing, setClosing] = useState(false)
@@ -64,7 +65,7 @@ export function AgentCreateDialog({
 
   function submit() {
     if (!canCreate || closing) return
-    const input = { name: name.trim(), mascot: look }
+    const input = { name: name.trim(), role: role.trim(), mascot: look }
     setClosing(true)
     closeTimer.current = window.setTimeout(() => onCreate(input), 180)
   }
@@ -101,22 +102,24 @@ export function AgentCreateDialog({
             <AgentPortrait look={look} size={132} followZone=".agent-create" label="New agent" />
           </div>
 
-          <AutoSizeInput
-            className="agent-create-name"
-            placeholder="Name your agent"
-            aria-label="Agent name"
-            autoFocus
-            minWidth={96}
-            maxWidth={300}
-            padding={36}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && canCreate) {
-                submit()
-              }
-            }}
-          />
+          <div className="agent-create-name" onKeyDown={event => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) submit()
+          }}>
+            <input
+              placeholder="Agent name"
+              aria-label="Agent name"
+              autoFocus
+              value={name}
+              onChange={event => setName(event.target.value)}
+            />
+            <input
+              placeholder="Role (optional)"
+              aria-label="Agent role"
+              value={role}
+              style={role.trim() ? agentRoleStyle(color) : undefined}
+              onChange={event => setRole(event.target.value)}
+            />
+          </div>
 
           <div
             className="agent-create-shapes"

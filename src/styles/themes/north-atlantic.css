@@ -1,0 +1,176 @@
+:is([data-custom-theme="north-atlantic"], [data-preview-theme="north-atlantic"]) {
+  --atlantic-shore: url("../../assets/themes/north-atlantic.jpg");
+  --atlantic-veil: linear-gradient(175deg, #041320bd, #081d304d 48%, #04121ec7);
+  --atlantic-mist: rgb(195 230 246 / 17%);
+  --atlantic-glass: rgb(9 26 39 / 78%);
+  --atlantic-rail: rgb(7 21 32 / 87%);
+  --atlantic-spray: #81b3ee;
+  --atlantic-glint: #c1eaff;
+  --bg: #0c1a25;
+  --bg-elevated: #102331;
+  --surface-1: #152938;
+  --surface-2: #213c4e;
+  --surface-3: #2e5365;
+  --border: rgb(187 223 239 / 16%);
+  --border-strong: rgb(187 223 239 / 30%);
+  --border-emphasis: rgb(187 223 239 / 50%);
+  --text-1: #f0f8ff;
+  --text-2: #d3e4ef;
+  --text-3: #abc5d5;
+  --text-4: #85a4b9;
+  --inverse-bg: #a4e0e5;
+  --inverse-text: #0b2531;
+  --focus-ring: #91d0de;
+  --focus-halo: rgb(145 208 222 / 20%);
+  --pill-bg: var(--atlantic-rail);
+  --bubble-assistant: rgb(8 24 38 / 84%);
+  --bubble-user: rgb(32 74 94 / 94%);
+  --bubble-user-text: var(--text-1);
+  --font-ui: "Manrope Variable", var(--font-ui-default);
+  --font-message: "Jost Variable", var(--font-message-default);
+  --weight-message: 460;
+}
+
+[data-theme="light"][data-custom-theme="north-atlantic"],
+[data-theme="light"] [data-preview-theme="north-atlantic"] {
+  --atlantic-veil: linear-gradient(175deg, #e1eef6d6, #ebf7ff59 52%, #d8eaf5c9);
+  --atlantic-mist: rgb(245 252 255 / 33%);
+  --atlantic-glass: rgb(242 249 253 / 84%);
+  --atlantic-rail: rgb(229 242 248 / 92%);
+  --atlantic-spray: #3274b1;
+  --atlantic-glint: #105570;
+  --bg: #e7f1f6;
+  --bg-elevated: #f5fbff;
+  --surface-1: #f2f8fb;
+  --surface-2: #ddeaf2;
+  --surface-3: #c4deea;
+  --border: rgb(19 63 85 / 16%);
+  --border-strong: rgb(19 63 85 / 29%);
+  --border-emphasis: rgb(19 63 85 / 44%);
+  --text-1: #102939;
+  --text-2: #254759;
+  --text-3: #3e6073;
+  --text-4: #527182;
+  --inverse-bg: #17586a;
+  --inverse-text: #f2fbff;
+  --focus-ring: #246985;
+  --bubble-assistant: rgb(244 250 255 / 92%);
+  --bubble-user: rgb(204 232 243 / 95%);
+}
+
+.appearance-theme-sample[data-preview-theme="north-atlantic"] {
+  aspect-ratio: 16 / 9;
+  background: var(--atlantic-veil), var(--atlantic-shore) center / cover;
+  font-family: var(--font-message);
+}
+
+[data-custom-theme="north-atlantic"] {
+  .app-shell {
+    isolation: isolate;
+    background: var(--atlantic-veil), var(--atlantic-shore) 52% center / cover, var(--bg);
+  }
+
+  .app-main {
+    background: transparent;
+  }
+
+  .settings-view {
+    background: color-mix(in srgb, var(--atlantic-rail) 60%, transparent);
+  }
+
+  :is(.app-sidebar, .agent-panel, .glass, .chat-workspace) {
+    background-color: var(--atlantic-rail);
+    backdrop-filter: blur(18px);
+  }
+
+  :is(.chat-head, .settings-head, .settings-card, .composer, .chats-run-status, .agent-status-line) {
+    background-color: var(--atlantic-glass);
+    backdrop-filter: blur(14px);
+  }
+
+  :is(.composer, .app-sidebar, .agent-panel, .chat-head) {
+    border-color: var(--border);
+  }
+
+  .composer:focus-within {
+    border-color: var(--focus-ring);
+    box-shadow: 0 0 0 3px var(--focus-halo);
+  }
+
+  .chats-thread .msg-assistant {
+    width: fit-content;
+    max-width: min(100%, 700px);
+    padding: 14px 18px;
+    border-radius: 6px 21px 21px 21px;
+    background: var(--bubble-assistant);
+  }
+
+  .chats-thread .msg-user {
+    background: var(--bubble-user);
+  }
+
+  .chats-thread :is(.msg-user, .msg-assistant),
+  .agent-screen-chat .msg-assistant .msg-blocks {
+    border: 1px solid var(--border);
+    backdrop-filter: blur(10px);
+  }
+
+  :is(.chats-markdown, .msg-user .t-body, .composer-input),
+  .agent-screen-chat .chat-thread .msg-assistant .msg-blocks p {
+    font: var(--weight-message) 1rem/1.53 var(--font-message);
+  }
+
+  :is(.agent-status-line, .chats-working-turn > .chats-run-status) {
+    width: fit-content;
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+  }
+
+  .msg-assistant .chats-run-status {
+    background: transparent;
+    backdrop-filter: none;
+  }
+
+  :is(.chats-empty h2, .chat-hint) {
+    color: var(--text-1);
+    text-shadow: 0 1px 5px var(--bg), 0 0 16px var(--bg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-custom-theme="north-atlantic"] {
+    .app-shell::before {
+      content: "";
+      position: absolute;
+      inset: 0 -18%;
+      pointer-events: none;
+      z-index: -1;
+      background:
+        radial-gradient(ellipse 42% 14% at 37% 40%, var(--atlantic-mist), transparent),
+        radial-gradient(ellipse 25% 12% at 61% 65%, var(--atlantic-mist), transparent);
+      animation: atlantic-mist 24s ease-in-out infinite alternate;
+    }
+
+    .atlantic-letter {
+      position: relative;
+      animation: atlantic-rise 480ms cubic-bezier(0.2, 0.6, 0.3, 1) var(--wave-delay) both;
+    }
+
+    .chats-markdown .reveal-line {
+      animation: atlantic-rise 420ms ease-out both;
+    }
+  }
+}
+
+@keyframes atlantic-mist {
+  from { transform: translateX(-10%); opacity: 0.4; }
+  to { transform: translateX(10%); opacity: 0.95; }
+}
+
+@keyframes atlantic-rise {
+  from { opacity: 0; top: 0.52em; color: var(--atlantic-spray); filter: blur(2px); }
+  45% { opacity: 0.8; top: 0.09em; color: var(--atlantic-spray); filter: blur(0.4px); }
+  72% { opacity: 1; top: -0.035em; color: var(--atlantic-glint); filter: none; }
+  to { opacity: 1; top: 0; color: inherit; filter: none; }
+}

@@ -19,10 +19,10 @@ import type { Agent, ChatMessage, ChatModel, MessageQuote, MessageReaction, Mode
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 
-function ReplyText({ text }: { text: string }) {
+function ReplyText({ text, arriving }: { text: string; arriving: boolean }) {
   return (
     <Suspense fallback={<div className="chats-markdown chats-markdown-fallback">{text}</div>}>
-      <ChatMarkdown text={text} />
+      <ChatMarkdown text={text} arriving={arriving} />
     </Suspense>
   )
 }
@@ -67,6 +67,7 @@ export function ChatView({
   onStop,
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  const [openedAt] = useState(() => performance.now())
   const assistantName = agent?.name ?? 'Hermes'
   const [draft, setDraft] = useState('')
   const [attachments, setAttachments] = useState<File[]>([])
@@ -185,7 +186,7 @@ export function ChatView({
                   >
                     {content.map((block, index) => {
                       if (block.kind === 'text') {
-                        return <ReplyText key={index} text={block.text} />
+                        return <ReplyText key={index} text={block.text} arriving={(message.receivedAt ?? 0) > openedAt} />
                       }
                       return (
                         <CodeBlock

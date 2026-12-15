@@ -72,6 +72,13 @@ function contrastRatio(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05)
 }
 
+export function agentRoleStyle(color: string) {
+  const ink = color === AGENT_MONO_COLOR
+    ? 'var(--agent-role-ink)'
+    : contrastRatio(color, '#000000') >= contrastRatio(color, '#ffffff') ? '#000' : '#fff'
+  return { backgroundColor: color, color: ink }
+}
+
 /**
  * Picks near-black or white text by contrast. Checked against every palette
  * colour: each pairing clears 4.5:1, including white on blue and ink on amber.

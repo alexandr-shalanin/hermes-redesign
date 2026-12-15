@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { getUiScale } from '../lib/useAppearance'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import {
@@ -6,11 +7,14 @@ import {
   Eye,
   EyeOff,
   Pencil,
+  Pin,
+  PinOff,
   Plus,
   Search,
   Trash2,
 } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
+import { agentRoleStyle } from './agentLook'
 import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentActivity } from './agentStatus'
 import type { Agent } from './data'
@@ -23,6 +27,7 @@ interface AgentsSidebarProps {
   selectedAgentId: string
   onSelectAgent: (id: string) => void
   onEditAgent: (id: string) => void
+  onTogglePinned: (agent: Agent) => void
   onToggleHidden: (id: string) => void
   onRequestDeleteAgent: (agent: Agent) => void
   onCreateAgent: () => void
@@ -34,8 +39,6 @@ interface MenuState {
   left: number
 }
 
-const MENU_WIDTH = 212
-
 export function AgentsSidebar({
   open,
   agents,
@@ -44,6 +47,7 @@ export function AgentsSidebar({
   selectedAgentId,
   onSelectAgent,
   onEditAgent,
+  onTogglePinned,
   onToggleHidden,
   onRequestDeleteAgent,
   onCreateAgent,
@@ -51,6 +55,15 @@ export function AgentsSidebar({
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [hiddenOpen, setHiddenOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const node = menuRef.current
+    if (!node || !menu) return
+    const scale = getUiScale()
+    node.style.left = `${Math.max(8, Math.min(menu.left, window.innerWidth / scale - node.offsetWidth - 8))}px`
+    node.style.top = `${Math.max(8, Math.min(menu.top, window.innerHeight / scale - node.offsetHeight - 8))}px`
+  }, [menu])
 
   useEffect(() => {
     if (!menu) return
@@ -61,10 +74,14 @@ export function AgentsSidebar({
     }
 
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setMenu(null)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setMenu(null)
+      }
     }
 
-    function onMove() {
+    function onMove(event: Event) {
+      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return
       setMenu(null)
     }
 
@@ -88,6 +105,7 @@ export function AgentsSidebar({
     (previews[agent.id] ?? '').toLowerCase().includes(q)
 
   const visible = agents.filter((agent) => !agent.hidden && matches(agent))
+    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
   const hidden = agents.filter((agent) => agent.hidden && matches(agent))
   const hiddenCount = agents.filter((agent) => agent.hidden).length
   const hiddenExpanded = hiddenOpen || Boolean(q)
@@ -106,12 +124,7 @@ export function AgentsSidebar({
     const keyboard = event.clientX === 0 && event.clientY === 0
     const x = keyboard ? rect.left / scale + 36 : event.clientX / scale
     const y = keyboard ? rect.top / scale + 18 : event.clientY / scale
-    const left = Math.max(
-      8,
-      Math.min(x, window.innerWidth / scale - MENU_WIDTH - 8),
-    )
-    const top = Math.max(8, Math.min(y, window.innerHeight / scale - 212))
-    setMenu({ agent, top, left })
+    setMenu({ agent, top: y, left: x })
   }
 
   function renderAgent(agent: Agent) {
@@ -137,7 +150,14 @@ export function AgentsSidebar({
             followCursor={working ? undefined : 'row'}
           />
           <span className="agent-item-main">
-            <span className="agent-name">{agent.name}</span>
+            <span className="agent-heading">
+              <span className="agent-name" title={agent.name}>{agent.name}</span>
+              {agent.role && (
+                <span className="agent-role" title={agent.role} style={agentRoleStyle(agent.mascot.color)}>
+                  {agent.role}
+                </span>
+              )}
+            </span>
             <span className={`agent-line${working ? ' is-status is-live' : ''}`}>
               <span
                 className="agent-line-text"
@@ -145,6 +165,7 @@ export function AgentsSidebar({
               >
                 {working ? AGENT_STATUS[status].label : previews[agent.id]}
               </span>
+              {agent.pinned && <Pin className="agent-pin" size={12} aria-label="Pinned" />}
             </span>
           </span>
         </button>
@@ -220,12 +241,12 @@ export function AgentsSidebar({
       </div>
 
 
-      {menu ? (
+      {menu ? createPortal(
         <div
+          ref={menuRef}
           className="glass menu chat-menu agent-menu"
           role="menu"
           aria-label={`Actions for ${menu.agent.name}`}
-          style={{ left: menu.left, top: menu.top }}
         >
           <div className="t-eyebrow menu-label chat-menu-title">
             {menu.agent.name}
@@ -241,6 +262,18 @@ export function AgentsSidebar({
           >
             <Pencil size={15} strokeWidth={1.5} />
             Edit agent
+          </button>
+          <button
+            type="button"
+            className="menu-item"
+            role="menuitem"
+            onClick={() => {
+              setMenu(null)
+              onTogglePinned(menu.agent)
+            }}
+          >
+            {menu.agent.pinned ? <PinOff size={15} /> : <Pin size={15} />}
+            {menu.agent.pinned ? 'Unpin agent' : 'Pin agent'}
           </button>
           <button
             type="button"
@@ -285,7 +318,8 @@ export function AgentsSidebar({
             <Trash2 size={15} strokeWidth={1.5} />
             Delete agent
           </button>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </aside>
   )

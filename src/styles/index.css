@@ -13,6 +13,7 @@
 @import "./themes/violet-veil.css";
 @import "./themes/endgame.css";
 @import "./themes/ivory.css";
+@import "./themes/north-atlantic.css";
 
 /* Map design tokens into Tailwind utilities (bg-s1, text-t2, rounded-lg…). */
 @theme inline {

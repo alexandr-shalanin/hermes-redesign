@@ -31,6 +31,7 @@ import { isWorking, statusForTool } from './agentStatus'
 import type { AgentActivity, AgentStatus } from './agentStatus'
 import type { MessageSegment } from './chatGroups'
 import { AGENT_COLORS, defaultMascot } from './agentLook'
+import { CustomThemeContext } from '../lib/customThemes'
 import { displayModelName } from '../lib/models'
 import { SettingsView } from './SettingsView'
 import { SidebarResizeHandle, useSidebarWidth } from './SidebarResizeHandle'
@@ -105,6 +106,7 @@ interface AgentOverride {
   tagline?: string
   greeting?: string
   hidden?: boolean
+  pinned?: boolean
   avatar?: string | null
   mascot?: Agent['mascot']
 }
@@ -127,6 +129,7 @@ function readAgentOverrides(): Record<string, AgentOverride> {
       if (typeof source.tagline === 'string') override.tagline = source.tagline
       if (typeof source.greeting === 'string') override.greeting = source.greeting
       if (typeof source.hidden === 'boolean') override.hidden = source.hidden
+      if (typeof source.pinned === 'boolean') override.pinned = source.pinned
       if (typeof source.avatar === 'string') override.avatar = source.avatar
       else if (source.avatar === null) override.avatar = null
       if (source.mascot && typeof source.mascot === 'object') {
@@ -161,6 +164,7 @@ function applyAgentOverrides(
     if (typeof override.tagline === 'string') next.tagline = override.tagline
     if (typeof override.greeting === 'string') next.greeting = override.greeting
     if (typeof override.hidden === 'boolean') next.hidden = override.hidden
+    if (typeof override.pinned === 'boolean') next.pinned = override.pinned
     if (override.avatar === null) next.avatar = undefined
     else if (typeof override.avatar === 'string') next.avatar = override.avatar
     if (override.mascot) next.mascot = override.mascot
@@ -176,6 +180,7 @@ function rememberAgentOverride(id: string, patch: Partial<Agent>) {
   if (typeof patch.tagline === 'string') next.tagline = patch.tagline
   if (typeof patch.greeting === 'string') next.greeting = patch.greeting
   if (typeof patch.hidden === 'boolean') next.hidden = patch.hidden
+  if (typeof patch.pinned === 'boolean') next.pinned = patch.pinned
   if ('avatar' in patch) {
     next.avatar = typeof patch.avatar === 'string' ? patch.avatar : null
   }
@@ -227,10 +232,11 @@ function writeLocalAgents(agents: Agent[]) {
 
 /** Base roster plus agents the user created locally. */
 function storedAgents() {
-  return applyAgentOverrides(
-    [...AGENTS, ...readLocalAgents()],
-    readAgentOverrides(),
+  // Older versions automatically gave every new agent the same placeholder role.
+  const local = readLocalAgents().map(agent =>
+    typeof agent.role !== 'string' || agent.role === 'Custom agent' ? { ...agent, role: '' } : agent,
   )
+  return applyAgentOverrides([...AGENTS, ...local], readAgentOverrides())
 }
 
 function readLastTab(): 'chats' | 'agents' | null {
@@ -1107,6 +1113,7 @@ export function Workbench() {
 
     const reply: ChatMessage = {
       id: turn.replyId,
+      receivedAt: performance.now(),
       role: 'assistant',
       time: nowTime(),
       blocks,
@@ -1332,7 +1339,7 @@ export function Workbench() {
       .map((profile) => ({
         id: profile.name,
         name: agentDisplayName(profile.name, profile.display_name),
-        role: 'Server agent',
+        role: '',
         tagline: profile.description?.trim() || `Hermes profile · ${profile.name}`,
         greeting:
           profile.description?.trim() ||
@@ -1352,6 +1359,8 @@ export function Workbench() {
           ? {
               ...agent,
               hidden: existing.hidden,
+              pinned: existing.pinned,
+              role: existing.role,
               avatar: existing.avatar,
               mascot: existing.mascot,
             }
@@ -1967,7 +1976,7 @@ export function Workbench() {
     const agent: Agent = {
       id,
       name: input.name,
-      role: 'Custom agent',
+      role: input.role,
       tagline: 'A fresh agent, ready for a task.',
       greeting: 'A fresh agent, ready for a task.',
       local: true,
@@ -1976,6 +1985,7 @@ export function Workbench() {
     }
     setAgents((current) => [...current, agent])
     writeLocalAgents([...agents, agent])
+    if (agent.role) rememberAgentOverride(id, { role: agent.role })
     setAgentActivity((current) => ({ ...current, [id]: { status: 'idle' } }))
     setSelectedAgentId(id)
     setCreatingAgent(false)
@@ -3054,6 +3064,7 @@ export function Workbench() {
     const timer = window.setTimeout(() => {
       const reply: ChatMessage = {
         id: key + '-a-' + Date.now(),
+        receivedAt: performance.now(),
         role: 'assistant',
         time: nowTime(),
         blocks: [
@@ -3243,6 +3254,7 @@ export function Workbench() {
           selectedAgentId={activeAgent.id}
           onSelectAgent={selectAgent}
           onEditAgent={editAgentFromSidebar}
+          onTogglePinned={agent => updateAgent(agent.id, { pinned: !agent.pinned })}
           onToggleHidden={toggleAgentHidden}
           onRequestDeleteAgent={setDeleteAgentTarget}
           onCreateAgent={() => setCreatingAgent(true)}
@@ -3260,6 +3272,7 @@ export function Workbench() {
         aria-hidden="true"
       />
 
+      <CustomThemeContext.Provider value={appearance.customTheme}>
       <main
         key={tab}
         className={`app-main${tab === 'chats' ? ' chats-main' : ''}${
@@ -3406,6 +3419,7 @@ export function Workbench() {
           </div>
         )}
       </main>
+      </CustomThemeContext.Provider>
 
       {tab === 'chats' ? (
         <ChatWorkspace
