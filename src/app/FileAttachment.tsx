@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, FileText, X } from 'lucide-react'
 import type { ChatAttachment } from './data'
@@ -6,6 +6,74 @@ import type { ChatAttachment } from './data'
 const TEXT_NAME = /\.(?:txt|md|markdown|json|jsonc|csv|tsv|ts|tsx|js|jsx|mjs|cjs|css|scss|html|xml|ya?ml|py|rs|go|java|c|h|cpp|hpp|toml|log|sh|ps1|rb|php|sql|svg)$/i
 
 type PreviewKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'file'
+
+interface SharedObjectUrl {
+  url: string
+  refs: number
+  timer: number
+}
+
+const OBJECT_URL_LINGER_MS = 1500
+const sharedObjectUrls = new Map<string, SharedObjectUrl>()
+
+/** Stable identity for a picked file, used to share one object URL between
+ *  renders and remounts instead of revoking and recreating it on every pass. */
+function objectUrlKey(file: File) {
+  return `${file.name}:${file.size}:${file.lastModified}:${file.type}`
+}
+
+function scheduleObjectUrlRevoke(key: string) {
+  const entry = sharedObjectUrls.get(key)
+  if (!entry || entry.refs > 0) return
+  if (entry.timer) window.clearTimeout(entry.timer)
+  entry.timer = window.setTimeout(() => {
+    const current = sharedObjectUrls.get(key)
+    if (!current || current.refs > 0) return
+    URL.revokeObjectURL(current.url)
+    sharedObjectUrls.delete(key)
+  }, OBJECT_URL_LINGER_MS)
+}
+
+function useFileUrl(file: File | undefined, enabled: boolean) {
+  const key = file && enabled ? objectUrlKey(file) : undefined
+  const url = useMemo(() => {
+    if (!file || !key) return undefined
+    let entry = sharedObjectUrls.get(key)
+    if (!entry) {
+      try {
+        entry = { url: URL.createObjectURL(file), refs: 0, timer: 0 }
+      } catch {
+        return undefined
+      }
+      sharedObjectUrls.set(key, entry)
+    }
+    if (entry.timer) {
+      window.clearTimeout(entry.timer)
+      entry.timer = 0
+    }
+    scheduleObjectUrlRevoke(key)
+    return entry.url
+  }, [file, key])
+
+  useEffect(() => {
+    if (!key || !url) return
+    const entry = sharedObjectUrls.get(key)
+    if (!entry) return
+    if (entry.timer) {
+      window.clearTimeout(entry.timer)
+      entry.timer = 0
+    }
+    entry.refs += 1
+    return () => {
+      const current = sharedObjectUrls.get(key)
+      if (!current) return
+      current.refs = Math.max(0, current.refs - 1)
+      if (current.refs === 0) scheduleObjectUrlRevoke(key)
+    }
+  }, [key, url])
+
+  return url
+}
 
 function previewKind(name: string, type: string): PreviewKind {
   if (type.startsWith('image/') || /\.(?:png|jpe?g|gif|webp|bmp|avif|svg)$/i.test(name)) return 'image'
@@ -112,18 +180,13 @@ export function AttachmentPreview({
 
 function AttachmentPreviewBody({ item }: { item: ChatAttachment }) {
   const kind = previewKind(item.name, item.type)
-  const [url, setUrl] = useState<string>()
+  const url = useFileUrl(
+    item.file,
+    kind === 'image' || kind === 'video' || kind === 'audio' || kind === 'pdf',
+  )
   const [text, setText] = useState<string>()
   const [note, setNote] = useState('')
   const size = formatFileSize(item.size)
-
-  useEffect(() => {
-    const file = item.file
-    if (!file) return
-    const next = URL.createObjectURL(file)
-    setUrl(next)
-    return () => URL.revokeObjectURL(next)
-  }, [item.file])
 
   useEffect(() => {
     if (kind !== 'text' || !item.file) return
@@ -174,16 +237,8 @@ function AttachmentChip({
   onRemove?: () => void
   onOpen?: (item: ChatAttachment) => void
 }) {
-  const [url, setUrl] = useState<string>()
   const kind = previewKind(item.name, item.type)
-
-  useEffect(() => {
-    const file = item.file
-    if (!file || kind !== 'image') return
-    const next = URL.createObjectURL(file)
-    setUrl(next)
-    return () => URL.revokeObjectURL(next)
-  }, [item.file, kind])
+  const url = useFileUrl(item.file, kind === 'image')
 
   const size = formatFileSize(item.size)
   const kindLabel = kind === 'pdf' ? 'PDF' : kind === 'file' ? (item.type || 'File') : kind[0].toUpperCase() + kind.slice(1)
@@ -259,20 +314,12 @@ export function ImageLightbox({
   item: ChatAttachment
   onClose: () => void
 }) {
-  const [url, setUrl] = useState<string>()
+  const url = useFileUrl(item.file, true)
   const [closing, setClosing] = useState(false)
   const closeTimer = useRef(0)
   const closingRef = useRef(false)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
-
-  useEffect(() => {
-    const file = item.file
-    if (!file) return
-    const next = URL.createObjectURL(file)
-    setUrl(next)
-    return () => URL.revokeObjectURL(next)
-  }, [item.file])
 
   const close = useCallback(() => {
     if (closingRef.current) return

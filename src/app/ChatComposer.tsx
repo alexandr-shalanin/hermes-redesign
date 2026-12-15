@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUp, Check, ChevronDown, Mic, Paperclip, Reply, Square, Workflow, X } from 'lucide-react'
 import { AttachmentChips } from './FileAttachment'
 import { useChatDictation } from './useChatDictation'
@@ -325,6 +325,17 @@ export function ChatComposer({
     inputRef.current?.focus()
   }
 
+  const attachmentItems = useMemo(
+    () =>
+      attachments.map((file) => ({
+        name: file.name,
+        type: file.type,
+        size: file.size,
+        file,
+      })),
+    [attachments],
+  )
+
   const canSend = !blocked && !pending && !changingModel && voice.state === 'idle'
     && Boolean(value.trim() || attachments.length)
   const voiceLabel = voice.state === 'listening' ? 'Finish dictation' : 'Dictate message'
@@ -384,12 +395,7 @@ export function ChatComposer({
       ) : null}
       {showAttachments ? (
         <AttachmentChips
-          items={attachments.map((file) => ({
-            name: file.name,
-            type: file.type,
-            size: file.size,
-            file,
-          }))}
+          items={attachmentItems}
           onRemove={(index) => {
             onFilesChange(attachments.filter((_, position) => position !== index))
             setFileError('')
