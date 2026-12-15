@@ -13,13 +13,14 @@ export interface AgentPose {
   eyeHeight: number
   asymmetry: number
   eyeTilt: number
+  wave: number
 }
 
 export type PortraitMotion = 'idle' | 'work' | 'done' | 'error' | 'offline'
 
 const front: AgentPose = {
   yaw: 0, pitch: 0, roll: 0, x: 0, y: 0,
-  width: 1, height: 1, eyeWidth: 0.26, eyeHeight: 0.55, asymmetry: 0, eyeTilt: 0,
+  width: 1, height: 1, eyeWidth: 0.26, eyeHeight: 0.55, asymmetry: 0, eyeTilt: 0, wave: 0,
 }
 
 export const restPose: AgentPose = { ...front, yaw: 30, pitch: -26, roll: -14 }
@@ -55,6 +56,7 @@ export function mixPose(a: AgentPose, b: AgentPose, t: number): AgentPose {
     eyeHeight: lerp(a.eyeHeight, b.eyeHeight, t),
     asymmetry: lerp(a.asymmetry, b.asymmetry, t),
     eyeTilt: lerp(a.eyeTilt, b.eyeTilt, t),
+    wave: lerp(a.wave, b.wave, t),
   }
 }
 
@@ -131,13 +133,15 @@ function sample(seconds: number) {
   // Enter once from the resting angle. Subsequent loops meet at the dip.
   const entry = 0.18
   if (seconds < entry) return mixPose(restPose, dip, 1 - (1 - seconds / entry) ** 3)
-  const time = (seconds - entry) % work[work.length - 1][0]
+  const duration = work[work.length - 1][0]
+  const time = (seconds - entry) % duration
   const index = work.findIndex(([at]) => at > time)
   const [start, a] = work[index - 1]
   const [end, b, swinging] = work[index]
   const t = clamp((time - start) / (end - start))
   const eased = t * t * (3 - 2 * t)
-  return swinging ? swing(lerp(a.roll, b.roll, eased)) : mixPose(a, b, eased)
+  const pose = swinging ? swing(lerp(a.roll, b.roll, eased)) : mixPose(a, b, eased)
+  return { ...pose, wave: Math.sin(2 * Math.PI * 10 * time / duration) }
 }
 
 export function motionPose(motion: PortraitMotion, seconds: number): AgentPose {

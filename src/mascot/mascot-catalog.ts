@@ -53,7 +53,12 @@ export const MOTION_LABELS = Object.fromEntries(
   MOTIONS.map(({ id, label }) => [id, label]),
 ) as Record<MotionId, string>;
 export const SHAPE_LABELS: Record<ShapeId, string> = {
-  cercle: "Bulle",
+  cercle: "Sphere",
+  octopus: "Octopus",
+  fish: "Fish",
+  cube: "Cube",
+  hydrant: "Fire hydrant",
+  cat: "Cat",
   galet: "Galet",
   squircle: "Coussin",
   capsule: "Mochi",
@@ -72,7 +77,7 @@ export const SHAPE_LABELS: Record<ShapeId, string> = {
   nonagone: "Nonagone",
   decagone: "Décagone",
   coeur: "Cœur",
-  etoile4: "Étoile douce",
+  etoile4: "Four-point star",
   etoile5: "Astro",
   etoile6: "Cristal",
   etoile8: "Éclat",

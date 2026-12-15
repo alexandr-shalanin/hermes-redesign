@@ -2,15 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { AgentPortrait } from './AgentPortrait'
+import { AgentColorPicker } from './AgentColorPicker'
 import { DEFAULT_EYE_GEOMETRY } from '../mascot/engine/eye-geometry'
 import { SHAPE_LABELS } from '../mascot/mascot-catalog'
 import type { ShapeId } from '../mascot/engine/bot-types'
 import type { MascotLook } from '../mascot/mascot-types'
-import {
-  AGENT_SWATCHES,
-  AGENT_SHAPES,
-  agentColorLabel,
-} from './agentLook'
+import { AGENT_SHAPES } from './agentLook'
 import { AutoSizeInput } from './AutoSizeInput'
 
 export interface CreateAgentInput {
@@ -145,23 +142,7 @@ export function AgentCreateDialog({
             ))}
           </div>
 
-          <div
-            className="agent-create-colors"
-            role="group"
-            aria-label="Color"
-          >
-            {AGENT_SWATCHES.map((option) => (
-              <button
-                key={option}
-                type="button"
-                className={`agent-color${color === option ? ' is-selected' : ''}`}
-                style={{ background: option }}
-                aria-label={`Color ${agentColorLabel(option)}`}
-                aria-pressed={color === option}
-                onClick={() => setColor(option)}
-              />
-            ))}
-          </div>
+          <AgentColorPicker color={color} onChange={setColor} />
         </div>
 
         <div className="agent-create-foot">

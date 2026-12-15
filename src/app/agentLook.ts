@@ -3,7 +3,7 @@ import type { ShapeId } from '../mascot/engine/bot-types'
 import type { MascotLook } from '../mascot/mascot-types'
 
 /** The silhouettes offered in the compact agent studio. */
-export const AGENT_SHAPES: ShapeId[] = [
+export const AGENT_SHAPES = [
   'cercle',
   'galet',
   'squircle',
@@ -12,14 +12,17 @@ export const AGENT_SHAPES: ShapeId[] = [
   'hexagone',
   'nuage',
   'goutte',
-  'ovale',
-  'oeuf',
   'coussin',
   'coeur',
   'etoile5',
   'fleur5',
-  'fantome',
-]
+  'etoile4',
+  'octopus',
+  'fish',
+  'cube',
+  'hydrant',
+  'cat',
+] as const satisfies readonly ShapeId[]
 
 /**
  * The mono swatch is not a fixed colour: it resolves to black on the light
@@ -53,6 +56,15 @@ function relativeLuminance(hex: string): number {
     return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4
   })
   return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+}
+
+// Keep the eyes legible when a custom colour approaches the paper or ink.
+export function agentEyeColor(color: string) {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return undefined
+  const light = relativeLuminance(color)
+  if (light < 0.13) return '#fff'
+  if (light > 0.30) return '#1c1c1f'
+  return undefined
 }
 
 function contrastRatio(a: string, b: string): number {

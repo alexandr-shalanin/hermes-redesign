@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MascotSvg } from '../mascot/MascotSvg'
 import type { MascotLook } from '../mascot/mascot-types'
 import { agentModel, mixModel, projectAgent } from './agentModel'
+import { agentEyeColor } from './agentLook'
 import { mixPose, motionPose, pointerPose, restPose } from './agentMotion'
 import type { AgentPose, PortraitMotion } from './agentMotion'
 
@@ -14,6 +15,16 @@ interface AgentPortraitProps {
   thumbnail?: boolean
   label?: string
   className?: string
+}
+
+// Show the star's natural angle and the silhouettes of the smaller limbs.
+const faceOn = pointerPose(0, 0)
+const slightTurn = pointerPose(0.13, -0.13)
+
+function thumbnailPose(shape: MascotLook['shape']) {
+  if (shape === 'etoile4') return faceOn
+  if (['fish', 'cat', 'octopus', 'hydrant'].includes(shape)) return slightTurn
+  return restPose
 }
 
 function useAgentModel(shape: MascotLook['shape'], animate: boolean) {
@@ -56,7 +67,8 @@ export function AgentPortrait({
   const [pose, setPose] = useState(() => motionPose(motion, 0))
   const current = useRef(pose)
   const model = useAgentModel(look.shape, !thumbnail && Boolean(followZone))
-  const frame = useMemo(() => projectAgent(look, pose, model), [look, pose, model])
+  const displayedPose = thumbnail ? thumbnailPose(look.shape) : pose
+  const frame = useMemo(() => projectAgent(look, displayedPose, model), [look, displayedPose, model])
 
   useLayoutEffect(() => {
     const node = root.current
@@ -159,6 +171,7 @@ export function AgentPortrait({
         size={size}
         portrait={!thumbnail}
         color={look.color}
+        eyeColor={agentEyeColor(look.color)}
         blush={look.blush}
         label={label}
       />

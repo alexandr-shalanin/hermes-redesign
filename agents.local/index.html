@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hermes · Движения агента</title>
+    <style>
+      body { overflow:auto !important; }
+      #preview { min-height:100dvh; display:grid; grid-template-columns:minmax(0,1fr); align-content:center; padding:24px; }
+      #preview main { width:min(808px,100%); margin:auto; }
+      #preview header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+      #preview h1 { font-size:21px; font-weight:550; letter-spacing:-.03em; }
+      #preview a, #preview h2 button { display:flex; gap:5px; align-items:center; color:var(--text-2); }
+      #preview a:hover, #preview h2 button:hover { color:var(--text-1); }
+      #preview .hero { display:grid; justify-items:center; gap:12px; padding:6px 0 20px; }
+      #preview .stage { display:grid; place-items:center; }
+      #preview .modes { display:flex; gap:2px; padding:3px; border-radius:12px; background:var(--bg-elevated); }
+      #preview .modes button { font-size:13px; padding:4px 14px; color:var(--text-3); border-radius:9px; }
+      #preview .modes button[aria-pressed=true] { color:var(--text-1); background:var(--surface-3); }
+      #preview .pair, #preview .studio { display:grid; grid-template-columns:1.28fr 1fr; gap:7%; }
+      #preview section { min-width:0; }
+      #preview h2 { font-size:13px; font-weight:450; color:var(--text-3); margin:0 0 10px; display:flex; justify-content:space-between; }
+      #preview h2 span { color:var(--text-2); }
+      #preview .slot { display:flex; align-items:center; min-height:68px; }
+      #preview .agent-item { --mascot-eye: var(--surface-3); }
+      #preview .agent-status-line { --mascot-eye:var(--bg); }
+      #preview .studio { border-top:1px solid var(--border); margin-top:18px; padding-top:20px; }
+      #preview .shapes { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; }
+      #preview .agent-palette { border:0; padding-top:10px; gap:26px; }
+      #preview .agent-shape { cursor:pointer; max-width:66px; }
+      #preview .agent-shape.is-selected { background:var(--surface-2); }
+      @media(max-width:785px) {
+        #preview { padding:18px; }
+        #preview .pair, #preview .studio { gap:22px; grid-template-columns:minmax(0,1.17fr) minmax(0,1fr); }
+        #preview .shapes { gap:3px; }
+        #preview .agent-palette { gap:16px; }
+        #preview .agent-tone { gap:6%; }
+        #preview .agent-tone-fields { gap:9px; }
+        #preview .agent-swatches { gap:5px; }
+      }
+      @media(max-height:680px) and (min-width:560px) {
+        #preview .stage .mascot, #preview .stage svg { width:128px !important; height:128px !important; }
+        #preview .hero { padding:2px 0 10px; gap:7px; }
+        #preview .studio { padding-top:14px; margin-top:12px; }
+        #preview h2 { margin-bottom:6px; }
+      }
+      @media(max-width:559px) {
+        #preview .studio { grid-template-columns:1fr; gap:24px; }
+        #preview .pair { grid-template-columns:1fr 1fr; gap:18px; }
+        #preview { padding:20px 16px; }
+        #preview main { max-width:450px; }
+        #preview h1 { font-size:17px; }
+        #preview a { font-size:12px; }
+      }
+      @media(max-width:420px) {
+        #preview .pair { grid-template-columns:1fr; gap:8px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="preview"></div>
+    <script type="module" src="./preview.tsx"></script>
+  </body>
+</html>
