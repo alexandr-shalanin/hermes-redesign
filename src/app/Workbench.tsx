@@ -62,6 +62,11 @@ import {
   textFromContent,
   transcribeAudio,
 } from '../lib/hermes'
+import {
+  cleanUserMessageText,
+  isHiddenGatewayMessage,
+  isSyntheticUserNotice,
+} from '../lib/gatewayHistory'
 import { deleteProfile as deleteHermesProfile, fetchProfiles } from '../lib/hermesSettings'
 import type { HermesProfile } from '../lib/hermesSettings'
 import { AGENT_PROFILE_NAME, ensureAgentProfile } from '../lib/agentProfile'
@@ -746,9 +751,11 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
   const result: ChatMessage[] = []
 
   for (const message of messages) {
-    const text = textFromContent(message.content).trim()
+    if (isHiddenGatewayMessage(message)) continue
+    const rawText = textFromContent(message.content).trim()
     if (message.role === 'user') {
-      if (!text) continue
+      const text = cleanUserMessageText(message, rawText)
+      if (!text || isSyntheticUserNotice(text)) continue
       result.push({
         id: `u-${message.id}`,
         role: 'user',
@@ -757,6 +764,7 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
       continue
     }
 
+    const text = rawText
     if (message.role === 'assistant') {
       if (!text) continue
       result.push({

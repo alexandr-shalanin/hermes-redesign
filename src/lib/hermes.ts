@@ -73,6 +73,8 @@ export interface HermesHistoryMessage {
   id: number | string
   role: string
   content?: unknown
+  display_kind?: string | null
+  display_metadata?: unknown
   tool_name?: string | null
   tool_call_id?: string | null
   tool_calls?: unknown
