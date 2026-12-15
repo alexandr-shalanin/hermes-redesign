@@ -24,6 +24,12 @@ import { ProjectCreateDialog } from './ProjectCreateDialog'
 import type { CreateProjectInput } from './ProjectCreateDialog'
 import { ChatView } from './ChatView'
 import { ChatsView } from './ChatsView'
+import {
+  approvalKey,
+  approvalResult,
+  parseApprovalPayload,
+} from '../lib/approvals'
+import type { ApprovalChoice, ApprovalPayload, ApprovalRequest } from '../lib/approvals'
 import { toChatAttachments } from './attachments'
 import { BootScreen } from './BootScreen'
 import { ImageLightbox, isImageAttachment } from './FileAttachment'
@@ -76,6 +82,7 @@ import type {
   HermesHistoryMessage,
   HermesModelOptions,
   HermesProjectTree,
+  HermesServerRequest,
   HermesSessionPreview,
   HermesSessionRecord,
 } from '../lib/hermes'
@@ -912,6 +919,7 @@ export function Workbench() {
   const [workspaceFiles, setWorkspaceFiles] = useState<Record<string, WorkspaceFile[]>>({})
   const [workspacePreviews, setWorkspacePreviews] = useState<Record<string, string>>({})
   const [chatTurns, setChatTurns] = useState<Record<string, ChatTurn>>({})
+  const [approvals, setApprovals] = useState<ApprovalRequest[]>([])
   const [historyLoading, setHistoryLoading] = useState<Record<string, boolean>>({})
   const [historyError, setHistoryError] = useState<{ id: string; message: string } | null>(null)
   const [historyAttempt, setHistoryAttempt] = useState(0)
@@ -942,6 +950,7 @@ export function Workbench() {
     readAgentSessionOwners(),
   )
   const eventHandlerRef = useRef<(params: unknown) => void>(() => {})
+  const serverRequestHandlerRef = useRef<(request: HermesServerRequest) => void>(() => {})
   const bootedRef = useRef(false)
 
   useEffect(() => {
@@ -1268,6 +1277,12 @@ export function Workbench() {
       const kept = restoreDraft ? thread.filter((message) => message.id !== turn.userMessage.id) : thread
       return { ...current, [key]: [...kept, ...replies] }
     })
+    setApprovals((current) => {
+      const next = current.filter(
+        (item) => !(item.threadKey === key && item.kind === 'command'),
+      )
+      return next.length === current.length ? current : next
+    })
     turnsRef.current.delete(key)
     setChatTurns((current) => {
       const next = { ...current }
@@ -1322,6 +1337,198 @@ export function Workbench() {
     }
   }
 
+  function threadLocationForRuntime(runtime: string): { chatId: string; threadKey: string } | null {
+    const active = [...turnsRef.current.values()].find((turn) => turn.runtime === runtime)
+    if (active) return { chatId: active.chatId, threadKey: active.threadKey }
+    const chatId = [...runtimeRef.current].find(([, value]) => value === runtime)?.[0]
+    if (!chatId) return null
+    const ownerId =
+      Object.entries(agentSessionOwnersRef.current).find(([sessionId]) => sessionId === chatId)?.[1] ??
+      Object.entries(agentSessionIds).find(([, sessionId]) => sessionId === chatId)?.[0]
+    if (ownerId) return { chatId, threadKey: `agent:${ownerId}` }
+    return { chatId, threadKey: `chat:${chatId}` }
+  }
+
+  function upsertApproval(next: ApprovalRequest) {
+    setApprovals((current) => {
+      const index = current.findIndex(
+        (item) =>
+          (next.serverRequestId && item.serverRequestId === next.serverRequestId) ||
+          (next.requestId && item.requestId === next.requestId) ||
+          (!next.serverRequestId && !next.requestId && item.key === next.key),
+      )
+      if (index < 0) return [...current, next]
+      const existing = current[index]
+      const merged: ApprovalRequest = {
+        ...existing,
+        ...next,
+        key: existing.key,
+        serverRequestId: next.serverRequestId ?? existing.serverRequestId,
+        runtime: next.runtime || existing.runtime,
+        threadKey: existing.threadKey || next.threadKey,
+        chatId: existing.chatId || next.chatId,
+      }
+      const copy = [...current]
+      copy[index] = merged
+      return copy
+    })
+  }
+
+  function markApprovalPending(runtime: string) {
+    const turn = [...turnsRef.current.values()].find((active) => active.runtime === runtime)
+    if (!turn) return
+    turn.stage = 'Waiting for approval'
+    const statusAgentId = agentIdForTurn(turn)
+    if (statusAgentId) updateAgentStatus(statusAgentId, 'approval')
+    publishTurn(turn)
+  }
+
+  function addApprovalFromPayload(
+    payload: ApprovalPayload,
+    runtime: string,
+    location: { chatId: string; threadKey: string },
+    serverRequestId?: string,
+  ) {
+    const request: ApprovalRequest = {
+      ...payload,
+      key: approvalKey(serverRequestId, payload.requestId, runtime),
+      runtime,
+      threadKey: location.threadKey,
+      chatId: location.chatId,
+      ...(serverRequestId ? { serverRequestId } : {}),
+    }
+    upsertApproval(request)
+    if (payload.requestId) {
+      void gatewayRef.current
+        ?.request('approval.received', { session_id: runtime, request_id: payload.requestId }, 8_000)
+        .catch(() => undefined)
+    }
+    markApprovalPending(runtime)
+  }
+
+  function restoreApprovalsFromResume(
+    snapshot: {
+      session_id: string
+      pending_approval?: Record<string, unknown> | null
+      open_requests?: unknown[]
+    },
+    chatId: string,
+    threadKey: string,
+  ) {
+    const open = Array.isArray(snapshot.open_requests) ? snapshot.open_requests : []
+    for (const entry of open) {
+      if (!entry || typeof entry !== 'object') continue
+      const request = entry as { id?: unknown; method?: unknown; params?: unknown }
+      if (typeof request.id !== 'string' || typeof request.method !== 'string') continue
+      if (request.method !== 'approval') {
+        gatewayRef.current?.rejectServerRequest(
+          request.id,
+          -32601,
+          `This client does not support ${request.method} requests.`,
+        )
+        continue
+      }
+      if (!request.params || typeof request.params !== 'object') continue
+      const params = request.params as Record<string, unknown>
+      const payload = parseApprovalPayload(params)
+      if (!payload) continue
+      const runtime =
+        typeof params.session_id === 'string' ? params.session_id : snapshot.session_id
+      addApprovalFromPayload(payload, runtime, { chatId, threadKey }, request.id)
+    }
+    if (snapshot.pending_approval && typeof snapshot.pending_approval === 'object') {
+      const payload = parseApprovalPayload(snapshot.pending_approval)
+      if (payload) addApprovalFromPayload(payload, snapshot.session_id, { chatId, threadKey })
+    }
+  }
+
+  function handleGatewayServerRequest(request: HermesServerRequest) {
+    const gateway = gatewayRef.current
+    if (request.method !== 'approval') {
+      gateway?.rejectServerRequest(
+        request.id,
+        -32601,
+        `This client does not support ${request.method} requests.`,
+      )
+      return
+    }
+    const runtime =
+      typeof request.params.session_id === 'string' ? request.params.session_id : ''
+    const payload = parseApprovalPayload(request.params)
+    if (!runtime || !payload) {
+      gateway?.rejectServerRequest(request.id, -32602, 'Invalid approval request.')
+      return
+    }
+    const location = threadLocationForRuntime(runtime) ?? {
+      chatId: activeChat.id,
+      threadKey,
+    }
+    addApprovalFromPayload(payload, runtime, location, request.id)
+  }
+
+  function clearApprovalByServerRequestId(id: string) {
+    setApprovals((current) => {
+      if (!current.some((item) => item.serverRequestId === id)) return current
+      return current.filter((item) => item.serverRequestId !== id)
+    })
+    gatewayRef.current?.forgetServerRequest(id)
+  }
+
+  function clearApprovalById(id: string) {
+    setApprovals((current) => {
+      const next = current.filter(
+        (item) => item.serverRequestId !== id && item.requestId !== id,
+      )
+      return next.length === current.length ? current : next
+    })
+    gatewayRef.current?.forgetServerRequest(id)
+  }
+
+  async function respondApproval(
+    request: ApprovalRequest,
+    choice: ApprovalChoice,
+    reason?: string,
+  ) {
+    const gateway = gatewayRef.current
+    if (!gateway) throw new Error('The gateway is not connected. Reconnect and try again.')
+    const result = approvalResult(choice, reason)
+    let sent = false
+    if (request.serverRequestId) {
+      sent = gateway.respondServerRequest(request.serverRequestId, result)
+    }
+    if (!sent) {
+      const params: Record<string, unknown> = {
+        session_id: request.runtime,
+        choice,
+        ...(request.requestId ? { request_id: request.requestId } : {}),
+        ...(typeof result.reason === 'string' ? { reason: result.reason } : {}),
+      }
+      try {
+        await gateway.request('approval.respond', params, 330_000)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        if (!/did not answer/i.test(message)) throw error
+        await gateway.request('approval.respond', params, 330_000)
+      }
+    }
+    setApprovals((current) =>
+      current.filter(
+        (item) =>
+          item.key !== request.key &&
+          !(request.requestId && item.requestId === request.requestId),
+      ),
+    )
+    const turn = [...turnsRef.current.values()].find((active) => active.runtime === request.runtime)
+    if (turn && turn.stage === 'Waiting for approval') {
+      turn.stage = choice === 'deny' ? 'Thinking' : 'Using tool'
+      const statusAgentId = agentIdForTurn(turn)
+      if (statusAgentId) {
+        updateAgentStatus(statusAgentId, choice === 'deny' ? 'thinking' : 'working')
+      }
+      publishTurn(turn)
+    }
+  }
+
   function handleGatewayEvent(raw: unknown) {
     const { type, payload = {}, session_id: sessionId } = raw as {
       type?: string
@@ -1336,6 +1543,7 @@ export function Workbench() {
     const turnAgentId = agentIdForTurn(turn)
 
     if (type === 'gateway.closed') {
+      setApprovals([])
       runtimeRef.current.clear()
       const activeTurns = [...turnsRef.current.values()]
       if (live && activeTurns.length) {
@@ -1383,6 +1591,35 @@ export function Workbench() {
       const owner = chatId ?? (!sessionId ? turn?.chatId : undefined)
       const url = /^https?:\/\//i.test(payload.url.trim()) ? workspaceUrl(payload.url) : undefined
       if (owner && url) setWorkspacePreviews((current) => ({ ...current, [owner]: url }))
+      return
+    }
+
+    if (type === 'request.cancel') {
+      const id = typeof payload.id === 'string' ? payload.id : ''
+      if (id) clearApprovalByServerRequestId(id)
+      return
+    }
+
+    if (type === 'approval.settled') {
+      const id = typeof payload.prompt_id === 'string'
+        ? payload.prompt_id
+        : typeof payload.id === 'string'
+          ? payload.id
+          : ''
+      if (id) clearApprovalById(id)
+      return
+    }
+
+    if (type === 'approval.request') {
+      const runtime = sessionId ?? (typeof payload.session_id === 'string' ? payload.session_id : '')
+      const parsed = parseApprovalPayload(payload)
+      if (runtime && parsed) {
+        const location = threadLocationForRuntime(runtime) ?? {
+          chatId: activeChat.id,
+          threadKey,
+        }
+        addApprovalFromPayload(parsed, runtime, location)
+      }
       return
     }
 
@@ -1464,6 +1701,7 @@ export function Workbench() {
 
   useEffect(() => {
     eventHandlerRef.current = handleGatewayEvent
+    serverRequestHandlerRef.current = handleGatewayServerRequest
   })
 
   function ensureGateway(): HermesGateway {
@@ -1471,6 +1709,7 @@ export function Workbench() {
     if (!gatewayRef.current) {
       const gateway = new HermesGateway(endpoint)
       gateway.onEvent((params) => eventHandlerRef.current(params))
+      gateway.onServerRequest((request) => serverRequestHandlerRef.current(request))
       gatewayRef.current = gateway
     }
     return gatewayRef.current
@@ -1822,11 +2061,13 @@ export function Workbench() {
       gatewayRef.current?.close()
       const gateway = new HermesGateway(next)
       gateway.onEvent((params) => eventHandlerRef.current(params))
+      gateway.onServerRequest((request) => serverRequestHandlerRef.current(request))
       gatewayRef.current = gateway
       runtimeRef.current = new Map()
       contextReads.current.clear()
       unpublishedChatIds.current.clear()
       historyLoadedRef.current = new Set()
+      setApprovals([])
       for (const active of turnsRef.current.values()) {
         window.clearTimeout(active.timer)
       }
@@ -2064,6 +2305,8 @@ export function Workbench() {
       .request<{
         session_id: string
         info?: { model?: string; provider?: string; usage?: unknown }
+        pending_approval?: Record<string, unknown> | null
+        open_requests?: unknown[]
       }>('session.resume', {
         session_id: agentSessionId,
         source: 'desktop',
@@ -2075,6 +2318,14 @@ export function Workbench() {
       .then((result) => {
         if (cancelled || gatewayRef.current !== gateway) return
         runtimeRef.current.set(agentSessionId, result.session_id)
+        const ownerId =
+          agentSessionOwnersRef.current[agentSessionId] ??
+          Object.entries(agentSessionIds).find(([, sessionId]) => sessionId === agentSessionId)?.[0]
+        restoreApprovalsFromResume(
+          result,
+          agentSessionId,
+          ownerId ? `agent:${ownerId}` : threadKey,
+        )
         const model = result.info?.model
         if (model) {
           setChatModelPicks((current) =>
@@ -2480,11 +2731,21 @@ export function Workbench() {
     })
   }
 
-  async function getChatRuntime(gateway: HermesGateway, chatId: string, profileOverride?: string): Promise<string> {
+  async function getChatRuntime(
+    gateway: HermesGateway,
+    chatId: string,
+    profileOverride?: string,
+    threadKeyOverride?: string,
+  ): Promise<string> {
     const cached = runtimeRef.current.get(chatId)
     if (cached) return cached
     const profile = profileOverride ?? profileForSession(chatId)
-    const result = await gateway.request<{ session_id: string; info?: { usage?: unknown } }>('session.resume', {
+    const result = await gateway.request<{
+      session_id: string
+      info?: { usage?: unknown }
+      pending_approval?: Record<string, unknown> | null
+      open_requests?: unknown[]
+    }>('session.resume', {
       session_id: chatId,
       source: 'desktop',
       ...(profile !== 'default' ? { profile } : {}),
@@ -2494,6 +2755,14 @@ export function Workbench() {
     runtimeRef.current.set(chatId, result.session_id)
     const usage = readContextUsage(result.info?.usage)
     if (usage) saveContext(chatId, usage)
+    const ownerId =
+      agentSessionOwnersRef.current[chatId] ??
+      Object.entries(agentSessionIds).find(([, sessionId]) => sessionId === chatId)?.[0]
+    restoreApprovalsFromResume(
+      result,
+      chatId,
+      threadKeyOverride ?? (ownerId ? `agent:${ownerId}` : `chat:${chatId}`),
+    )
     return result.session_id
   }
 
@@ -3126,7 +3395,7 @@ export function Workbench() {
         if (modelChoice) setChatModelPicks((current) => ({ ...current, [newId]: modelChoice }))
         publishTurn(turn)
       } else {
-        turn.runtime = await getChatRuntime(gateway, turn.chatId, turn.profile)
+        turn.runtime = await getChatRuntime(gateway, turn.chatId, turn.profile, turn.threadKey)
         turn.sessionProfile = turn.profile || profileForSession(turn.chatId)
       }
       checkTurn()
@@ -3543,6 +3812,7 @@ export function Workbench() {
     }
     turnsRef.current.clear()
     setChatTurns({})
+    setApprovals([])
     setHistoryLoading({})
     setEndpoint(null)
     setLive(false)
@@ -3587,6 +3857,7 @@ export function Workbench() {
   const isNewChat = activeChat.id === DRAFT_ID
   const activeChatTurn = chatTurns[`chat:${activeChat.id}`]
   const activeAgentTurn = tab === 'agents' ? chatTurns[threadKey] : undefined
+  const activeApprovals = approvals.filter((item) => item.threadKey === threadKey)
   const busyChatIds = [
     ...Object.keys(chatTurns)
       .filter((key) => key.startsWith('chat:'))
@@ -3756,6 +4027,8 @@ export function Workbench() {
             preview={!live}
             messages={messages}
             run={activeChatTurn}
+            approvals={activeApprovals}
+            onApprovalRespond={respondApproval}
             busyElsewhere={false}
             loadingHistory={loadingHistory}
             historyError={activeHistoryError}
@@ -3808,6 +4081,8 @@ export function Workbench() {
                 pending={Boolean(activeAgentTurn) || Boolean(pendingKeys[threadKey])}
                 liveSegments={activeAgentTurn?.segments}
                 liveMessageId={activeAgentTurn?.userMessage.id}
+                approvals={activeApprovals}
+                onApprovalRespond={respondApproval}
                 loadingHistory={loadingHistory}
                 busyElsewhere={false}
                 reactions={messageReactions}

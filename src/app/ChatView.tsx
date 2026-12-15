@@ -8,6 +8,8 @@ import {
   Streaming,
   UserMessage,
 } from '../ui/Chat'
+import { ApprovalStack } from './ApprovalCard'
+import type { ApprovalChoice, ApprovalRequest } from '../lib/approvals'
 import { ChatComposer } from './ChatComposer'
 import { AttachmentChips } from './FileAttachment'
 import { composerPayload } from './attachments'
@@ -48,6 +50,8 @@ interface ChatViewProps {
   pending: boolean
   liveSegments?: MessageSegment[]
   liveMessageId?: string
+  approvals?: ApprovalRequest[]
+  onApprovalRespond?: (request: ApprovalRequest, choice: ApprovalChoice, reason?: string) => Promise<void>
   loadingHistory?: boolean
   busyElsewhere?: boolean
   model: string
@@ -71,6 +75,8 @@ export function ChatView({
   pending,
   liveSegments,
   liveMessageId,
+  approvals = [],
+  onApprovalRespond,
   loadingHistory = false,
   busyElsewhere = false,
   model,
@@ -124,7 +130,7 @@ export function ChatView({
   useEffect(() => {
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [messages.length, pending, liveProgress, liveSegments?.length])
+  }, [messages.length, pending, liveProgress, liveSegments?.length, approvals.length])
 
   // Opening the agent inspector narrows the chat and reflows the text. Keep
   // the viewport anchored to the bottom while the reader is already there.
@@ -309,6 +315,15 @@ export function ChatView({
               <Streaming />
             )
           ) : null}
+
+          <ApprovalStack
+            requests={approvals}
+            onRespond={(request, choice, reason) =>
+              onApprovalRespond
+                ? onApprovalRespond(request, choice, reason)
+                : Promise.reject(new Error('Approvals are unavailable in this view.'))
+            }
+          />
         </div>
       </div>
 

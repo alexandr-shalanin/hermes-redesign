@@ -1,6 +1,6 @@
 import { Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowDown, Check, ChevronRight, CircleAlert, PanelRight, Paperclip, Pencil, Plus, Square, SquareTerminal, Workflow, X } from 'lucide-react'
+import { ArrowDown, Check, ChevronRight, CircleAlert, PanelRight, Paperclip, Pencil, Plus, ShieldAlert, Square, SquareTerminal, Workflow, X } from 'lucide-react'
 import type { ContextUsage } from '../lib/hermes'
 import { getUiScale } from '../lib/useAppearance'
 import type { Wallpaper } from '../lib/useWallpapers'
@@ -16,6 +16,8 @@ import { composerPayload } from './attachments'
 import { mergeAssistantMessages, messageSegments } from './chatGroups'
 import type { MessageSegment } from './chatGroups'
 import { ToolRun, toolIcon } from './ToolRun'
+import { ApprovalStack } from './ApprovalCard'
+import type { ApprovalChoice, ApprovalRequest } from '../lib/approvals'
 import type { Chat, ChatAttachment, ChatMessage, ChatModel, MessageQuote, ChatRun, ChatRunResult, ModelGroup } from './data'
 import { collectChatPrompts, collectChatTopics, TopicRail } from './PromptNavigation'
 import { WallpaperImage } from './WallpaperImage'
@@ -25,6 +27,7 @@ const stageIcons: Partial<Record<ChatRun['stage'], typeof Pencil>> = {
   'Uploading files': Paperclip,
   'Consulting models': Workflow,
   'Combining responses': Workflow,
+  'Waiting for approval': ShieldAlert,
   Writing: Pencil,
   Stopping: Square,
 }
@@ -310,6 +313,8 @@ interface ChatsViewProps {
   context?: ContextUsage
   messages: ChatMessage[]
   run?: ChatRun & { replyId: string; segments: MessageSegment[] }
+  approvals?: ApprovalRequest[]
+  onApprovalRespond?: (request: ApprovalRequest, choice: ApprovalChoice, reason?: string) => Promise<void>
   busyElsewhere: boolean
   loadingHistory: boolean
   historyError?: string
@@ -353,6 +358,8 @@ export function ChatsView({
   chats,
   messages,
   run,
+  approvals = [],
+  onApprovalRespond,
   busyElsewhere,
   loadingHistory,
   historyError,
@@ -418,7 +425,7 @@ export function ChatsView({
   useLayoutEffect(() => {
     const viewport = scrollRef.current
     if (viewport && followLatest.current) viewport.scrollTop = viewport.scrollHeight
-  }, [messages, run?.startedAt])
+  }, [messages, run?.startedAt, approvals.length])
 
   function jumpToLatest() {
     followLatest.current = true
@@ -517,6 +524,15 @@ export function ChatsView({
                 <WorkingStatus run={run} />
               </div>
             ) : null}
+
+            <ApprovalStack
+              requests={approvals}
+              onRespond={(request, choice, reason) =>
+                onApprovalRespond
+                  ? onApprovalRespond(request, choice, reason)
+                  : Promise.reject(new Error('Approvals are unavailable in this view.'))
+              }
+            />
           </div>
         </div>
         {hasOverflow && topics.length >= 2 ? (

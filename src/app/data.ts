@@ -73,6 +73,7 @@ export type ChatRunStage =
   | 'Consulting models'
   | 'Combining responses'
   | 'Using tool'
+  | 'Waiting for approval'
   | 'Writing'
   | 'Stopping'
 

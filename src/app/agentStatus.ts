@@ -14,6 +14,7 @@ export type AgentStatus =
   | 'connecting'
   | 'weaving'
   | 'composing'
+  | 'approval'
   | 'shaping'
   | 'done'
   | 'error'
@@ -100,6 +101,12 @@ export const AGENT_STATUS: Record<AgentStatus, AgentStatusInfo> = {
     label: 'Composing the answer',
     motion: 'idle',
     expression: 'determine',
+    active: true,
+  },
+  approval: {
+    label: 'Waiting for approval',
+    motion: 'thinking',
+    expression: 'attentif',
     active: true,
   },
   shaping: {

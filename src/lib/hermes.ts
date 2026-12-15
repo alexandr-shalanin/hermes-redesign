@@ -477,6 +477,15 @@ type GatewayFrame = {
 
 type EventHandler = (params: NonNullable<GatewayFrame['params']>) => void
 
+/** A JSON-RPC request initiated by the gateway (approval, clarify, …). */
+export interface HermesServerRequest {
+  id: string
+  method: string
+  params: Record<string, unknown>
+}
+
+type ServerRequestHandler = (request: HermesServerRequest) => void
+
 interface PendingRequest {
   resolve: (value: unknown) => void
   reject: (error: Error) => void
@@ -489,6 +498,8 @@ export class HermesGateway {
   private connecting: Promise<void> | null = null
   private pending = new Map<string, PendingRequest>()
   private handlers = new Set<EventHandler>()
+  private serverRequestHandlers = new Set<ServerRequestHandler>()
+  private openServerRequests = new Set<string>()
   private nextId = 1
   private silentClose = false
 
@@ -501,6 +512,11 @@ export class HermesGateway {
     return () => this.handlers.delete(handler)
   }
 
+  onServerRequest(handler: ServerRequestHandler): () => void {
+    this.serverRequestHandlers.add(handler)
+    return () => this.serverRequestHandlers.delete(handler)
+  }
+
   async connect(): Promise<void> {
     if (this.socket?.readyState === WebSocket.OPEN) return
     if (this.connecting) return this.connecting
@@ -510,24 +526,44 @@ export class HermesGateway {
     const wsBase = base.replace(/^http/i, 'ws')
     const token = encodeURIComponent(this.endpoint.token)
 
-    this.connecting = new Promise<void>((resolve, reject) => {
+    const connecting = new Promise<void>((resolve, reject) => {
       const socket = new WebSocket(`${wsBase}/api/ws?token=${token}`)
-      const timeout = window.setTimeout(() => {
+      let done = false
+      let timeout = 0
+
+      const finish = (error?: Error) => {
+        if (done) return
+        done = true
+        window.clearTimeout(timeout)
+        this.connecting = null
+        if (error) reject(error)
+        else resolve()
+      }
+
+      timeout = window.setTimeout(() => {
         socket.close()
-        reject(new Error('The gateway did not answer in time.'))
+        finish(new Error('The gateway did not answer in time.'))
       }, 12_000)
 
       socket.onopen = () => {
         window.clearTimeout(timeout)
         this.socket = socket
-        this.connecting = null
-        resolve()
+        // Tell the gateway this client renders server→client requests. Without
+        // this advertisement Hermes refuses to send approval prompts to the
+        // connection at all. Older gateways answer -32601; keep going anyway.
+        this.sendOnSocket(socket, 'client.capabilities', { server_requests: true }, 4_000)
+          .catch(() => undefined)
+          .then(() => {
+            if (this.socket !== socket || socket.readyState !== WebSocket.OPEN) {
+              finish(new Error('The gateway socket closed during the handshake.'))
+              return
+            }
+            finish()
+          })
       }
 
       socket.onerror = () => {
-        window.clearTimeout(timeout)
-        this.connecting = null
-        reject(new Error('Could not open the gateway socket.'))
+        if (this.socket !== socket) finish(new Error('Could not open the gateway socket.'))
       }
 
       socket.onmessage = (event) => {
@@ -535,14 +571,14 @@ export class HermesGateway {
       }
 
       socket.onclose = () => {
-        window.clearTimeout(timeout)
-        this.socket = null
-        this.connecting = null
+        if (this.socket === socket) this.socket = null
+        this.openServerRequests.clear()
         for (const [id, pending] of this.pending) {
           window.clearTimeout(pending.timer)
           pending.reject(new Error('The gateway socket closed.'))
           this.pending.delete(id)
         }
+        if (!done) finish(new Error('Could not open the gateway socket.'))
         if (this.silentClose) {
           this.silentClose = false
           return
@@ -553,7 +589,8 @@ export class HermesGateway {
       }
     })
 
-    return this.connecting
+    this.connecting = connecting
+    return connecting
   }
 
   private handleFrame(raw: unknown) {
@@ -562,6 +599,17 @@ export class HermesGateway {
     try {
       frame = JSON.parse(raw) as GatewayFrame
     } catch {
+      return
+    }
+
+    // Server→client JSON-RPC request: it carries both an id and a method.
+    if (frame.id !== undefined && frame.id !== null && frame.method && frame.method !== 'event') {
+      const id = String(frame.id)
+      const params = frame.params && typeof frame.params === 'object' ? frame.params : {}
+      this.openServerRequests.add(id)
+      for (const handler of this.serverRequestHandlers) {
+        handler({ id, method: frame.method, params: params as Record<string, unknown> })
+      }
       return
     }
 
@@ -587,17 +635,12 @@ export class HermesGateway {
     }
   }
 
-  async request<T = Record<string, unknown>>(
+  private sendOnSocket<T>(
+    socket: WebSocket,
     method: string,
-    params: Record<string, unknown> = {},
-    timeoutMs = 120_000,
+    params: Record<string, unknown>,
+    timeoutMs: number,
   ): Promise<T> {
-    await this.connect()
-    const socket = this.socket
-    if (!socket || socket.readyState !== WebSocket.OPEN) {
-      throw new Error('The gateway socket is not connected.')
-    }
-
     const id = `h${this.nextId++}`
     return new Promise<T>((resolve, reject) => {
       const timer = window.setTimeout(() => {
@@ -615,8 +658,44 @@ export class HermesGateway {
     })
   }
 
+  async request<T = Record<string, unknown>>(
+    method: string,
+    params: Record<string, unknown> = {},
+    timeoutMs = 120_000,
+  ): Promise<T> {
+    await this.connect()
+    const socket = this.socket
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      throw new Error('The gateway socket is not connected.')
+    }
+    return this.sendOnSocket<T>(socket, method, params, timeoutMs)
+  }
+
+  /** Answer a gateway-initiated request over the socket it arrived on. */
+  respondServerRequest(id: string, result: Record<string, unknown>): boolean {
+    const socket = this.socket
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false
+    this.openServerRequests.delete(id)
+    socket.send(JSON.stringify({ jsonrpc: '2.0', id, result }))
+    return true
+  }
+
+  /** Refuse an unsupported gateway request so its tool fails fast instead of waiting. */
+  rejectServerRequest(id: string, code: number, message: string): boolean {
+    const socket = this.socket
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false
+    this.openServerRequests.delete(id)
+    socket.send(JSON.stringify({ jsonrpc: '2.0', id, error: { code, message } }))
+    return true
+  }
+
+  forgetServerRequest(id: string) {
+    this.openServerRequests.delete(id)
+  }
+
   close() {
     this.silentClose = true
+    this.openServerRequests.clear()
     this.socket?.close()
     this.socket = null
   }
