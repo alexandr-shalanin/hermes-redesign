@@ -34,8 +34,8 @@
   --bubble-user: rgb(50 65 76 / 82%);
   --bubble-user-text: var(--text-1);
   --wallpaper-veil: rgb(11 18 25 / 38%);
-  --font-ui: "Dongle", var(--font-ui-default);
-  --font-message: "Dongle", var(--font-ui-default);
+  --font-ui: "Andika", var(--font-ui-default);
+  --font-message: "Andika", var(--font-ui-default);
   --weight-message: 400;
 }
 
@@ -153,7 +153,7 @@
   :is(.chats-markdown, .msg-user .t-body, .composer-input),
   .agent-screen-chat .chat-thread .msg-user .t-body,
   .agent-screen-chat .chat-thread .msg-assistant .msg-blocks p {
-    font: var(--weight-message) 0.9375rem/1.62 var(--font-message);
+    font: var(--weight-message) 1rem/1.58 var(--font-message);
   }
 
   :is(.agent-status-line, .chats-working-turn > .chats-run-status) {
