@@ -2147,15 +2147,20 @@ export function Workbench() {
     closeSidebarIfNarrow()
   }
 
-  function reorderAgents(sourceId: string, targetId: string) {
-    if (sourceId === targetId) return
+  function reorderAgents(sourceId: string, beforeId: string | null) {
     setAgents((current) => {
       const from = current.findIndex((agent) => agent.id === sourceId)
-      const to = current.findIndex((agent) => agent.id === targetId)
-      if (from < 0 || to < 0) return current
+      if (from < 0) return current
       const next = [...current]
       const [moved] = next.splice(from, 1)
+      const requested = beforeId
+        ? next.findIndex((agent) => agent.id === beforeId)
+        : next.length
+      const to = requested < 0 ? next.length : requested
       next.splice(to, 0, moved)
+      if (next.every((agent, index) => agent.id === current[index]?.id)) {
+        return current
+      }
       writeAgentOrder(next.map((agent) => agent.id))
       return next
     })
