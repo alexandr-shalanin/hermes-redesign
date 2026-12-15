@@ -1,23 +1,27 @@
 import { Mascot } from '../mascot/Mascot'
 import { AgentPortrait } from './AgentPortrait'
 import { AGENT_STATUS } from './agentStatus'
-import type { AgentStatus } from './agentStatus'
+import type { AgentActivity, AgentStatus } from './agentStatus'
 import type { Agent } from './data'
 
 interface AgentAvatarProps {
   agent: Agent
-  status?: AgentStatus
+  activity?: AgentActivity
   size?: number
   followCursor?: 'row' | 'panel'
 }
 
 export function AgentAvatar({
   agent,
-  status = 'idle',
+  activity,
   size = 36,
   followCursor,
 }: AgentAvatarProps) {
-  if (agent.avatar) {
+  const status = activity?.status ?? 'idle'
+  const motion = status === 'idle' || status === 'done' || status === 'offline' || status === 'error'
+    ? status
+    : 'work'
+  if (agent.avatar && motion !== 'work') {
     return (
       <span
         className="agent-avatar agent-avatar-photo"
@@ -32,13 +36,11 @@ export function AgentAvatar({
     )
   }
 
-  const motion = status === 'idle' || status === 'done' || status === 'offline' || status === 'error'
-    ? status
-    : 'work'
   return (
     <AgentPortrait
       look={agent.mascot}
       motion={motion}
+      startedAt={activity?.startedAt}
       size={size}
       followZone={
         followCursor === 'row'

@@ -12,9 +12,8 @@ import { ChatComposer } from './ChatComposer'
 import { AttachmentChips } from './FileAttachment'
 import { composerPayload } from './attachments'
 import { AgentAvatar } from './AgentAvatar'
-import { AgentPortrait } from './AgentPortrait'
-import { AGENT_STATUS } from './agentStatus'
-import type { AgentStatus } from './agentStatus'
+import { AGENT_STATUS, isWorking } from './agentStatus'
+import type { AgentActivity } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
 import type { MessageSegment } from './chatGroups'
 import { displayModelName } from '../lib/models'
@@ -23,10 +22,10 @@ import type { Agent, ChatAttachment, ChatMessage, ChatModel, MessageQuote, Messa
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 
-function ReplyText({ text }: { text: string }) {
+function ReplyText({ text, arriving }: { text: string; arriving: boolean }) {
   return (
     <Suspense fallback={<div className="chats-markdown chats-markdown-fallback">{text}</div>}>
-      <ChatMarkdown text={text} />
+      <ChatMarkdown text={text} arriving={arriving} />
     </Suspense>
   )
 }
@@ -34,7 +33,7 @@ function ReplyText({ text }: { text: string }) {
 interface ChatViewProps {
   title: string
   agent?: Agent
-  agentStatus?: AgentStatus
+  agentActivity?: AgentActivity
   agentChat?: boolean
   messages: ChatMessage[]
   pending: boolean
@@ -56,7 +55,7 @@ interface ChatViewProps {
 export function ChatView({
   title,
   agent,
-  agentStatus = 'idle',
+  agentActivity,
   agentChat = false,
   messages,
   pending,
@@ -75,6 +74,7 @@ export function ChatView({
   onOpenAttachment,
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  const [openedAt] = useState(() => performance.now())
   const threadRef = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
   const assistantName = agent?.name ?? 'Hermes'
@@ -85,8 +85,9 @@ export function ChatView({
   const bubbleTone = agentChat && agent
     ? (agentBubbleTone(agent.mascot.color) as CSSProperties)
     : undefined
-  const liveStatus = agentStatus === 'idle' ? 'thinking' : agentStatus
-  const liveStatusInfo = AGENT_STATUS[liveStatus]
+  const liveActivity: AgentActivity = agentActivity && isWorking(agentActivity.status)
+    ? agentActivity
+    : { status: 'thinking' }
   const liveProgress = liveSegments?.reduce(
     (total, segment) =>
       total + (segment.kind === 'text'
@@ -239,7 +240,7 @@ export function ChatView({
                   >
                     {content.map((block, index) => {
                       if (block.kind === 'text') {
-                        return <ReplyText key={index} text={block.text} />
+                        return <ReplyText key={index} text={block.text} arriving={(message.receivedAt ?? 0) > openedAt} />
                       }
                       return (
                         <CodeBlock
@@ -265,7 +266,7 @@ export function ChatView({
                           key={`live-${index}`}
                           name={assistantName}
                         >
-                          <ReplyText text={segment.text} />
+                          <ReplyText text={segment.text} arriving />
                         </AssistantMessage>
                       )
                     }
@@ -289,8 +290,8 @@ export function ChatView({
                 className="agent-status-line"
                 role="status"
               >
-                <AgentPortrait look={agent.mascot} motion="chat" size={32} />
-                <span className="agent-task-label">{liveStatusInfo.label}</span>
+                <AgentAvatar agent={agent} activity={liveActivity} size={32} />
+                <span className="agent-task-label">{AGENT_STATUS[liveActivity.status].label}</span>
               </div>
             ) : (
               <Streaming />

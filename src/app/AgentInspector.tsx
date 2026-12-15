@@ -14,14 +14,14 @@ import {
   X,
 } from 'lucide-react'
 import { AgentPortrait } from './AgentPortrait'
+import { AgentColorPicker } from './AgentColorPicker'
 import { SHAPE_LABELS } from '../mascot/mascot-catalog'
 import type { Agent } from './data'
 import { AgentAvatar } from './AgentAvatar'
 import { AutoSizeInput } from './AutoSizeInput'
 import {
-  AGENT_SWATCHES,
   AGENT_SHAPES,
-  agentColorLabel,
+  agentRoleStyle,
   defaultMascot,
   randomMascot,
 } from './agentLook'
@@ -41,7 +41,8 @@ interface EditorAnchor {
 }
 
 const EDITOR_WIDTH = 360
-const EDITOR_ESTIMATED_HEIGHT = 430
+const EDITOR_ESTIMATED_HEIGHT = 450
+const COMPACT_EDITOR_HEIGHT = 420
 
 export function AgentInspector({
   agent,
@@ -71,7 +72,8 @@ export function AgentInspector({
       if (event.key === 'Escape') setEditor(null)
     }
 
-    function onMove() {
+    function onMove(event: Event) {
+      if (event.target instanceof Element && event.target.closest('.avatar-editor')) return
       setEditor(null)
     }
 
@@ -95,6 +97,7 @@ export function AgentInspector({
     const rect = event.currentTarget.getBoundingClientRect()
     const scale = getUiScale()
     const viewportWidth = window.innerWidth / scale
+    const viewportHeight = window.innerHeight / scale
     const width = Math.min(EDITOR_WIDTH, viewportWidth - 24)
     const left = Math.max(
       12,
@@ -107,7 +110,7 @@ export function AgentInspector({
       12,
       Math.min(
         rect.bottom / scale + 10,
-        window.innerHeight / scale - EDITOR_ESTIMATED_HEIGHT - 12,
+        viewportHeight - (viewportHeight <= 660 ? COMPACT_EDITOR_HEIGHT : EDITOR_ESTIMATED_HEIGHT) - 12,
       ),
     )
     setEditor({ left, top, width })
@@ -158,7 +161,6 @@ export function AgentInspector({
               >
                 <AgentAvatar
                   agent={agent}
-                  status="idle"
                   size={104}
                   followCursor="panel"
                 />
@@ -172,6 +174,7 @@ export function AgentInspector({
               name={agent.name}
               onSave={(name) => update({ name })}
             />
+            <RoleEditor key={agent.id} agent={agent} onSave={role => update({ role })} />
 
             <div className="agent-tabs" role="tablist" aria-label="Agent details">
               <button
@@ -247,6 +250,50 @@ export function AgentInspector({
           )
         : null}
     </aside>
+  )
+}
+
+function RoleEditor({ agent, onSave }: { agent: Agent; onSave: (role: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const style = agentRoleStyle(agent.mascot.color)
+  if (draft === null) {
+    return (
+      <button
+        type="button"
+        className="agent-edit-role"
+        aria-label="Edit agent role"
+        title={agent.role || 'Add role'}
+        style={agent.role ? style : undefined}
+        onClick={() => setDraft(agent.role)}
+      >
+        <span>{agent.role || 'Add role'}</span>
+        <Pencil size={12} />
+      </button>
+    )
+  }
+  return (
+    <AutoSizeInput
+      className="agent-role-input"
+      aria-label="Agent role"
+      placeholder="Agent role"
+      autoFocus
+      value={draft}
+      inputStyle={draft.trim() ? style : undefined}
+      onFocus={event => event.currentTarget.select()}
+      onChange={event => setDraft(event.target.value)}
+      onBlur={() => {
+        if (draft.trim() !== agent.role) onSave(draft.trim())
+        setDraft(null)
+      }}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing) return
+        if (event.key === 'Enter') event.currentTarget.blur()
+        if (event.key === 'Escape') {
+          event.stopPropagation()
+          setDraft(null)
+        }
+      }}
+    />
   )
 }
 
@@ -519,27 +566,10 @@ function AvatarEditor({
           })}
         </div>
 
-        <div className="avatar-colors" role="group" aria-label="Color">
-          {AGENT_SWATCHES.map((color) => {
-            const selected = !agent.avatar && agent.mascot.color === color
-            return (
-              <button
-                key={color}
-                type="button"
-                className={`avatar-color${selected ? ' is-selected' : ''}`}
-                style={{ background: color }}
-                aria-label={`Color ${agentColorLabel(color)}`}
-                aria-pressed={selected}
-                onClick={() =>
-                  onUpdate({
-                    avatar: undefined,
-                    mascot: { ...agent.mascot, color },
-                  })
-                }
-              />
-            )
-          })}
-        </div>
+        <AgentColorPicker
+          color={agent.mascot.color}
+          onChange={color => onUpdate({ avatar: undefined, mascot: { ...agent.mascot, color } })}
+        />
       </div>
     </div>
   )

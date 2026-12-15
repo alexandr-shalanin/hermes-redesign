@@ -77,7 +77,16 @@ export function getUiScale() {
 }
 
 export function useAppearance(resolved: ResolvedTheme) {
-  const [appearance, setAppearance] = useState(readAppearance)
+  // A shared demo link can preview a theme without replacing saved preferences.
+  const [preview] = useState(() => {
+    const params = new URLSearchParams(location.search)
+    if (params.get('demo') !== '1') return
+    return CUSTOM_THEMES.find(theme => theme.id === params.get('theme'))
+  })
+  const [appearance, setAppearance] = useState(() => {
+    const saved = readAppearance()
+    return preview ? { ...saved, customTheme: preview.id } : saved
+  })
   const selectedTheme = appearance.classicThemes.find(({ id }) => id === appearance.classicTheme)
 
   useLayoutEffect(() => {
@@ -108,10 +117,11 @@ export function useAppearance(resolved: ResolvedTheme) {
   }, [appearance.classicTheme, appearance.customTheme, resolved, selectedTheme])
 
   useEffect(() => {
+    if (preview) return
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(appearance))
     } catch { /* Preferences still work until the app closes. */ }
-  }, [appearance])
+  }, [appearance, preview])
 
   function updateAppearance(patch: Partial<Appearance>) {
     setAppearance((current) => ({ ...current, ...patch }))

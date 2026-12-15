@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { getUiScale } from '../lib/useAppearance'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import {
@@ -6,25 +7,29 @@ import {
   Eye,
   EyeOff,
   Pencil,
+  Pin,
+  PinOff,
   Plus,
   Search,
   Trash2,
 } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
+import { agentRoleStyle } from './agentLook'
 import { sidebarPreview } from './sidebarPreview'
 import { AGENT_STATUS, isWorking } from './agentStatus'
-import type { AgentStatus } from './agentStatus'
+import type { AgentActivity } from './agentStatus'
 import type { Agent } from './data'
 
 interface AgentsSidebarProps {
   open: boolean
   agents: Agent[]
-  statuses: Record<string, AgentStatus>
+  activity: Record<string, AgentActivity>
   previews: Record<string, string>
   selectedAgentId: string
   onSelectAgent: (id: string) => void
   onReorderAgent: (sourceId: string, beforeId: string | null) => void
   onEditAgent: (id: string) => void
+  onTogglePinned: (agent: Agent) => void
   onToggleHidden: (id: string) => void
   onRequestDeleteAgent: (agent: Agent) => void
   onCreateAgent: () => void
@@ -35,8 +40,6 @@ interface MenuState {
   top: number
   left: number
 }
-
-const MENU_WIDTH = 212
 
 interface DragRow {
   id: string
@@ -65,12 +68,13 @@ const DRAG_THRESHOLD = 5
 export function AgentsSidebar({
   open,
   agents,
-  statuses,
+  activity,
   previews,
   selectedAgentId,
   onSelectAgent,
   onReorderAgent,
   onEditAgent,
+  onTogglePinned,
   onToggleHidden,
   onRequestDeleteAgent,
   onCreateAgent,
@@ -78,6 +82,15 @@ export function AgentsSidebar({
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [hiddenOpen, setHiddenOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const node = menuRef.current
+    if (!node || !menu) return
+    const scale = getUiScale()
+    node.style.left = `${Math.max(8, Math.min(menu.left, window.innerWidth / scale - node.offsetWidth - 8))}px`
+    node.style.top = `${Math.max(8, Math.min(menu.top, window.innerHeight / scale - node.offsetHeight - 8))}px`
+  }, [menu])
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [dropBoundary, setDropBoundary] = useState<number | null>(null)
   const listRef = useRef<HTMLUListElement>(null)
@@ -109,10 +122,11 @@ export function AgentsSidebar({
     boundary: number,
     length: number,
   ) {
-    return Math.max(
-      0,
-      Math.min(boundary > sourceIndex ? boundary - 1 : boundary, length),
-    )
+    const pinned = visible.filter(agent => agent.pinned).length
+    const insert = boundary > sourceIndex ? boundary - 1 : boundary
+    return sourceIndex < pinned
+      ? Math.max(0, Math.min(insert, pinned - 1))
+      : Math.max(pinned, Math.min(insert, length))
   }
 
   function makeGhost(row: HTMLElement, rect: DOMRect) {
@@ -236,7 +250,7 @@ export function AgentsSidebar({
         session.insertIndex,
         others.length,
       )
-      onReorderAgent(session.id, others[insert]?.id ?? null)
+      if (insert !== session.sourceIndex) onReorderAgent(session.id, others[insert]?.id ?? null)
       window.setTimeout(() => {
         suppressClick.current = false
       }, 0)
@@ -260,10 +274,14 @@ export function AgentsSidebar({
     }
 
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setMenu(null)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setMenu(null)
+      }
     }
 
-    function onMove() {
+    function onMove(event: Event) {
+      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return
       setMenu(null)
     }
 
@@ -296,6 +314,7 @@ export function AgentsSidebar({
     (plainPreviews.get(agent.id) ?? '').toLowerCase().includes(q)
 
   const visible = agents.filter((agent) => !agent.hidden && matches(agent))
+    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
   const hidden = agents.filter((agent) => agent.hidden && matches(agent))
   const hiddenCount = agents.filter((agent) => agent.hidden).length
   const hiddenExpanded = hiddenOpen || Boolean(q)
@@ -314,12 +333,7 @@ export function AgentsSidebar({
     const keyboard = event.clientX === 0 && event.clientY === 0
     const x = keyboard ? rect.left / scale + 36 : event.clientX / scale
     const y = keyboard ? rect.top / scale + 18 : event.clientY / scale
-    const left = Math.max(
-      8,
-      Math.min(x, window.innerWidth / scale - MENU_WIDTH - 8),
-    )
-    const top = Math.max(8, Math.min(y, window.innerHeight / scale - 212))
-    setMenu({ agent, top, left })
+    setMenu({ agent, top: y, left: x })
   }
 
   function rowOffset(index: number) {
@@ -356,6 +370,7 @@ export function AgentsSidebar({
     event.preventDefault()
     const nextIndex = index + delta
     if (nextIndex < 0 || nextIndex >= visible.length) return
+    if (Boolean(visible[nextIndex].pinned) !== Boolean(agent.pinned)) return
     const beforeId =
       delta < 0
         ? visible[nextIndex].id
@@ -388,7 +403,7 @@ export function AgentsSidebar({
   const marker = dropMarker()
 
   function renderAgent(agent: Agent, index: number, reorderable: boolean) {
-    const status = statuses[agent.id] ?? 'idle'
+    const status = activity[agent.id]?.status ?? 'idle'
     const working = isWorking(status)
     const selected = selectedAgentId === agent.id
     const dragging = draggingId === agent.id
@@ -436,12 +451,19 @@ export function AgentsSidebar({
         >
           <AgentAvatar
             agent={agent}
-            status={status}
+            activity={activity[agent.id]}
             size={40}
             followCursor={working ? undefined : 'row'}
           />
           <span className="agent-item-main">
-            <span className="agent-name">{agent.name}</span>
+            <span className="agent-heading">
+              <span className="agent-name" title={agent.name}>{agent.name}</span>
+              {agent.role && (
+                <span className="agent-role" title={agent.role} style={agentRoleStyle(agent.mascot.color)}>
+                  {agent.role}
+                </span>
+              )}
+            </span>
             <span className={`agent-line${working ? ' is-status is-live' : ''}`}>
               <span
                 className="agent-line-text"
@@ -449,6 +471,7 @@ export function AgentsSidebar({
               >
                 {working ? AGENT_STATUS[status].label : preview}
               </span>
+              {agent.pinned && <Pin className="agent-pin" size={12} aria-label="Pinned" />}
             </span>
           </span>
         </button>
@@ -524,12 +547,12 @@ export function AgentsSidebar({
       </div>
 
 
-      {menu ? (
+      {menu ? createPortal(
         <div
+          ref={menuRef}
           className="glass menu chat-menu agent-menu"
           role="menu"
           aria-label={`Actions for ${menu.agent.name}`}
-          style={{ left: menu.left, top: menu.top }}
         >
           <div className="t-eyebrow menu-label chat-menu-title">
             {menu.agent.name}
@@ -545,6 +568,18 @@ export function AgentsSidebar({
           >
             <Pencil size={15} strokeWidth={1.5} />
             Edit agent
+          </button>
+          <button
+            type="button"
+            className="menu-item"
+            role="menuitem"
+            onClick={() => {
+              setMenu(null)
+              onTogglePinned(menu.agent)
+            }}
+          >
+            {menu.agent.pinned ? <PinOff size={15} /> : <Pin size={15} />}
+            {menu.agent.pinned ? 'Unpin agent' : 'Pin agent'}
           </button>
           <button
             type="button"
@@ -589,7 +624,8 @@ export function AgentsSidebar({
             <Trash2 size={15} strokeWidth={1.5} />
             Delete agent
           </button>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </aside>
   )

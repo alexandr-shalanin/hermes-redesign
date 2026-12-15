@@ -1,4 +1,4 @@
-import type { BotFrame, Point } from '../mascot/engine/bot-types'
+import type { BotFrame, Point, ShapeId } from '../mascot/engine/bot-types'
 import { DEFAULT_EYE_GEOMETRY } from '../mascot/engine/eye-geometry'
 import { eyeShapePath } from '../mascot/engine/eye-shape'
 import { clamp, lerp, r2, TAU } from '../mascot/engine/math'
@@ -6,16 +6,30 @@ import { hullOfCircles, polyPath, profileFromPolygon, regularPolygonProfile } fr
 import { SHAPES } from '../mascot/engine/skins'
 import type { MascotLook } from '../mascot/mascot-types'
 import type { AgentPose } from './agentMotion'
+import { agentSolid } from './agentSolids'
 
 const rad = Math.PI / 180
 const square = regularPolygonProfile(4, Math.SQRT2 * 0.8 + 0.2, 0.2, 45)
 const drop = profileFromPolygon(hullOfCircles(0, 0.18, 1, 0, -0.88, 0.3), 0, 0)
 const faceScale: Partial<Record<MascotLook['shape'], number>> = {
-  capsule: 0.75, triangle: 0.83, coeur: 0.84, nuage: 0.84,
-  ovale: 0.89, oeuf: 0.87, etoile5: 0.9, galet: 0.93, hexagone: 0.94,
+  capsule: 0.72, triangle: 0.77, coeur: 0.84, nuage: 0.84,
+  ovale: 0.89, oeuf: 0.87, etoile5: 0.85, fleur5: 0.88, galet: 0.93, hexagone: 0.94,
+  etoile4: 0.78, octopus: 0.84, fish: 0.79, hydrant: 0.74, cat: 0.9, cube: 1.13,
+}
+const radiiById: Partial<Record<ShapeId, number>> = {
+  squircle: 87, cube: 63, fish: 78, hydrant: 82, octopus: 82,
+}
+const eyeLines: Partial<Record<ShapeId, number>> = {
+  coeur: -0.05, triangle: 0.21, etoile4: 0, octopus: -0.16, fish: 0.02, cube: 0, cat: 0.17, hydrant: 0.21,
+}
+const faceDepths: Partial<Record<ShapeId, number>> = {
+  cercle: 0.88, etoile4: 0.5, octopus: 0.79, cat: 0.77, hydrant: 0.72, fish: 0.74,
 }
 
+const composite = new Set<ShapeId>(['octopus', 'cat', 'hydrant', 'fish', 'cube', 'etoile4'])
+
 interface AgentModel {
+  id?: ShapeId
   rim: Point[]
   radius: number
   depth: number
@@ -30,15 +44,16 @@ const models = new Map<string, AgentModel>()
 for (const { id, radii } of SHAPES) {
   const profile = id === 'goutte' ? drop : id === 'squircle' ? square : radii
   models.set(id, {
+    id,
     rim: profile.map((radius, i) => {
       const theta = TAU * i / profile.length
       return { x: radius * Math.cos(theta), y: radius * Math.sin(theta) }
     }),
-    radius: id === 'squircle' ? 87 : 93,
+    radius: radiiById[id] ?? 93,
     depth: id === 'goutte' ? 0.96 : 0.88,
     box: id === 'squircle' ? 1 : 0,
     fit: faceScale[id] ?? 1,
-    eyeLine: id === 'coeur' ? -0.05 : id === 'triangle' ? 0.21 : 0.13,
+    eyeLine: eyeLines[id] ?? 0.13,
   })
 }
 
@@ -47,6 +62,13 @@ export function agentModel(shape: MascotLook['shape']) {
 }
 
 export function mixModel(a: AgentModel, b: AgentModel, t: number): AgentModel {
+  // Multi-part solids have no single radial outline. Switch them at the
+  // smallest point of a quick contraction, then spring back to full size.
+  if ((a.id && composite.has(a.id)) || (b.id && composite.has(b.id))) {
+    const model = t < 0.56 ? a : b
+    const scale = t < 0.56 ? 1 - (t / 0.56) ** 3 : (t - 0.56) / 0.44
+    return { ...model, radius: model.radius * Math.max(0.01, scale) }
+  }
   return {
     rim: a.rim.map((p, i) => ({
       x: lerp(p.x, b.rim[i].x, t),
@@ -97,10 +119,11 @@ function outline(ring: Point[], pole: Point, center: Point, facing: number, box:
 
 export function projectAgent(look: MascotLook, pose: AgentPose, model = agentModel(look.shape)): BotFrame {
   const { eyes, eyeGeometry: geometry = DEFAULT_EYE_GEOMETRY } = look
-  const { radius, box, fit, eyeLine } = model
-  const yaw = pose.yaw * rad
-  const pitch = pose.pitch * rad
-  const roll = pose.roll * rad
+  const { id, radius, box, fit, eyeLine } = model
+  const isCube = id === 'cube'
+  const yaw = (isCube ? 12 + pose.yaw * 0.73 : id === 'hydrant' ? pose.yaw * 0.72 : pose.yaw) * rad
+  const pitch = (isCube ? -10 + pose.pitch * 0.68 : id === 'hydrant' ? pose.pitch * 0.58 : pose.pitch) * rad
+  const roll = (isCube ? pose.roll * 0.68 : pose.roll) * rad
   const cy = Math.cos(yaw), sy = Math.sin(yaw)
   const cp = Math.cos(pitch), sp = Math.sin(pitch)
   const cr = Math.cos(roll), sr = Math.sin(roll)
@@ -111,43 +134,51 @@ export function projectAgent(look: MascotLook, pose: AgentPose, model = agentMod
   const right = { x: cy * cr - sy * sp * sr, y: cp * sr }
   const down = { x: -cy * sr - sy * sp * cr, y: cp * cr }
   const forward = { x: sy * cp, y: sp }
-  const center = { x: pose.x * radius, y: pose.y * radius }
+  const center = { x: pose.x * radius * (id && composite.has(id) ? 0.45 : 1), y: pose.y * radius }
   const scaleX = radius * pose.width
-  const scaleY = radius * pose.height
-  const ring = model.rim.map(({ x, y }) => ({
-    x: scaleX * (right.x * x + down.x * y),
-    y: scaleY * (right.y * x + down.y * y),
-  }))
-  const pole = { x: scaleX * forward.x * depth, y: scaleY * forward.y * depth }
-  const bodyPath = outline(ring, pole, center, cy * cp, box)
+  const scaleY = radius * (id === 'cercle' || isCube ? 1 : pose.height)
+  const point = (x: number, y: number, z: number) => ({
+    x: center.x + scaleX * (right.x * x + down.x * y + forward.x * z),
+    y: center.y + scaleY * (right.y * x + down.y * y + forward.y * z),
+  })
+  const solid = id && agentSolid(id, point, pose.wave)
+  const bodyPath = solid?.bodyPath ?? outline(
+    model.rim.map(({ x, y }) => ({
+      x: scaleX * (right.x * x + down.x * y),
+      y: scaleY * (right.y * x + down.y * y),
+    })),
+    { x: scaleX * forward.x * depth, y: scaleY * forward.y * depth }, center, cy * cp, box,
+  )
   const frame: BotFrame = {
-    bodyPath, bodyAlpha: 1, eyes: [], dots: [], dotsBehind: false,
+    bodyPath, facets: solid?.facets, bodyAlpha: 1, eyes: [], dots: [], dotsBehind: false,
     arcs: [], notif: null, notch: null,
   }
 
   // The face is attached to the same curved surface. Project each eye in
   // its local tangent plane, including foreshortening at the far cheek.
-  const faceDepth = lerp(depth * 0.94, 0.86 - 0.36 * sy ** 2 - 0.47 * sp ** 2, box) * fit
+  const faceDepth = ((id && faceDepths[id]) ?? lerp(depth * 0.94, 0.86 - 0.36 * sy ** 2 - 0.47 * sp ** 2, box)) * fit
   const y = eyeLine * fit + geometry.offsetY
   for (const side of [-1, 1]) {
-    const x = side * 0.27 * fit * geometry.spacing
-    const z = Math.sqrt(Math.max(0.01, 1 - x * x - y * y))
-    const facing = cy * cp * z - faceDepth * (sy * (cr * x - sr * y) + cy * sp * (sr * x + cr * y))
+    const x = side * (id === 'etoile4' ? 0.31 : 0.27) * fit * geometry.spacing
+    const z = isCube ? 1 : Math.sqrt(Math.max(0.01, 1 - x * x - y * y))
+    const curvature = isCube ? 0 : faceDepth / z
+    const eye = point(x + (id === 'fish' ? 0.35 : 0), y, isCube ? 1 : faceDepth * z)
+    const facing = cy * cp * z - curvature * z * (sy * (cr * x - sr * y) + cy * sp * (sr * x + cr * y))
     if (facing <= 0) continue
     const scale = radius * fit * geometry.size * (1 - side * pose.asymmetry)
     const w = pose.eyeWidth * scale * geometry.width / DEFAULT_EYE_GEOMETRY.width
-    const h = pose.eyeHeight * scale * geometry.height / DEFAULT_EYE_GEOMETRY.height
+    const h = pose.eyeHeight * scale * geometry.height / DEFAULT_EYE_GEOMETRY.height * (id === 'etoile4' ? 0.74 : 1)
     const matrix = [
-      pose.width * (right.x - forward.x * faceDepth * x / z),
-      pose.height * (right.y - forward.y * faceDepth * x / z),
-      pose.width * (down.x - forward.x * faceDepth * y / z),
-      pose.height * (down.y - forward.y * faceDepth * y / z),
-      center.x + scaleX * (right.x * x + down.x * y + forward.x * faceDepth * z),
-      center.y + scaleY * (right.y * x + down.y * y + forward.y * faceDepth * z),
+      pose.width * (right.x - forward.x * curvature * x),
+      pose.height * (right.y - forward.y * curvature * x),
+      pose.width * (down.x - forward.x * curvature * y),
+      pose.height * (down.y - forward.y * curvature * y),
+      eye.x, eye.y,
     ]
+    const tilt = pose.eyeTilt ? ` rotate(${r2(-side * pose.eyeTilt)})` : ''
     frame.eyes.push({
       d: eyeShapePath(w, h, eyes, eyes, 1),
-      matrix: `matrix(${matrix.map(r2).join(' ')})`,
+      matrix: `matrix(${matrix.map(r2).join(' ')})${tilt}`,
       alpha: clamp(facing / 0.22),
     })
   }

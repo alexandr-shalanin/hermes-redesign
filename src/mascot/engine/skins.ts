@@ -49,6 +49,18 @@ const capsule = profileFromPolygon(
 );
 export const SHAPES: BotShape[] = [
   { id: "cercle", radii: Array.from({ length: PROFILE_SAMPLES }, () => 1) },
+  // Radial counterparts for the studio engine and in-between silhouettes.
+  { id: "cube", radii: regularPolygonProfile(4, 1.36, 0.1, 45) },
+  { id: "fish", radii: superellipseProfile(2, 1.08, 0.74) },
+  { id: "hydrant", radii: superellipseProfile(3, 0.76, 1.12) },
+  { id: "cat", radii: unionOfCirclesProfile([
+    { x: 0, y: 0, r: 0.94 },
+    ...[-1, 1].map(side => ({ x: side * 0.61, y: -0.65, r: 0.35 })),
+  ]) },
+  { id: "octopus", radii: unionOfCirclesProfile([
+    { x: 0, y: -0.18, r: 0.86 },
+    ...[-0.8, -0.4, 0, 0.4, 0.8].map(x => ({ x, y: 0.82 - 0.38 * x * x, r: 0.24 })),
+  ]) },
   { id: "galet", radii: pebble },
   // 1.15 et pas 1.02 : sur une superellipse le rayon maximal est la diagonale,
   // donc normaliser dessus donne une forme qui parait plus petite que le cercle.

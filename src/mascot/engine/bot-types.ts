@@ -62,6 +62,7 @@ export interface RenderedEye {
 }
 export interface BotFrame {
   bodyPath: string;
+  facets?: { d: string; shade: number }[];
   bodyAlpha: number;
   eyes: RenderedEye[];
   dots: DotRender[];
@@ -192,6 +193,11 @@ export interface Silhouette {
 }
 export type ShapeId =
   | "cercle"
+  | "octopus"
+  | "fish"
+  | "cube"
+  | "hydrant"
+  | "cat"
   | "galet"
   | "squircle"
   | "capsule"

@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 import { PanelLeft, Search } from 'lucide-react'
 import { useTheme } from '../lib/useTheme'
 import { useAppearance } from '../lib/useAppearance'
+import { usePearlLight } from './PearlWord'
 import { useWallpapers } from '../lib/useWallpapers'
 import {
   AGENTS,
@@ -29,10 +30,11 @@ import { ImageLightbox, isImageAttachment } from './FileAttachment'
 import { ChatWorkspace, workspaceUrl } from './ChatWorkspace'
 import { DEMO_CHAT_MODELS, demoReply } from './chatDemo'
 import { RenameChatDialog } from './ChatActions'
-import { statusForTool } from './agentStatus'
-import type { AgentStatus } from './agentStatus'
+import { isWorking, statusForTool } from './agentStatus'
+import type { AgentActivity, AgentStatus } from './agentStatus'
 import type { MessageSegment } from './chatGroups'
 import { AGENT_COLORS, defaultMascot } from './agentLook'
+import { CustomThemeContext } from '../lib/customThemes'
 import { displayModelName } from '../lib/models'
 import { SettingsView } from './SettingsView'
 import { SidebarResizeHandle, useSidebarWidth } from './SidebarResizeHandle'
@@ -109,6 +111,7 @@ interface AgentOverride {
   tagline?: string
   greeting?: string
   hidden?: boolean
+  pinned?: boolean
   avatar?: string | null
   mascot?: Agent['mascot']
 }
@@ -131,6 +134,7 @@ function readAgentOverrides(): Record<string, AgentOverride> {
       if (typeof source.tagline === 'string') override.tagline = source.tagline
       if (typeof source.greeting === 'string') override.greeting = source.greeting
       if (typeof source.hidden === 'boolean') override.hidden = source.hidden
+      if (typeof source.pinned === 'boolean') override.pinned = source.pinned
       if (typeof source.avatar === 'string') override.avatar = source.avatar
       else if (source.avatar === null) override.avatar = null
       if (source.mascot && typeof source.mascot === 'object') {
@@ -165,6 +169,7 @@ function applyAgentOverrides(
     if (typeof override.tagline === 'string') next.tagline = override.tagline
     if (typeof override.greeting === 'string') next.greeting = override.greeting
     if (typeof override.hidden === 'boolean') next.hidden = override.hidden
+    if (typeof override.pinned === 'boolean') next.pinned = override.pinned
     if (override.avatar === null) next.avatar = undefined
     else if (typeof override.avatar === 'string') next.avatar = override.avatar
     if (override.mascot) next.mascot = override.mascot
@@ -180,6 +185,7 @@ function rememberAgentOverride(id: string, patch: Partial<Agent>) {
   if (typeof patch.tagline === 'string') next.tagline = patch.tagline
   if (typeof patch.greeting === 'string') next.greeting = patch.greeting
   if (typeof patch.hidden === 'boolean') next.hidden = patch.hidden
+  if (typeof patch.pinned === 'boolean') next.pinned = patch.pinned
   if ('avatar' in patch) {
     next.avatar = typeof patch.avatar === 'string' ? patch.avatar : null
   }
@@ -290,12 +296,11 @@ function applyAgentOrder<T extends { id: string }>(items: T[]): T[] {
 
 /** Base roster plus agents the user created locally. */
 function storedAgents() {
-  return applyAgentOrder(
-    applyAgentOverrides(
-      [...AGENTS, ...readLocalAgents()],
-      readAgentOverrides(),
-    ),
+  // Older versions automatically gave every new agent the same placeholder role.
+  const local = readLocalAgents().map(agent =>
+    typeof agent.role !== 'string' || agent.role === 'Custom agent' ? { ...agent, role: '' } : agent,
   )
+  return applyAgentOrder(applyAgentOverrides([...AGENTS, ...local], readAgentOverrides()))
 }
 
 function readLastTab(): 'chats' | 'agents' | null {
@@ -610,6 +615,18 @@ function agentIdForProfile(profile?: string | null): string {
   return profile
 }
 
+function agentIdForTurn(turn?: ChatTurn) {
+  if (turn?.agentId) return turn.agentId
+  if (turn?.threadKey.startsWith('agent:')) return turn.threadKey.slice('agent:'.length)
+  return turn?.profile ? agentIdForProfile(turn.profile) : null
+}
+
+function initialAgentActivity(): Record<string, AgentActivity> {
+  return Object.fromEntries(
+    storedAgents().map((agent) => [agent.id, { status: agent.initialStatus }]),
+  )
+}
+
 function profileForAgent(agent: Agent): string {
   return agent.profile || (agent.local ? AGENT_PROFILE_NAME : agent.id)
 }
@@ -798,6 +815,7 @@ async function mapWithLimit<T>(
 export function Workbench() {
   const { pref, resolved, setPref } = useTheme()
   const { appearance, updateAppearance } = useAppearance(resolved)
+  usePearlLight(appearance.customTheme === 'nacre')
   const wallpapers = useWallpapers()
   const wallpaper = wallpapers.items.find((item) => item.id === appearance.wallpaperId)
   const [bootReady, setBootReady] = useState(
@@ -856,13 +874,7 @@ export function Workbench() {
   const [inspectorClosing, setInspectorClosing] = useState(false)
   const [deleteAgentTarget, setDeleteAgentTarget] = useState<Agent | null>(null)
   const [pendingKeys, setPendingKeys] = useState<Record<string, boolean>>({})
-  const [agentStatuses, setAgentStatuses] = useState<
-    Record<string, AgentStatus>
-  >(() =>
-    Object.fromEntries(
-      storedAgents().map((agent) => [agent.id, agent.initialStatus]),
-    ),
-  )
+  const [agentActivity, setAgentActivity] = useState(initialAgentActivity)
   const [chatModels, setChatModels] = useState<Record<string, string>>({})
   const [messageReactions, setMessageReactions] = useState<Record<string, MessageReaction>>(readMessageReactions)
   const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({})
@@ -1041,7 +1053,6 @@ export function Workbench() {
       agents.find((agent) => agent.id === inspectorAgentId)) ||
     null
   const chatAgent = agents.find((agent) => agent.id === 'hermes') ?? agents[0]
-  const activeAgentStatus = agentStatuses[activeAgent.id] ?? 'idle'
   const agentPreviews = useMemo(
     () =>
       Object.fromEntries(
@@ -1203,6 +1214,7 @@ export function Workbench() {
 
     const reply: ChatMessage = {
       id: turn.replyId,
+      receivedAt: performance.now(),
       role: 'assistant',
       time: nowTime(),
       blocks,
@@ -1254,12 +1266,23 @@ export function Workbench() {
       return next
     })
     if (live) {
-      const statusAgentId =
-        turn.agentId ?? (turn.profile ? agentIdForProfile(turn.profile) : null)
+      const statusAgentId = agentIdForTurn(turn)
       if (statusAgentId) {
         updateAgentStatus(statusAgentId, status === 'Failed' ? 'error' : status === 'Completed' ? 'done' : 'idle')
       }
       }
+  }
+
+  function resetAgentActivity() {
+    // Drop pending starts and delayed status changes from the previous connection.
+    setPendingKeys({})
+    for (const timer of timers.current) window.clearTimeout(timer)
+    timers.current.length = 0
+    for (const [id, timer] of Object.entries(statusTimers.current)) {
+      window.clearTimeout(timer)
+      delete statusTimers.current[id]
+    }
+    setAgentActivity(initialAgentActivity())
   }
 
   function updateAgentStatus(
@@ -1272,13 +1295,17 @@ export function Workbench() {
       window.clearTimeout(existing)
       delete statusTimers.current[agentId]
     }
-    setAgentStatuses((current) =>
-      current[agentId] === status ? current : { ...current, [agentId]: status },
-    )
+    const now = performance.now()
+    setAgentActivity((current) => {
+      const previous = current[agentId]
+      if (previous?.status === status) return current
+      const startedAt = isWorking(status) ? previous?.startedAt ?? now : undefined
+      return { ...current, [agentId]: { status, startedAt } }
+    })
     if (autoIdle && (status === 'done' || status === 'error')) {
       statusTimers.current[agentId] = window.setTimeout(
         () => {
-          setAgentStatuses((current) => ({ ...current, [agentId]: 'idle' }))
+          setAgentActivity((current) => ({ ...current, [agentId]: { status: 'idle' } }))
           delete statusTimers.current[agentId]
         },
         status === 'done' ? 2600 : 5000,
@@ -1297,10 +1324,7 @@ export function Workbench() {
           (active) => active.runtime === sessionId,
         )
       : undefined
-    const turnAgentId = turn
-      ? turn.agentId ??
-        (turn.profile ? agentIdForProfile(turn.profile) : null)
-      : null
+    const turnAgentId = agentIdForTurn(turn)
 
     if (type === 'gateway.closed') {
       runtimeRef.current.clear()
@@ -1449,7 +1473,7 @@ export function Workbench() {
       .map((profile) => ({
         id: profile.name,
         name: agentDisplayName(profile.name, profile.display_name),
-        role: 'Server agent',
+        role: '',
         tagline: profile.description?.trim() || `Hermes profile · ${profile.name}`,
         greeting:
           profile.description?.trim() ||
@@ -1469,6 +1493,8 @@ export function Workbench() {
           ? {
               ...agent,
               hidden: existing.hidden,
+              pinned: existing.pinned,
+              role: existing.role,
               avatar: existing.avatar,
               mascot: existing.mascot,
             }
@@ -1492,9 +1518,9 @@ export function Workbench() {
       return applyAgentOrder(applyAgentOverrides(unique, readAgentOverrides()))
     })
 
-    setAgentStatuses((current) => {
+    setAgentActivity((current) => {
       const next = { ...current }
-      for (const agent of serverAgents) next[agent.id] ??= 'idle'
+      for (const agent of serverAgents) next[agent.id] ??= { status: 'idle' }
       return next
     })
   }
@@ -1803,11 +1829,7 @@ export function Workbench() {
       setAgentMeta({})
       setAgentSessionIds({})
       setAgentSessionId(null)
-      setAgentStatuses(
-        Object.fromEntries(
-          storedAgents().map((agent) => [agent.id, agent.initialStatus]),
-        ),
-      )
+      resetAgentActivity()
       setContextByChat({})
       setWorkspaceFiles({})
       setWorkspacePreviews({})
@@ -2151,10 +2173,11 @@ export function Workbench() {
     setAgents((current) => {
       const from = current.findIndex((agent) => agent.id === sourceId)
       if (from < 0) return current
-      const next = [...current]
-      const [moved] = next.splice(from, 1)
+      const moved = current[from]
+      const next = current.filter(agent => agent.id !== sourceId)
+      // The sidebar groups pinned rows first, independently of the stored order.
       const requested = beforeId
-        ? next.findIndex((agent) => agent.id === beforeId)
+        ? next.findIndex(agent => agent.id === beforeId && Boolean(agent.pinned) === Boolean(moved.pinned))
         : next.length
       const to = requested < 0 ? next.length : requested
       next.splice(to, 0, moved)
@@ -2244,7 +2267,7 @@ export function Workbench() {
       delete next[id]
       return next
     })
-    setAgentStatuses((current) => {
+    setAgentActivity((current) => {
       const next = { ...current }
       delete next[id]
       return next
@@ -2305,7 +2328,7 @@ export function Workbench() {
     const agent: Agent = {
       id,
       name: input.name,
-      role: 'Custom agent',
+      role: input.role,
       tagline: 'A fresh agent, ready for a task.',
       greeting: 'A fresh agent, ready for a task.',
       local: true,
@@ -2317,7 +2340,8 @@ export function Workbench() {
       writeLocalAgents(next)
       return next
     })
-    setAgentStatuses((current) => ({ ...current, [id]: 'idle' }))
+    if (agent.role) rememberAgentOverride(id, { role: agent.role })
+    setAgentActivity((current) => ({ ...current, [id]: { status: 'idle' } }))
     setSelectedAgentId(id)
     setCreatingAgent(false)
     setTab('agents')
@@ -3040,8 +3064,7 @@ export function Workbench() {
   async function sendLiveTurn(turn: ChatTurn, text: string, modelChoice?: ChatModel) {
     const gateway = ensureGateway()
     const projectForTurn = draftProject
-    const statusAgentId =
-      turn.agentId ?? (turn.profile ? agentIdForProfile(turn.profile) : null)
+    const statusAgentId = agentIdForTurn(turn)
     if (statusAgentId) updateAgentStatus(statusAgentId, 'thinking')
     const stagedImages: string[] = []
     function checkTurn() {
@@ -3305,12 +3328,14 @@ export function Workbench() {
     }
     const agent = activeAgent
     const profileName = profileForAgent(agent)
+    const gateway = ensureGateway()
     markPending(key, true)
+    updateAgentStatus(agent.id, 'thinking')
     try {
       // Only the built-in messenger profile needs the on-demand SOUL patch.
       // Agents created on the server already have their instructions.
       if (profileName === AGENT_PROFILE_NAME) await ensureAgentProfile(endpoint)
-      const gateway = ensureGateway()
+      if (gatewayRef.current !== gateway) return
       const created = await gateway.request<{
         session_id: string
         stored_session_id: string
@@ -3339,7 +3364,9 @@ export function Workbench() {
       markPending(key, false)
       void refreshRoster(endpoint)
     } catch (error) {
+      if (gatewayRef.current !== gateway) return
       markPending(key, false)
+      updateAgentStatus(agent.id, 'error')
       setChatActionError(describeHermesError(error))
     }
   }
@@ -3405,6 +3432,7 @@ export function Workbench() {
     const timer = window.setTimeout(() => {
       const reply: ChatMessage = {
         id: key + '-a-' + Date.now(),
+        receivedAt: performance.now(),
         role: 'assistant',
         time: nowTime(),
         blocks: [
@@ -3470,19 +3498,10 @@ export function Workbench() {
     setWorkspacePreviews({})
     setConnection({ kind: 'idle' })
     setSavedAt(null)
-    setPendingKeys({})
-    for (const timer of Object.values(statusTimers.current)) {
-      window.clearTimeout(timer)
-    }
-    statusTimers.current = {}
+    resetAgentActivity()
     setAgents(storedAgents())
     setInspectorAgentId(null)
     setDeleteAgentTarget(null)
-    setAgentStatuses(
-      Object.fromEntries(
-        storedAgents().map((agent) => [agent.id, agent.initialStatus]),
-      ),
-    )
     localProjects.current = []
     setProjects(USE_DEMO ? PROJECTS : [])
     setLooseChats(USE_DEMO ? LOOSE_CHATS : [])
@@ -3610,12 +3629,13 @@ export function Workbench() {
         <AgentsSidebar
           open={sidebarVisible}
           agents={agents}
-          statuses={agentStatuses}
+          activity={agentActivity}
           previews={agentPreviews}
           selectedAgentId={activeAgent.id}
           onSelectAgent={selectAgent}
           onReorderAgent={reorderAgents}
           onEditAgent={editAgentFromSidebar}
+          onTogglePinned={agent => updateAgent(agent.id, { pinned: !agent.pinned })}
           onToggleHidden={toggleAgentHidden}
           onRequestDeleteAgent={setDeleteAgentTarget}
           onCreateAgent={() => setCreatingAgent(true)}
@@ -3633,6 +3653,7 @@ export function Workbench() {
         aria-hidden="true"
       />
 
+      <CustomThemeContext.Provider value={appearance.customTheme}>
       <main
         key={tab}
         className={`app-main${tab === 'chats' ? ' chats-main' : ''}${
@@ -3723,7 +3744,7 @@ export function Workbench() {
                 key={threadKey}
                 title={activeAgent.name}
                 agent={activeAgent}
-                agentStatus={activeAgentStatus}
+                agentActivity={agentActivity[activeAgent.id]}
                 agentChat
                 messages={messages}
                 pending={Boolean(activeAgentTurn) || Boolean(pendingKeys[threadKey])}
@@ -3782,6 +3803,7 @@ export function Workbench() {
           </div>
         )}
       </main>
+      </CustomThemeContext.Provider>
 
       {tab === 'chats' ? (
         <ChatWorkspace

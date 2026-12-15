@@ -19,6 +19,12 @@ export type AgentStatus =
   | 'error'
   | 'offline'
 
+/** One clock per request, shared by every portrait of this agent. */
+export interface AgentActivity {
+  status: AgentStatus
+  startedAt?: number
+}
+
 export interface AgentStatusInfo {
   label: string
   /** Body motion. Particle orbs are not used on avatars. */

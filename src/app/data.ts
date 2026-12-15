@@ -38,6 +38,7 @@ export interface Agent {
   initialStatus: AgentStatus
   /** Hidden bots are tucked under a collapsed section in the sidebar. */
   hidden?: boolean
+  pinned?: boolean
   /** Optional uploaded photo; the mascot is used when absent. */
   avatar?: string
   /** What the demo agent shows while it works on a reply. */
@@ -157,6 +158,8 @@ export interface MessageReaction {
 
 export interface ChatMessage {
   id: string
+  /** Local arrival time for new replies. History loads have no timestamp. */
+  receivedAt?: number
   role: 'user' | 'assistant'
   time?: string
   error?: boolean

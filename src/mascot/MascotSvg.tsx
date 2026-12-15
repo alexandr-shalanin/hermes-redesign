@@ -139,6 +139,9 @@ export function MascotSvg({
       <g opacity={frame.bodyAlpha}>
         <path d={frame.bodyPath} fill={color} />
         <g clipPath={`url(#${id}-body)`} fill={eyeColor ?? 'var(--mascot-eye)'}>
+          {frame.facets?.map(({ d, shade }, i) => (
+            <path key={i} d={d} fill={shade > 0 ? 'white' : 'black'} opacity={Math.abs(shade)} />
+          ))}
           {frame.eyes.map((eye, i) => (
             <path
               key={i}

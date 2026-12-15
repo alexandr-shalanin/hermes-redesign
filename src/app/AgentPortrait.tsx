@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MascotSvg } from '../mascot/MascotSvg'
 import type { MascotLook } from '../mascot/mascot-types'
 import { agentModel, mixModel, projectAgent } from './agentModel'
+import { agentEyeColor } from './agentLook'
 import { mixPose, motionPose, pointerPose, restPose } from './agentMotion'
 import type { AgentPose, PortraitMotion } from './agentMotion'
 
@@ -9,10 +10,21 @@ interface AgentPortraitProps {
   look: MascotLook
   size: number
   motion?: PortraitMotion
+  startedAt?: number
   followZone?: string
   thumbnail?: boolean
   label?: string
   className?: string
+}
+
+// Show the star's natural angle and the silhouettes of the smaller limbs.
+const faceOn = pointerPose(0, 0)
+const slightTurn = pointerPose(0.13, -0.13)
+
+function thumbnailPose(shape: MascotLook['shape']) {
+  if (shape === 'etoile4') return faceOn
+  if (['fish', 'cat', 'octopus', 'hydrant'].includes(shape)) return slightTurn
+  return restPose
 }
 
 function useAgentModel(shape: MascotLook['shape'], animate: boolean) {
@@ -45,6 +57,7 @@ export function AgentPortrait({
   look,
   size,
   motion = 'idle',
+  startedAt,
   followZone,
   thumbnail = false,
   label,
@@ -54,16 +67,16 @@ export function AgentPortrait({
   const [pose, setPose] = useState(() => motionPose(motion, 0))
   const current = useRef(pose)
   const model = useAgentModel(look.shape, !thumbnail && Boolean(followZone))
-  const frame = useMemo(() => projectAgent(look, pose, model), [look, pose, model])
+  const displayedPose = thumbnail ? thumbnailPose(look.shape) : pose
+  const frame = useMemo(() => projectAgent(look, displayedPose, model), [look, displayedPose, model])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = root.current
     if (!node || thumbnail) return
-    const playing = motion === 'work' || motion === 'chat'
+    const playing = motion === 'work'
     const zone = !playing && followZone ? node.closest<HTMLElement>(followZone) : null
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const start = performance.now()
-    const initial = current.current
+    const start = startedAt ?? performance.now()
     const neutral = motionPose(motion, 0)
     let target: AgentPose = neutral
     let last = start
@@ -78,10 +91,9 @@ export function AgentPortrait({
     function tick(now: number) {
       raf = 0
       if (playing) {
-        const time = Math.max(0, now - start) / 1000
-        const next = motionPose(motion, time)
-        const blend = Math.min(1, time / 0.26)
-        draw(blend < 1 ? mixPose(initial, next, blend * (2 - blend)) : next)
+        // All RAF callbacks in this window receive the same frame time.
+        // Joining a running request should immediately show its current pose.
+        draw(motionPose(motion, Math.max(0, now - start) / 1000))
       } else {
         if (now - changed >= 420) {
           draw(target)
@@ -124,7 +136,8 @@ export function AgentPortrait({
       raf = 0
       target = neutral
       if (reduced.matches) draw(playing ? restPose : neutral)
-      else if (playing || current.current !== neutral) aim(neutral)
+      else if (playing) tick(Number(document.timeline.currentTime ?? performance.now()))
+      else if (current.current !== neutral) aim(neutral)
     }
 
     sync()
@@ -144,7 +157,7 @@ export function AgentPortrait({
       cancelAnimationFrame(raf)
       listeners.abort()
     }
-  }, [motion, followZone, thumbnail])
+  }, [motion, startedAt, followZone, thumbnail])
 
   return (
     <span
@@ -158,6 +171,7 @@ export function AgentPortrait({
         size={size}
         portrait={!thumbnail}
         color={look.color}
+        eyeColor={agentEyeColor(look.color)}
         blush={look.blush}
         label={label}
       />
