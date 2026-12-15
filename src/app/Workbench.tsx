@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 import { PanelLeft, Search } from 'lucide-react'
 import { useTheme } from '../lib/useTheme'
 import { useAppearance } from '../lib/useAppearance'
+import { usePearlLight } from './PearlWord'
 import { useWallpapers } from '../lib/useWallpapers'
 import {
   AGENTS,
@@ -727,6 +728,7 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
 export function Workbench() {
   const { pref, resolved, setPref } = useTheme()
   const { appearance, updateAppearance } = useAppearance(resolved)
+  usePearlLight(appearance.customTheme === 'nacre')
   const wallpapers = useWallpapers()
   const wallpaper = wallpapers.items.find((item) => item.id === appearance.wallpaperId)
   const lastAppTabRef = useRef<AppTab>(readLastTab() ?? 'chats')

@@ -5,6 +5,7 @@ export const CUSTOM_THEMES = [
   { id: 'endgame', name: 'Endgame' },
   { id: 'ivory', name: 'Ivory' },
   { id: 'north-atlantic', name: 'North Atlantic' },
+  { id: 'nacre', name: 'Nacre' },
 ] as const
 
 export type CustomThemeId = (typeof CUSTOM_THEMES)[number]['id']

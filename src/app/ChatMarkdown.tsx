@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm'
 import { CodeBlock } from '../ui/Chat'
 import { responseReveal, waveReveal } from './responseReveal'
 import { CustomThemeContext } from '../lib/customThemes'
+import { PearlWord } from './PearlWord'
 
 function renderCode(children: ReactNode, streaming: boolean) {
   if (!isValidElement<{ className?: string; children?: ReactNode }>(children)) {
@@ -69,6 +70,13 @@ const streamingComponents: Components = {
   pre: ({ children }) => renderCode(children, true),
 }
 
+const pearlComponents: Components = {
+  ...components,
+  span: ({ className, children, style }) => className === 'reveal-word' && typeof children === 'string'
+    ? <PearlWord text={children} style={style} />
+    : <span className={className} style={style}>{children}</span>,
+}
+
 interface ChatMarkdownProps {
   text: string
   streaming?: boolean
@@ -77,23 +85,25 @@ interface ChatMarkdownProps {
 
 export default function ChatMarkdown({ text, streaming = false, arriving = false }: ChatMarkdownProps) {
   const theme = useContext(CustomThemeContext)
-  const [wave, setWave] = useState(() =>
-    (streaming || arriving) && theme === 'north-atlantic'
-      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  const [effect, setEffect] = useState(() =>
+    (streaming || arriving) && (theme === 'north-atlantic' || theme === 'nacre')
+      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? theme : null,
   )
   // Keep the last letters mounted as the live reply becomes a saved message.
   useEffect(() => {
-    if (!wave || streaming) return
-    const timer = window.setTimeout(() => setWave(false), 1300)
+    if (!effect || streaming) return
+    const timer = window.setTimeout(() => setEffect(null), 1300)
     return () => window.clearTimeout(timer)
-  }, [streaming, wave])
+  }, [streaming, effect])
+  const pearl = effect === 'nacre' && theme === effect
+  const wave = effect === 'north-atlantic' && theme === effect
   return (
     <div className="chats-markdown" data-reveal={streaming || undefined}>
       <Markdown
         skipHtml
-        components={streaming ? streamingComponents : components}
+        components={pearl ? pearlComponents : streaming ? streamingComponents : components}
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={wave ? [waveReveal] : streaming ? [responseReveal] : undefined}
+        rehypePlugins={wave ? [waveReveal] : streaming || pearl ? [responseReveal] : undefined}
       >
         {text}
       </Markdown>
