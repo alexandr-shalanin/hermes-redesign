@@ -23,6 +23,7 @@ import { ProjectCreateDialog } from './ProjectCreateDialog'
 import type { CreateProjectInput } from './ProjectCreateDialog'
 import { ChatView } from './ChatView'
 import { ChatsView } from './ChatsView'
+import { toChatAttachments } from './attachments'
 import { BootScreen } from './BootScreen'
 import { ImageLightbox, isImageAttachment } from './FileAttachment'
 import { ChatWorkspace, workspaceUrl } from './ChatWorkspace'
@@ -2973,12 +2974,7 @@ export function Workbench() {
         id: userMessageId,
         role: 'user',
         blocks: text ? [{ kind: 'text', text }] : [],
-        attachments: files.map((file) => ({
-          name: file.name,
-          type: file.type,
-          size: file.size,
-          file,
-        })),
+        attachments: toChatAttachments(files),
         replyTo,
       },
       files,
@@ -3292,7 +3288,12 @@ export function Workbench() {
     writeAgentSessionOwners(next)
   }
 
-  async function startAgentProfileTurn(text: string, key: string, replyTo?: MessageQuote) {
+  async function startAgentProfileTurn(
+    text: string,
+    key: string,
+    replyTo?: MessageQuote,
+    files: File[] = [],
+  ) {
     if (!endpoint) {
       setChatActionError('No server is connected.')
       return
@@ -3326,7 +3327,7 @@ export function Workbench() {
       setAgentSessionIds((current) => ({ ...current, [agent.id]: id }))
       setAgentSessionId(id)
 
-      const turn = beginTurn(id, text, [], key, replyTo, true)
+      const turn = beginTurn(id, text, files, key, replyTo, true)
       turn.profile = profileName
       turn.agentId = agent.id
       void sendLiveTurn(turn, text)
@@ -3338,16 +3339,17 @@ export function Workbench() {
     }
   }
 
-  function sendAgent(text: string, replyTo?: MessageQuote) {
+  function sendAgent(text: string, replyTo?: MessageQuote, files: File[] = []) {
     const key = threadKey
     if (live) {
       if (turnsRef.current.has(key) || pendingKeys[key]) return
+      if (!text && !files.length) return
       const agent = activeAgent
       const profileName = profileForAgent(agent)
       const sessionId = agentSessionIds[agent.id]
       if (sessionId && agentProfileForSession(sessionId) === profileName) {
         rememberAgentSession(sessionId, agent.id)
-        const turn = beginTurn(sessionId, text, [], key, replyTo, true)
+        const turn = beginTurn(sessionId, text, files, key, replyTo, true)
         turn.profile = profileName
         turn.agentId = agent.id
         void sendLiveTurn(turn, text)
@@ -3355,7 +3357,7 @@ export function Workbench() {
       }
       // First message for this agent (or a session from another profile):
       // create a session under the agent's own Hermes profile.
-      void startAgentProfileTurn(text, key, replyTo)
+      void startAgentProfileTurn(text, key, replyTo, files)
       return
     }
     const { id: statusAgentId, name: replyName } = activeAgent
@@ -3363,6 +3365,7 @@ export function Workbench() {
       id: key + '-u-' + Date.now(),
       role: 'user',
       blocks: [{ kind: 'text', text }],
+      attachments: toChatAttachments(files),
       replyTo,
     }
 
@@ -3702,7 +3705,7 @@ export function Workbench() {
             }}
             onModelChange={(choice) => void pickChatModel(activeChat.id, choice)}
             onRefreshModels={live ? () => void refreshModelCatalog() : undefined}
-            onSend={(text, replyTo) => sendChat(text, chatFiles[activeChat.id] ?? [], replyTo)}
+            onSend={(text, replyTo, files) => sendChat(text, files ?? chatFiles[activeChat.id] ?? [], replyTo)}
             onStop={() => void stopTurn(`chat:${activeChat.id}`)}
             onOpenAttachment={openAttachment}
           />
@@ -3745,8 +3748,9 @@ export function Workbench() {
                   }
                   setChatModels((current) => ({ ...current, [threadKey]: id }))
                 }}
-                onSend={(text, replyTo) => sendAgent(text, replyTo)}
+                onSend={(text, replyTo, files) => sendAgent(text, replyTo, files)}
                 onStop={() => void stopTurn(threadKey)}
+                onOpenAttachment={openAttachment}
               />
             </div>
 

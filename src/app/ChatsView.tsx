@@ -11,6 +11,7 @@ import { IconButton } from '../ui/IconButton'
 import { ChatActions } from './ChatActions'
 import { ChatComposer } from './ChatComposer'
 import { ChatSearchDialog } from './ChatSearchDialog'
+import { composerPayload } from './attachments'
 import { mergeAssistantMessages, messageSegments } from './chatGroups'
 import type { MessageSegment } from './chatGroups'
 import { ToolRun, toolIcon } from './ToolRun'
@@ -334,7 +335,7 @@ interface ChatsViewProps {
   onRetryHistory: () => void
   onModelChange: (model: ChatModel) => void
   onRefreshModels?: () => void
-  onSend: (text: string, replyTo?: MessageQuote) => void
+  onSend: (text: string, replyTo?: MessageQuote, files?: File[]) => void
   onStop: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
@@ -554,8 +555,10 @@ export function ChatsView({
             onRefreshModels={onRefreshModels}
             onStop={onStop}
             onSend={(text) => {
+              const payload = composerPayload(text, attachments)
+              if (!payload) return
               jumpToLatest()
-              onSend(text, replyTo)
+              onSend(payload.text, replyTo, payload.files)
               setReplyTo(undefined)
             }}
             onOpenAttachment={onOpenAttachment}

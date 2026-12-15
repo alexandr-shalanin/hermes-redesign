@@ -423,14 +423,18 @@ export async function stageChatAttachment(
     const scoped = profile && profile !== 'default' ? { profile } : {}
 
     if (isChatImage(file)) {
-      const { attached, path } = await gateway.request<{ attached: boolean; path?: string }>('image.attach_bytes', {
-        session_id: sessionId,
-        ...scoped,
-        content_base64: dataUrl.slice(dataUrl.indexOf(',') + 1),
-        filename: file.name,
-      })
-      // An unsupported image still belongs to the turn as a staged file.
-      if (attached && path) return { imagePath: path }
+      try {
+        const { attached, path } = await gateway.request<{ attached: boolean; path?: string }>('image.attach_bytes', {
+          session_id: sessionId,
+          ...scoped,
+          content_base64: dataUrl.slice(dataUrl.indexOf(',') + 1),
+          filename: file.name,
+        })
+        if (attached && path) return { imagePath: path }
+      } catch {
+        // Older gateways and formats the vision pipeline rejects (HEIC, TIFF, …)
+        // still belong to the turn: stage the same bytes as a regular file.
+      }
     }
 
     const { attached, ref_text } = await gateway.request<{ attached: boolean; ref_text?: string }>('file.attach', {

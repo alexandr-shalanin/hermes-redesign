@@ -9,6 +9,8 @@ import {
   UserMessage,
 } from '../ui/Chat'
 import { ChatComposer } from './ChatComposer'
+import { AttachmentChips } from './FileAttachment'
+import { composerPayload } from './attachments'
 import { AgentAvatar } from './AgentAvatar'
 import { AgentPortrait } from './AgentPortrait'
 import { AGENT_STATUS } from './agentStatus'
@@ -17,7 +19,7 @@ import { agentBubbleTone } from './agentLook'
 import type { MessageSegment } from './chatGroups'
 import { displayModelName } from '../lib/models'
 import { MessageMenu, useMessageMenu } from './MessageMenu'
-import type { Agent, ChatMessage, ChatModel, MessageQuote, MessageReaction, ModelGroup } from './data'
+import type { Agent, ChatAttachment, ChatMessage, ChatModel, MessageQuote, MessageReaction, ModelGroup } from './data'
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 
@@ -46,8 +48,9 @@ interface ChatViewProps {
   onReactMessage?: (id: string, emoji: string) => void
   onOpenAgent?: () => void
   onModelChange?: (model: string) => void
-  onSend: (text: string, replyTo?: MessageQuote) => void
+  onSend: (text: string, replyTo?: MessageQuote, files?: File[]) => void
   onStop?: () => void
+  onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
 
 export function ChatView({
@@ -69,6 +72,7 @@ export function ChatView({
   onModelChange,
   onSend,
   onStop,
+  onOpenAttachment,
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const threadRef = useRef<HTMLDivElement>(null)
@@ -204,6 +208,12 @@ export function ChatView({
                       onReactionClick={removeReaction}
                       onContextMenu={(event) => messageMenu.open(event, message)}
                     >
+                      {message.attachments?.length ? (
+                        <AttachmentChips
+                          items={message.attachments}
+                          onOpen={onOpenAttachment}
+                        />
+                      ) : null}
                       {message.blocks
                         .map((block) =>
                           block.kind === 'text' ? block.text : '',
@@ -315,14 +325,15 @@ export function ChatView({
             onModelChange={(choice) => onModelChange?.(choice.id)}
             onSend={(text) => {
               if (pending || busyElsewhere) return
-              const next = text.trim()
-              if (!next) return
-              onSend(next, replyTo)
+              const payload = composerPayload(text, attachments)
+              if (!payload) return
+              onSend(payload.text, replyTo, payload.files)
               setDraft('')
               setAttachments([])
               setReplyTo(undefined)
             }}
             onStop={() => onStop?.()}
+            onOpenAttachment={onOpenAttachment}
           />
         </div>
       </div>
