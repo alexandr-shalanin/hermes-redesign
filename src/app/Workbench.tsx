@@ -1232,6 +1232,7 @@ export function Workbench() {
         if (segment.kind === 'text' && !segment.text.trim()) continue
         split.push({
           id: `${turn.userMessage.id}-reply-${index++}`,
+          receivedAt: reply.receivedAt,
           role: 'assistant',
           time: nowTime(),
           blocks: segment.kind === 'text'
@@ -3749,6 +3750,7 @@ export function Workbench() {
                 messages={messages}
                 pending={Boolean(activeAgentTurn) || Boolean(pendingKeys[threadKey])}
                 liveSegments={activeAgentTurn?.segments}
+                liveMessageId={activeAgentTurn?.userMessage.id}
                 loadingHistory={loadingHistory}
                 busyElsewhere={false}
                 reactions={messageReactions}

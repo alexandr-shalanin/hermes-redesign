@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import {
@@ -16,16 +16,25 @@ import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentActivity } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
 import type { MessageSegment } from './chatGroups'
+import { CustomThemeContext } from '../lib/customThemes'
 import { displayModelName } from '../lib/models'
 import { MessageMenu, useMessageMenu } from './MessageMenu'
 import type { Agent, ChatAttachment, ChatMessage, ChatModel, MessageQuote, MessageReaction, ModelGroup } from './data'
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 
-function ReplyText({ text, arriving }: { text: string; arriving: boolean }) {
+function ReplyText({
+  text,
+  arriving,
+  streaming,
+}: {
+  text: string
+  arriving?: boolean
+  streaming?: boolean
+}) {
   return (
     <Suspense fallback={<div className="chats-markdown chats-markdown-fallback">{text}</div>}>
-      <ChatMarkdown text={text} arriving={arriving} />
+      <ChatMarkdown text={text} arriving={arriving} streaming={streaming} />
     </Suspense>
   )
 }
@@ -38,6 +47,7 @@ interface ChatViewProps {
   messages: ChatMessage[]
   pending: boolean
   liveSegments?: MessageSegment[]
+  liveMessageId?: string
   loadingHistory?: boolean
   busyElsewhere?: boolean
   model: string
@@ -60,6 +70,7 @@ export function ChatView({
   messages,
   pending,
   liveSegments,
+  liveMessageId,
   loadingHistory = false,
   busyElsewhere = false,
   model,
@@ -82,6 +93,7 @@ export function ChatView({
   const [attachments, setAttachments] = useState<File[]>([])
   const [replyTo, setReplyTo] = useState<MessageQuote>()
   const messageMenu = useMessageMenu()
+  const customTheme = useContext(CustomThemeContext)
   const bubbleTone = agentChat && agent
     ? (agentBubbleTone(agent.mascot.color) as CSSProperties)
     : undefined
@@ -97,11 +109,11 @@ export function ChatView({
           : 0),
     0,
   ) ?? 0
-  // Messenger-style agents: the message that is still being generated stays
-  // hidden behind the status orb and appears as a finished bubble.
+  // Messenger-style agents keep the live text behind the status orb and finish
+  // as one bubble. Custom themes stream the answer with their chat reveal.
   const lastLiveIndex = liveSegments ? liveSegments.length - 1 : -1
   const streamingTextIndex =
-    pending && lastLiveIndex >= 0 && liveSegments?.[lastLiveIndex]?.kind === 'text'
+    pending && !customTheme && lastLiveIndex >= 0 && liveSegments?.[lastLiveIndex]?.kind === 'text'
       ? lastLiveIndex
       : -1
   const chatModel: ChatModel = {
@@ -137,6 +149,93 @@ export function ChatView({
       }),
     [messages],
   )
+
+  const threadItems: ReactNode[] = []
+  shownMessages.forEach((message) => {
+    const reaction = reactions?.[message.id]
+    const removeReaction = reaction
+      ? () => onReactMessage?.(message.id, reaction.emoji)
+      : undefined
+    if (message.role === 'user') {
+      threadItems.push(
+        <UserMessage
+          key={message.id}
+          replyTo={message.replyTo}
+          reaction={reaction}
+          onReactionClick={removeReaction}
+          onContextMenu={(event) => messageMenu.open(event, message)}
+        >
+          {message.attachments?.length ? (
+            <AttachmentChips
+              items={message.attachments}
+              onOpen={onOpenAttachment}
+            />
+          ) : null}
+          {message.blocks
+            .map((block) => (block.kind === 'text' ? block.text : ''))
+            .join('\n')}
+        </UserMessage>,
+      )
+      return
+    }
+
+    const content = message.blocks.filter((block) => block.kind !== 'tool')
+    if (!content.length) return
+    const arriving = (message.receivedAt ?? 0) > openedAt
+    threadItems.push(
+      <AssistantMessage
+        key={message.id}
+        name={assistantName}
+        time={message.time}
+        reaction={reaction}
+        onReactionClick={removeReaction}
+        onContextMenu={(event) => messageMenu.open(event, message)}
+      >
+        {content.map((block, index) => {
+          if (block.kind === 'text') {
+            return <ReplyText key={index} text={block.text} arriving={arriving} />
+          }
+          return (
+            <CodeBlock
+              key={index}
+              language={block.language}
+              code={block.code}
+            />
+          )
+        })}
+      </AssistantMessage>,
+    )
+  })
+
+  if (agentChat && liveSegments) {
+    let segmentNumber = 0
+    liveSegments.forEach((segment, index) => {
+      if (segment.kind === 'activity') return
+      if (segment.kind === 'text' && !segment.text.trim()) return
+      const itemNumber = segmentNumber
+      segmentNumber += 1
+      if (segment.kind === 'text' && index === streamingTextIndex) return
+      // Keep the live bubble key aligned with the stored split reply id so the
+      // markdown/reveal component stays mounted when a turn finishes.
+      const key = liveMessageId
+        ? `${liveMessageId}-reply-${itemNumber}`
+        : `live-${index}`
+      threadItems.push(
+        <AssistantMessage key={key} name={assistantName}>
+          {segment.kind === 'text'
+            ? [
+                <ReplyText
+                  key={0}
+                  text={segment.text}
+                  streaming={Boolean(customTheme)}
+                  arriving={!customTheme}
+                />,
+              ]
+            : [<CodeBlock key={0} language={segment.language} code={segment.code} />]}
+        </AssistantMessage>,
+      )
+    })
+  }
 
   return (
     <>
@@ -195,94 +294,7 @@ export function ChatView({
                 </div>
               ) : null}
 
-              {shownMessages.map((message) => {
-                const reaction = reactions?.[message.id]
-                const removeReaction = reaction
-                  ? () => onReactMessage?.(message.id, reaction.emoji)
-                  : undefined
-                if (message.role === 'user') {
-                  return (
-                    <UserMessage
-                      key={message.id}
-                      replyTo={message.replyTo}
-                      reaction={reaction}
-                      onReactionClick={removeReaction}
-                      onContextMenu={(event) => messageMenu.open(event, message)}
-                    >
-                      {message.attachments?.length ? (
-                        <AttachmentChips
-                          items={message.attachments}
-                          onOpen={onOpenAttachment}
-                        />
-                      ) : null}
-                      {message.blocks
-                        .map((block) =>
-                          block.kind === 'text' ? block.text : '',
-                        )
-                        .join('\n')}
-                    </UserMessage>
-                  )
-                }
-
-                const content = message.blocks.filter(
-                  (block) => block.kind !== 'tool',
-                )
-                if (!content.length) return null
-
-                return (
-                  <AssistantMessage
-                    key={message.id}
-                    name={assistantName}
-                    time={message.time}
-                    reaction={reaction}
-                    onReactionClick={removeReaction}
-                    onContextMenu={(event) => messageMenu.open(event, message)}
-                  >
-                    {content.map((block, index) => {
-                      if (block.kind === 'text') {
-                        return <ReplyText key={index} text={block.text} arriving={(message.receivedAt ?? 0) > openedAt} />
-                      }
-                      return (
-                        <CodeBlock
-                          key={index}
-                          language={block.language}
-                          code={block.code}
-                        />
-                      )
-                    })}
-                  </AssistantMessage>
-                )
-              })}
-
-              {agentChat
-                ? liveSegments?.map((segment, index) => {
-                    if (segment.kind === 'activity') return null
-                    if (segment.kind === 'text') {
-                      if (!segment.text.trim() || index === streamingTextIndex) {
-                        return null
-                      }
-                      return (
-                        <AssistantMessage
-                          key={`live-${index}`}
-                          name={assistantName}
-                        >
-                          <ReplyText text={segment.text} arriving />
-                        </AssistantMessage>
-                      )
-                    }
-                    return (
-                      <AssistantMessage
-                        key={`live-${index}`}
-                        name={assistantName}
-                      >
-                        <CodeBlock
-                          language={segment.language}
-                          code={segment.code}
-                        />
-                      </AssistantMessage>
-                    )
-                  })
-                : null}
+              {threadItems}
 
           {pending ? (
             agentChat && agent ? (

@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MascotSvg } from '../mascot/MascotSvg'
 import type { MascotLook } from '../mascot/mascot-types'
 import { agentModel, mixModel, projectAgent } from './agentModel'
-import { agentEyeColor } from './agentLook'
 import { mixPose, motionPose, pointerPose, restPose } from './agentMotion'
 import type { AgentPose, PortraitMotion } from './agentMotion'
 
@@ -171,7 +170,6 @@ export function AgentPortrait({
         size={size}
         portrait={!thumbnail}
         color={look.color}
-        eyeColor={agentEyeColor(look.color)}
         blush={look.blush}
         label={label}
       />

@@ -116,6 +116,7 @@
   }
 
   :is(.chats-markdown, .msg-user .t-body, .composer-input),
+  .agent-screen-chat .chat-thread .msg-user .t-body,
   .agent-screen-chat .chat-thread .msg-assistant .msg-blocks p {
     font: var(--weight-message) 1rem/1.53 var(--font-message);
   }

@@ -58,15 +58,6 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
 }
 
-// Keep the eyes legible when a custom colour approaches the paper or ink.
-export function agentEyeColor(color: string) {
-  if (!/^#[0-9a-f]{6}$/i.test(color)) return undefined
-  const light = relativeLuminance(color)
-  if (light < 0.13) return '#fff'
-  if (light > 0.30) return '#1c1c1f'
-  return undefined
-}
-
 function contrastRatio(a: string, b: string): number {
   const [light, dark] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x)
   return (light + 0.05) / (dark + 0.05)
