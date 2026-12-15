@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import {
@@ -9,13 +9,16 @@ import {
   UserMessage,
 } from '../ui/Chat'
 import { ChatComposer } from './ChatComposer'
+import { AttachmentChips } from './FileAttachment'
+import { composerPayload } from './attachments'
 import { AgentAvatar } from './AgentAvatar'
 import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentActivity } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
+import type { MessageSegment } from './chatGroups'
 import { displayModelName } from '../lib/models'
 import { MessageMenu, useMessageMenu } from './MessageMenu'
-import type { Agent, ChatMessage, ChatModel, MessageQuote, MessageReaction, ModelGroup } from './data'
+import type { Agent, ChatAttachment, ChatMessage, ChatModel, MessageQuote, MessageReaction, ModelGroup } from './data'
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
 
@@ -34,6 +37,7 @@ interface ChatViewProps {
   agentChat?: boolean
   messages: ChatMessage[]
   pending: boolean
+  liveSegments?: MessageSegment[]
   loadingHistory?: boolean
   busyElsewhere?: boolean
   model: string
@@ -43,8 +47,9 @@ interface ChatViewProps {
   onReactMessage?: (id: string, emoji: string) => void
   onOpenAgent?: () => void
   onModelChange?: (model: string) => void
-  onSend: (text: string, replyTo?: MessageQuote) => void
+  onSend: (text: string, replyTo?: MessageQuote, files?: File[]) => void
   onStop?: () => void
+  onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
 
 export function ChatView({
@@ -54,6 +59,7 @@ export function ChatView({
   agentChat = false,
   messages,
   pending,
+  liveSegments,
   loadingHistory = false,
   busyElsewhere = false,
   model,
@@ -65,9 +71,12 @@ export function ChatView({
   onModelChange,
   onSend,
   onStop,
+  onOpenAttachment,
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [openedAt] = useState(() => performance.now())
+  const threadRef = useRef<HTMLDivElement>(null)
+  const followLatest = useRef(true)
   const assistantName = agent?.name ?? 'Hermes'
   const [draft, setDraft] = useState('')
   const [attachments, setAttachments] = useState<File[]>([])
@@ -79,6 +88,22 @@ export function ChatView({
   const liveActivity: AgentActivity = agentActivity && isWorking(agentActivity.status)
     ? agentActivity
     : { status: 'thinking' }
+  const liveProgress = liveSegments?.reduce(
+    (total, segment) =>
+      total + (segment.kind === 'text'
+        ? segment.text.length
+        : segment.kind === 'code'
+          ? segment.code.length
+          : 0),
+    0,
+  ) ?? 0
+  // Messenger-style agents: the message that is still being generated stays
+  // hidden behind the status orb and appears as a finished bubble.
+  const lastLiveIndex = liveSegments ? liveSegments.length - 1 : -1
+  const streamingTextIndex =
+    pending && lastLiveIndex >= 0 && liveSegments?.[lastLiveIndex]?.kind === 'text'
+      ? lastLiveIndex
+      : -1
   const chatModel: ChatModel = {
     id: model,
     label: model === 'hermes-agent' ? 'Default model' : displayModelName(model),
@@ -87,7 +112,21 @@ export function ChatView({
   useEffect(() => {
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [messages.length, pending])
+  }, [messages.length, pending, liveProgress, liveSegments?.length])
+
+  // Opening the agent inspector narrows the chat and reflows the text. Keep
+  // the viewport anchored to the bottom while the reader is already there.
+  useLayoutEffect(() => {
+    const viewport = scrollRef.current
+    if (!viewport) return
+    const keepAtBottom = () => {
+      if (followLatest.current) viewport.scrollTop = viewport.scrollHeight
+    }
+    const observer = new ResizeObserver(keepAtBottom)
+    observer.observe(viewport)
+    if (threadRef.current) observer.observe(threadRef.current)
+    return () => observer.disconnect()
+  }, [])
 
   const shownMessages = useMemo(
     () =>
@@ -127,9 +166,18 @@ export function ChatView({
         <div className="chat-pill-spacer" aria-hidden="true" />
       ) : null}
 
-      <div className="chat-scroll" ref={scrollRef}>
+      <div
+        className="chat-scroll"
+        ref={scrollRef}
+        onScroll={(event) => {
+          const { scrollHeight, scrollTop, clientHeight } = event.currentTarget
+          followLatest.current =
+            scrollHeight - scrollTop - clientHeight < 48
+        }}
+      >
         <div
           className={`chat-thread${messages.length === 0 ? ' is-empty' : ''}`}
+          ref={threadRef}
           style={bubbleTone}
           aria-live="polite"
         >
@@ -161,6 +209,12 @@ export function ChatView({
                       onReactionClick={removeReaction}
                       onContextMenu={(event) => messageMenu.open(event, message)}
                     >
+                      {message.attachments?.length ? (
+                        <AttachmentChips
+                          items={message.attachments}
+                          onOpen={onOpenAttachment}
+                        />
+                      ) : null}
                       {message.blocks
                         .map((block) =>
                           block.kind === 'text' ? block.text : '',
@@ -199,6 +253,36 @@ export function ChatView({
                   </AssistantMessage>
                 )
               })}
+
+              {agentChat
+                ? liveSegments?.map((segment, index) => {
+                    if (segment.kind === 'activity') return null
+                    if (segment.kind === 'text') {
+                      if (!segment.text.trim() || index === streamingTextIndex) {
+                        return null
+                      }
+                      return (
+                        <AssistantMessage
+                          key={`live-${index}`}
+                          name={assistantName}
+                        >
+                          <ReplyText text={segment.text} arriving />
+                        </AssistantMessage>
+                      )
+                    }
+                    return (
+                      <AssistantMessage
+                        key={`live-${index}`}
+                        name={assistantName}
+                      >
+                        <CodeBlock
+                          language={segment.language}
+                          code={segment.code}
+                        />
+                      </AssistantMessage>
+                    )
+                  })
+                : null}
 
           {pending ? (
             agentChat && agent ? (
@@ -242,14 +326,15 @@ export function ChatView({
             onModelChange={(choice) => onModelChange?.(choice.id)}
             onSend={(text) => {
               if (pending || busyElsewhere) return
-              const next = text.trim()
-              if (!next) return
-              onSend(next, replyTo)
+              const payload = composerPayload(text, attachments)
+              if (!payload) return
+              onSend(payload.text, replyTo, payload.files)
               setDraft('')
               setAttachments([])
               setReplyTo(undefined)
             }}
             onStop={() => onStop?.()}
+            onOpenAttachment={onOpenAttachment}
           />
         </div>
       </div>

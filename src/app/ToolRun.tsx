@@ -52,14 +52,14 @@ export function ToolRun({
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        <ChevronRight className="tool-run-chevron" size={14} strokeWidth={1.5} aria-hidden="true" />
+        <ChevronRight className="tool-run-chevron" size={16} strokeWidth={1.5} aria-hidden="true" />
         {activeMemory ? (
           <MemoryActivity name={activeMemory} />
         ) : allMemory && !activeTool ? (
           <MemoryLine tools={tools} />
         ) : (
           <>
-            <Icon size={14} strokeWidth={1.6} aria-hidden="true" />
+            <Icon size={16} strokeWidth={1.6} aria-hidden="true" />
             <span className="tool-run-label">{summary}</span>
           </>
         )}
@@ -74,12 +74,12 @@ export function ToolRun({
             const ItemIcon = toolIcon(group.tool.name)
             return (
               <div className="tool-run-item" key={index}>
-                <ItemIcon size={13} strokeWidth={1.6} aria-hidden="true" />
+                <ItemIcon size={14} strokeWidth={1.6} aria-hidden="true" />
                 <span className="tool-run-item-name">{toolLabel(group.tool.name)}</span>
                 {group.tool.duration ? (
                   <span className="tool-run-item-meta tnum">{group.tool.duration}</span>
                 ) : null}
-                <CheckCircle2 className="tool-run-item-status" size={12} strokeWidth={1.6} aria-hidden="true" />
+                <CheckCircle2 className="tool-run-item-status" size={13} strokeWidth={1.6} aria-hidden="true" />
               </div>
             )
           })}
@@ -88,7 +88,7 @@ export function ToolRun({
               <MemoryActivity name={activeMemory} />
             ) : (
               <div className="tool-run-item is-active">
-                <Icon size={13} strokeWidth={1.6} aria-hidden="true" />
+                <Icon size={14} strokeWidth={1.6} aria-hidden="true" />
                 <span className="tool-run-item-name">{toolLabel(activeTool)}</span>
                 <span className="tool-run-item-meta">running…</span>
               </div>

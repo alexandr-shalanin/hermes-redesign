@@ -207,7 +207,7 @@ export function MemoryLine({ tools }: { tools: ToolCallSummary[] }) {
       className={`memory-line${failed ? ' is-error' : ''}`}
       title={detail}
     >
-      <Icon size={13} strokeWidth={1.75} aria-hidden="true" />
+      <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
       <span className="memory-line-label">{label}</span>
     </span>
   )
@@ -223,7 +223,7 @@ export function MemoryActivity({ name }: { name: string }) {
 
   return (
     <span className="memory-line is-pending" role="status">
-      <Brain size={13} strokeWidth={1.75} aria-hidden="true" />
+      <Brain size={14} strokeWidth={1.75} aria-hidden="true" />
       <span className="memory-line-label">{label}</span>
     </span>
   )

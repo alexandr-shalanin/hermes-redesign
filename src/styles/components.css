@@ -847,12 +847,12 @@ textarea.field {
 .memory-line {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   max-width: 100%;
-  height: 16px;
+  height: 18px;
   color: var(--text-3);
   font-family: var(--font-ui);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1;
 }
 
@@ -884,15 +884,16 @@ textarea.field {
 .tool-run-head {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   max-width: 100%;
+  min-height: 20px;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--text-3);
   font-family: var(--font-ui);
-  font-size: 0.75rem;
-  line-height: 1;
+  font-size: 0.8125rem;
+  line-height: 1rem;
   text-align: left;
   cursor: pointer;
 }
@@ -906,6 +907,9 @@ textarea.field {
 .tool-run-chevron {
   flex: none;
   color: var(--text-4);
+  /* Optical alignment: the glyph sits inside its square box, so nudge the
+     chevron left until its ink lines up with the message text. */
+  translate: -5px 0;
   transition: transform var(--dur-1) var(--ease);
 }
 
@@ -926,20 +930,20 @@ textarea.field {
 .tool-run-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-top: 6px;
-  padding-left: 20px;
+  gap: 5px;
+  margin-top: 7px;
+  padding-left: 23px;
   min-width: 0;
   color: var(--text-3);
   font-family: var(--font-ui);
-  font-size: 0.75rem;
-  line-height: 1rem;
+  font-size: 0.8125rem;
+  line-height: 1.0625rem;
 }
 
 .tool-run-item {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
   max-width: 100%;
 }
@@ -958,7 +962,7 @@ textarea.field {
 .tool-run-item-meta {
   flex: none;
   color: var(--text-4);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 
 .tool-run-item-status {
@@ -975,7 +979,7 @@ textarea.field {
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  margin-bottom: 6px;
+  margin-bottom: 0;
 }
 
 .agent-screen-chat .chat-thread .msg-activity {
@@ -983,7 +987,7 @@ textarea.field {
 }
 
 .chats-thread .msg-activity {
-  padding-inline: 1px;
+  padding-inline: 0;
 }
 
 .stream {

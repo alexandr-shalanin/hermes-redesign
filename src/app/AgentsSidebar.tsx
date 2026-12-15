@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { getUiScale } from '../lib/useAppearance'
-import type { MouseEvent as ReactMouseEvent } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import {
   ChevronDown,
   Eye,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
 import { agentRoleStyle } from './agentLook'
+import { sidebarPreview } from './sidebarPreview'
 import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentActivity } from './agentStatus'
 import type { Agent } from './data'
@@ -26,6 +27,7 @@ interface AgentsSidebarProps {
   previews: Record<string, string>
   selectedAgentId: string
   onSelectAgent: (id: string) => void
+  onReorderAgent: (sourceId: string, beforeId: string | null) => void
   onEditAgent: (id: string) => void
   onTogglePinned: (agent: Agent) => void
   onToggleHidden: (id: string) => void
@@ -39,6 +41,30 @@ interface MenuState {
   left: number
 }
 
+interface DragRow {
+  id: string
+  top: number
+  height: number
+}
+
+interface DragSession {
+  id: string
+  pointerId: number
+  startX: number
+  startY: number
+  grabX: number
+  grabY: number
+  rect: DOMRect
+  rows: DragRow[]
+  sourceIndex: number
+  insertIndex: number
+  started: boolean
+  ghost: HTMLElement | null
+  button: HTMLButtonElement
+}
+
+const DRAG_THRESHOLD = 5
+
 export function AgentsSidebar({
   open,
   agents,
@@ -46,6 +72,7 @@ export function AgentsSidebar({
   previews,
   selectedAgentId,
   onSelectAgent,
+  onReorderAgent,
   onEditAgent,
   onTogglePinned,
   onToggleHidden,
@@ -64,6 +91,179 @@ export function AgentsSidebar({
     node.style.left = `${Math.max(8, Math.min(menu.left, window.innerWidth / scale - node.offsetWidth - 8))}px`
     node.style.top = `${Math.max(8, Math.min(menu.top, window.innerHeight / scale - node.offsetHeight - 8))}px`
   }, [menu])
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [dropBoundary, setDropBoundary] = useState<number | null>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+  const dragRef = useRef<DragSession | null>(null)
+  const dragRows = useRef<DragRow[]>([])
+  const suppressClick = useRef(false)
+
+  function measureRows(list: HTMLUListElement): DragRow[] {
+    return [...list.children].flatMap((node) => {
+      if (!(node instanceof HTMLElement)) return []
+      const id = node.dataset.agentId
+      if (!id) return []
+      const rect = node.getBoundingClientRect()
+      return [{ id, top: rect.top, height: rect.height }]
+    })
+  }
+
+  function boundaryAt(rows: DragRow[], clientY: number) {
+    for (let index = 0; index < rows.length; index++) {
+      const row = rows[index]
+      if (clientY < row.top + row.height / 2) return index
+    }
+    return rows.length
+  }
+
+  /** Turn a boundary in the full row list into an index among the other rows. */
+  function insertBoundary(
+    sourceIndex: number,
+    boundary: number,
+    length: number,
+  ) {
+    const pinned = visible.filter(agent => agent.pinned).length
+    const insert = boundary > sourceIndex ? boundary - 1 : boundary
+    return sourceIndex < pinned
+      ? Math.max(0, Math.min(insert, pinned - 1))
+      : Math.max(pinned, Math.min(insert, length))
+  }
+
+  function makeGhost(row: HTMLElement, rect: DOMRect) {
+    const clone = row.cloneNode(true) as HTMLElement
+    clone.classList.add('agent-drag-ghost')
+    clone.classList.remove(
+      'is-drag-slot',
+      'is-reorderable',
+      'is-drop-marker',
+      'is-drop-top',
+      'is-drop-bottom',
+    )
+    clone.removeAttribute('data-agent-id')
+    clone.setAttribute('aria-hidden', 'true')
+    clone.inert = true
+    for (const element of clone.querySelectorAll<HTMLElement>('[id]')) {
+      element.removeAttribute('id')
+    }
+    const scale = getUiScale()
+    clone.style.width = `${rect.width / scale}px`
+    clone.style.height = `${rect.height / scale}px`
+    document.body.appendChild(clone)
+    return clone
+  }
+
+  function positionGhost(session: DragSession, clientX: number, clientY: number) {
+    if (!session.ghost) return
+    const scale = getUiScale()
+    const left = (clientX - session.grabX) / scale
+    const top = (clientY - session.grabY) / scale
+    session.ghost.style.transform =
+      `translate3d(${left}px, ${top}px, 0) scale(1.015)`
+  }
+
+  function startAgentDrag(
+    event: ReactPointerEvent<HTMLButtonElement>,
+    agent: Agent,
+  ) {
+    if (event.button !== 0 || agent.hidden) return
+    const list = listRef.current
+    const row = event.currentTarget.closest<HTMLElement>('.agent-list > li')
+    if (!list || !row || !list.contains(row)) return
+    const rows = measureRows(list)
+    const sourceIndex = rows.findIndex((item) => item.id === agent.id)
+    if (sourceIndex < 0) return
+    dragRows.current = rows
+    dragRef.current = {
+      id: agent.id,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      grabX: event.clientX - row.getBoundingClientRect().left,
+      grabY: event.clientY - row.getBoundingClientRect().top,
+      rect: row.getBoundingClientRect(),
+      rows,
+      sourceIndex,
+      insertIndex: sourceIndex,
+      started: false,
+      ghost: null,
+      button: event.currentTarget,
+    }
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      /* pointer may already be gone, e.g. a synthesized test event */
+    }
+  }
+
+  function moveAgentDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    const session = dragRef.current
+    if (!session || session.pointerId !== event.pointerId) return
+
+    if (!session.started) {
+      const distance = Math.hypot(
+        event.clientX - session.startX,
+        event.clientY - session.startY,
+      )
+      if (distance < DRAG_THRESHOLD) return
+      const row = session.button.closest<HTMLElement>('.agent-list > li')
+      if (!row) return
+      session.started = true
+      session.ghost = makeGhost(row, session.rect)
+      document.body.classList.add('is-agent-dragging')
+      suppressClick.current = true
+      setDraggingId(session.id)
+      setDropBoundary(session.insertIndex)
+    }
+
+    event.preventDefault()
+    positionGhost(session, event.clientX, event.clientY)
+    const next = boundaryAt(session.rows, event.clientY)
+    if (next !== session.insertIndex) {
+      session.insertIndex = next
+      setDropBoundary(next)
+    }
+  }
+
+  function resetAgentDrag(button?: HTMLButtonElement) {
+    const session = dragRef.current
+    if (!session) return
+    dragRef.current = null
+    session.ghost?.remove()
+    document.body.classList.remove('is-agent-dragging')
+    dragRows.current = []
+    setDraggingId(null)
+    setDropBoundary(null)
+    if (button?.hasPointerCapture(session.pointerId)) {
+      button.releasePointerCapture(session.pointerId)
+    }
+  }
+
+  function finishAgentDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    const session = dragRef.current
+    if (!session || session.pointerId !== event.pointerId) return
+    if (session.started) {
+      event.preventDefault()
+      event.stopPropagation()
+      const others = session.rows.filter((row) => row.id !== session.id)
+      const insert = insertBoundary(
+        session.sourceIndex,
+        session.insertIndex,
+        others.length,
+      )
+      if (insert !== session.sourceIndex) onReorderAgent(session.id, others[insert]?.id ?? null)
+      window.setTimeout(() => {
+        suppressClick.current = false
+      }, 0)
+    }
+    resetAgentDrag(event.currentTarget)
+  }
+
+  function cancelAgentDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    const session = dragRef.current
+    if (!session || session.pointerId !== event.pointerId) return
+    resetAgentDrag(event.currentTarget)
+    suppressClick.current = false
+  }
 
   useEffect(() => {
     if (!menu) return
@@ -97,12 +297,21 @@ export function AgentsSidebar({
     }
   }, [menu])
 
+  useEffect(() => () => {
+    dragRef.current?.ghost?.remove()
+    document.body.classList.remove('is-agent-dragging')
+    dragRef.current = null
+  }, [])
+
   const q = query.trim().toLowerCase()
+  const plainPreviews = new Map(
+    agents.map((agent) => [agent.id, sidebarPreview(previews[agent.id])]),
+  )
   const matches = (agent: Agent) =>
     !q ||
     agent.name.toLowerCase().includes(q) ||
     agent.role.toLowerCase().includes(q) ||
-    (previews[agent.id] ?? '').toLowerCase().includes(q)
+    (plainPreviews.get(agent.id) ?? '').toLowerCase().includes(q)
 
   const visible = agents.filter((agent) => !agent.hidden && matches(agent))
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
@@ -127,21 +336,118 @@ export function AgentsSidebar({
     setMenu({ agent, top: y, left: x })
   }
 
-  function renderAgent(agent: Agent) {
+  function rowOffset(index: number) {
+    if (draggingId === null || dropBoundary === null) return 0
+    const rows = dragRows.current
+    if (rows.length !== visible.length) return 0
+    const sourceIndex = rows.findIndex((row) => row.id === draggingId)
+    if (sourceIndex < 0) return 0
+    const insert = insertBoundary(sourceIndex, dropBoundary, rows.length - 1)
+    let targetIndex = index
+    if (index === sourceIndex) {
+      targetIndex = insert
+    } else if (index < sourceIndex) {
+      targetIndex = index < insert ? index : index + 1
+    } else {
+      const withoutSource = index - 1
+      targetIndex = withoutSource < insert ? withoutSource : withoutSource + 1
+    }
+    const target = rows[targetIndex]
+    const current = rows[index]
+    if (!target || !current) return 0
+    return (target.top - current.top) / getUiScale()
+  }
+
+  function keyboardReorder(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    agent: Agent,
+    index: number,
+  ) {
+    if (!event.altKey) return
+    const delta =
+      event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+    if (!delta) return
+    event.preventDefault()
+    const nextIndex = index + delta
+    if (nextIndex < 0 || nextIndex >= visible.length) return
+    if (Boolean(visible[nextIndex].pinned) !== Boolean(agent.pinned)) return
+    const beforeId =
+      delta < 0
+        ? visible[nextIndex].id
+        : (visible[nextIndex + 1]?.id ?? null)
+    onReorderAgent(agent.id, beforeId)
+    window.requestAnimationFrame(() => {
+      for (const node of listRef.current?.children ?? []) {
+        if (node instanceof HTMLElement && node.dataset.agentId === agent.id) {
+          node.querySelector<HTMLElement>('.agent-item')?.focus()
+          break
+        }
+      }
+    })
+  }
+
+  function dropMarker() {
+    if (draggingId === null || dropBoundary === null) return null
+    const sourceIndex = visible.findIndex((agent) => agent.id === draggingId)
+    if (sourceIndex < 0) return null
+    const others = visible.filter((agent) => agent.id !== draggingId)
+    const insert = insertBoundary(sourceIndex, dropBoundary, others.length)
+    if (insert === sourceIndex) return null
+    if (insert < others.length) {
+      return { id: others[insert].id, edge: 'top' as const }
+    }
+    const last = others[others.length - 1]
+    return last ? { id: last.id, edge: 'bottom' as const } : null
+  }
+
+  const marker = dropMarker()
+
+  function renderAgent(agent: Agent, index: number, reorderable: boolean) {
     const status = activity[agent.id]?.status ?? 'idle'
     const working = isWorking(status)
     const selected = selectedAgentId === agent.id
+    const dragging = draggingId === agent.id
+    const preview = plainPreviews.get(agent.id) ?? ''
+    const offset = reorderable ? rowOffset(index) : 0
+    const markerClass =
+      reorderable && marker?.id === agent.id
+        ? `is-drop-marker is-drop-${marker.edge}`
+        : ''
+    const dragHandlers = reorderable ? {
+      onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) =>
+        startAgentDrag(event, agent),
+      onPointerMove: moveAgentDrag,
+      onPointerUp: finishAgentDrag,
+      onPointerCancel: cancelAgentDrag,
+      onLostPointerCapture: cancelAgentDrag,
+      onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) =>
+        keyboardReorder(event, agent, index),
+    } : {}
     return (
-      <li key={agent.id}>
+      <li
+        key={agent.id}
+        data-agent-id={agent.id}
+        className={[
+          reorderable ? 'is-reorderable' : '',
+          dragging ? 'is-drag-slot' : '',
+          markerClass,
+        ].filter(Boolean).join(' ') || undefined}
+        style={reorderable && draggingId ? { transform: `translate3d(0, ${offset}px, 0)` } : undefined}
+      >
         <button
           type="button"
           className={`agent-item${selected ? ' is-selected' : ''}${agent.hidden ? ' is-hidden-agent' : ''}`}
           aria-current={selected ? 'page' : undefined}
           onClick={() => {
+            if (suppressClick.current) {
+              suppressClick.current = false
+              return
+            }
             setMenu(null)
             onSelectAgent(agent.id)
           }}
           onContextMenu={(event) => openMenu(event, agent)}
+          {...dragHandlers}
         >
           <AgentAvatar
             agent={agent}
@@ -161,9 +467,9 @@ export function AgentsSidebar({
             <span className={`agent-line${working ? ' is-status is-live' : ''}`}>
               <span
                 className="agent-line-text"
-                key={working ? status : `${agent.id}:${previews[agent.id] ?? ''}`}
+                key={working ? status : `${agent.id}:${preview}`}
               >
-                {working ? AGENT_STATUS[status].label : previews[agent.id]}
+                {working ? AGENT_STATUS[status].label : preview}
               </span>
               {agent.pinned && <Pin className="agent-pin" size={12} aria-label="Pinned" />}
             </span>
@@ -203,8 +509,8 @@ export function AgentsSidebar({
       </div>
 
       <div className="sidebar-body">
-        <ul className="agent-list">
-          {visible.map((agent) => renderAgent(agent))}
+        <ul className="agent-list" ref={listRef}>
+          {visible.map((agent, index) => renderAgent(agent, index, true))}
         </ul>
 
         {hidden.length > 0 ? (
@@ -227,7 +533,7 @@ export function AgentsSidebar({
             </button>
             {hiddenExpanded ? (
               <ul className="agent-list agent-hidden-list">
-                {hidden.map((agent) => renderAgent(agent))}
+                {hidden.map((agent) => renderAgent(agent, -1, false))}
               </ul>
             ) : null}
           </div>

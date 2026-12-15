@@ -1917,6 +1917,98 @@ textarea.settings-yaml {
   list-style: none;
 }
 
+.agent-list > li {
+  position: relative;
+  border-radius: var(--r-md);
+}
+
+.agent-list > li.is-reorderable {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.agent-list > li.is-reorderable .agent-item {
+  user-select: none;
+}
+
+body.is-agent-dragging .agent-item:hover {
+  background: transparent;
+}
+
+body.is-agent-dragging .agent-item.is-selected:hover {
+  background: var(--surface-3);
+}
+
+.agent-list > li.is-drag-slot .agent-item {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.agent-list > li.is-drag-slot::after {
+  position: absolute;
+  inset: 4px 0;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--surface-2), transparent 28%);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  content: '';
+  pointer-events: none;
+}
+
+.agent-list > li.is-drop-marker::before {
+  position: absolute;
+  right: 8px;
+  left: 8px;
+  z-index: 1;
+  height: 2px;
+  border-radius: var(--r-full);
+  background: var(--text-1);
+  content: '';
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.agent-list > li.is-drop-marker.is-drop-top::before {
+  top: -2px;
+}
+
+.agent-list > li.is-drop-marker.is-drop-bottom::before {
+  bottom: -2px;
+}
+
+.agent-drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 90;
+  margin: 0;
+  border-radius: var(--r-md);
+  list-style: none;
+  opacity: 0.97;
+  filter: drop-shadow(0 16px 28px rgb(0 0 0 / 0.34));
+  pointer-events: none;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+.agent-drag-ghost .agent-item {
+  background: var(--surface-2);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+body.is-agent-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+body.is-agent-dragging * {
+  cursor: grabbing !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-list > li.is-reorderable {
+    transition: none;
+  }
+}
+
 .agent-item {
   display: flex;
   align-items: center;
@@ -2484,9 +2576,10 @@ textarea.settings-yaml {
   }
 }
 
-/* A slow highlight moves across the status text. */
+/* A slow highlight crosses the status text, then rests for a few seconds. */
 .agent-status-text {
   overflow: hidden;
+  padding-inline-end: 2px;
   color: transparent;
   font-size: 0.8125rem;
   line-height: 1.125rem;
@@ -2495,17 +2588,28 @@ textarea.settings-yaml {
   background-image: linear-gradient(
     90deg,
     var(--text-3) 0%,
-    var(--text-3) 38%,
+    var(--text-3) 30%,
     var(--text-1) 50%,
-    var(--text-3) 62%,
+    var(--text-3) 70%,
     var(--text-3) 100%
   );
   background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   animation:
-    status-shimmer 1.6s linear infinite,
+    status-shimmer 4s linear infinite,
     status-text-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes status-shimmer {
+  0%,
+  70% {
+    background-position: 100% 50%;
+  }
+  95%,
+  100% {
+    background-position: 0% 50%;
+  }
 }
 /* -------------------------- Agent portrait ------------------------- */
 
@@ -3361,7 +3465,7 @@ textarea.settings-yaml {
 
 /* Match the chat workspace width on the agent tab. */
 .agent-screen-chat .chat-thread {
-  gap: 27px;
+  gap: 10px;
   width: min(calc(100% - 48px), 848px);
   max-width: none;
   padding: 30px 0 20px;

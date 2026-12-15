@@ -1,5 +1,6 @@
-import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, Check, CircleAlert, PanelRight, Paperclip, Pencil, Plus, Square, SquareTerminal, Workflow, X } from 'lucide-react'
+import { Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { ArrowDown, Check, ChevronRight, CircleAlert, PanelRight, Paperclip, Pencil, Plus, Square, SquareTerminal, Workflow, X } from 'lucide-react'
 import type { ContextUsage } from '../lib/hermes'
 import { getUiScale } from '../lib/useAppearance'
 import type { Wallpaper } from '../lib/useWallpapers'
@@ -10,6 +11,7 @@ import { IconButton } from '../ui/IconButton'
 import { ChatActions } from './ChatActions'
 import { ChatComposer } from './ChatComposer'
 import { ChatSearchDialog } from './ChatSearchDialog'
+import { composerPayload } from './attachments'
 import { mergeAssistantMessages, messageSegments } from './chatGroups'
 import type { MessageSegment } from './chatGroups'
 import { ToolRun, toolIcon } from './ToolRun'
@@ -94,6 +96,44 @@ function formatDuration(ms: number) {
   return `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`
 }
 
+function textSegmentIndexes(segments: MessageSegment[]) {
+  return segments.flatMap((segment, index) =>
+    segment.kind === 'text' ? [index] : [],
+  )
+}
+
+/** Keep the acknowledgement, the final answer and the most substantial
+ *  progress note. Everything else waits behind the "progress updates" toggle. */
+function visibleTextIndexes(
+  segments: MessageSegment[],
+  indexes = textSegmentIndexes(segments),
+) {
+  const visible = new Set<number>()
+  if (!indexes.length) return visible
+
+  visible.add(indexes[0])
+  visible.add(indexes[indexes.length - 1])
+
+  const middle = indexes.slice(1, -1)
+  if (middle.length) {
+    let key = middle[0]
+    for (const index of middle) {
+      const candidate = segments[index]
+      const current = segments[key]
+      if (
+        candidate.kind === 'text' &&
+        current.kind === 'text' &&
+        candidate.text.trim().length > current.text.trim().length
+      ) {
+        key = index
+      }
+    }
+    visible.add(key)
+  }
+
+  return visible
+}
+
 function WorkingStatus({ run }: { run: ChatRun }) {
   const [now, setNow] = useState(() => performance.now())
   useEffect(() => {
@@ -136,6 +176,7 @@ const ThreadMessage = memo(function ThreadMessage({
 }: ({ message: ChatMessage; liveSegments?: never } | { message?: never; liveSegments: MessageSegment[] }) & {
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }) {
+  const [showProgress, setShowProgress] = useState(false)
   const text = message?.blocks
     .map((block) => block.kind === 'text' ? block.text : block.kind === 'code' ? block.code : '')
     .filter(Boolean)
@@ -165,23 +206,89 @@ const ThreadMessage = memo(function ThreadMessage({
   }
 
   const segments = liveSegments ?? messageSegments(message?.blocks ?? [])
+  const isLive = Boolean(liveSegments)
+  const textIndexes = isLive ? [] : textSegmentIndexes(segments)
+  const visibleTexts = isLive
+    ? new Set<number>()
+    : visibleTextIndexes(segments, textIndexes)
+  const hiddenUpdates = textIndexes.filter(
+    (index) => !visibleTexts.has(index),
+  ).length
+  const showToggle = hiddenUpdates > 0
+  const firstHidden = showToggle
+    ? segments.findIndex(
+        (segment, index) =>
+          segment.kind === 'text' && !visibleTexts.has(index),
+      )
+    : -1
+  const progressToggle = showToggle ? (
+    <button
+      type="button"
+      className="chats-progress-toggle"
+      aria-expanded={showProgress}
+      onClick={() => setShowProgress((current) => !current)}
+    >
+      <ChevronRight
+        className={showProgress ? 'is-open' : undefined}
+        size={13}
+        strokeWidth={1.6}
+        aria-hidden="true"
+      />
+      <span>
+        {showProgress
+          ? 'Hide progress updates'
+          : `Show ${hiddenUpdates} progress update${hiddenUpdates === 1 ? '' : 's'}`}
+      </span>
+    </button>
+  ) : null
 
   return (
-    <div className={liveSegments ? 'chats-working-turn chats-assistant-in' : undefined}>
+    <div className={isLive ? 'chats-working-turn chats-assistant-in' : undefined}>
       <AssistantMessage name={null}>
         {message?.run ? <FinishedStatus run={message.run} /> : null}
         {segments.map((segment, index) => {
-          if (segment.kind === 'activity') {
-            return (
+          const toggleHere = !isLive && index === firstHidden ? progressToggle : null
+          let content: ReactNode = null
+          if (
+            !isLive &&
+            segment.kind === 'text' &&
+            !visibleTexts.has(index) &&
+            !showProgress
+          ) {
+            // Hidden progress note: only the disclosure shows here.
+          } else if (segment.kind === 'activity') {
+            content = (
               <div className="msg-activity" key={`activity-${index}`}>
-                <ToolRun tools={segment.tools} activeTool={segment.activeTool} />
+                <ToolRun
+                  tools={segment.tools}
+                  activeTool={isLive ? segment.activeTool : undefined}
+                />
               </div>
             )
+          } else if (segment.kind === 'text') {
+            content = (
+              <ReplyText
+                key={`text-${index}`}
+                text={segment.text}
+                streaming={isLive}
+              />
+            )
+          } else {
+            content = (
+              <CodeBlock
+                key={`code-${index}`}
+                language={segment.language}
+                code={segment.code}
+              />
+            )
           }
-          if (segment.kind === 'text') {
-            return <ReplyText key={`text-${index}`} text={segment.text} streaming={Boolean(liveSegments)} />
-          }
-          return <CodeBlock key={`code-${index}`} language={segment.language} code={segment.code} />
+          if (!toggleHere && !content) return null
+          return (
+            <Fragment key={`segment-${index}`}>
+              {toggleHere}
+              {content}
+            </Fragment>
+          )
         })}
         {message ? <ReplyActions text={text} time={message.time} /> : null}
       </AssistantMessage>
@@ -228,7 +335,7 @@ interface ChatsViewProps {
   onRetryHistory: () => void
   onModelChange: (model: ChatModel) => void
   onRefreshModels?: () => void
-  onSend: (text: string, replyTo?: MessageQuote) => void
+  onSend: (text: string, replyTo?: MessageQuote, files?: File[]) => void
   onStop: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
@@ -400,7 +507,7 @@ export function ChatsView({
 
             {threadMessages}
 
-            {run && !run.segments.length ? (
+            {run ? (
               <div className="chats-working-turn">
                 <WorkingStatus run={run} />
               </div>
@@ -448,8 +555,10 @@ export function ChatsView({
             onRefreshModels={onRefreshModels}
             onStop={onStop}
             onSend={(text) => {
+              const payload = composerPayload(text, attachments)
+              if (!payload) return
               jumpToLatest()
-              onSend(text, replyTo)
+              onSend(payload.text, replyTo, payload.files)
               setReplyTo(undefined)
             }}
             onOpenAttachment={onOpenAttachment}

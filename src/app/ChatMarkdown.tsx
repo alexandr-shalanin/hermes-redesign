@@ -7,6 +7,7 @@ import { CodeBlock } from '../ui/Chat'
 import { responseReveal, waveReveal } from './responseReveal'
 import { CustomThemeContext } from '../lib/customThemes'
 import { PearlWord } from './PearlWord'
+import { openExternalLink } from '../lib/links'
 
 function renderCode(children: ReactNode, streaming: boolean) {
   if (!isValidElement<{ className?: string; children?: ReactNode }>(children)) {
@@ -49,15 +50,23 @@ const components: Components = {
       href={href}
       target={href?.startsWith('#') ? undefined : '_blank'}
       rel={href?.startsWith('#') ? undefined : 'noreferrer'}
-      onClick={href?.startsWith('#')
-        ? (event) => followMessageLink(event, href)
-        : undefined}
+      onClick={(event) => {
+        if (href?.startsWith('#')) followMessageLink(event, href)
+        else openExternalLink(event, href)
+      }}
     >
       {children}
     </a>
   ),
   img: ({ src, alt }) => (
-    <a href={src} target="_blank" rel="noreferrer">{alt || 'Open image'}</a>
+    <a
+      href={src}
+      target="_blank"
+      rel="noreferrer"
+      onClick={(event) => openExternalLink(event, src)}
+    >
+      {alt || 'Open image'}
+    </a>
   ),
   pre: ({ children }) => renderCode(children, false),
   table: ({ children }) => (

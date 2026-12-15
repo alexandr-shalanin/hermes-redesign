@@ -1,6 +1,18 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { readFileSync } from 'node:fs'
+
+const appVersion = (() => {
+  try {
+    const pkg = JSON.parse(
+      readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+    ) as { version?: string }
+    return pkg.version || '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+})()
 
 /**
  * The browser talks to Hermes through a same-origin dev proxy by default.
@@ -57,6 +69,8 @@ export default defineConfig(({ mode }) => {
     define: {
       __HERMES_PROXY_TARGET__: JSON.stringify(target),
       __HERMES_DEFAULT_TOKEN__: JSON.stringify((env.HERMES_TOKEN || '').trim()),
+      __APP_VERSION__: JSON.stringify(appVersion),
+      __BUILD_STAMP__: JSON.stringify(new Date().toISOString()),
     },
     server: {
       port: 5173,

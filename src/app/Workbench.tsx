@@ -24,6 +24,8 @@ import { ProjectCreateDialog } from './ProjectCreateDialog'
 import type { CreateProjectInput } from './ProjectCreateDialog'
 import { ChatView } from './ChatView'
 import { ChatsView } from './ChatsView'
+import { toChatAttachments } from './attachments'
+import { BootScreen } from './BootScreen'
 import { ImageLightbox, isImageAttachment } from './FileAttachment'
 import { ChatWorkspace, workspaceUrl } from './ChatWorkspace'
 import { DEMO_CHAT_MODELS, demoReply } from './chatDemo'
@@ -82,6 +84,8 @@ const SESSION_PROFILES_KEY = 'hermes-session-profiles'
 const MESSAGE_REACTIONS_KEY = 'hermes-message-reactions'
 const AGENT_OVERRIDES_KEY = 'hermes-agent-overrides'
 const LOCAL_AGENTS_KEY = 'hermes-local-agents'
+const AGENT_SESSION_OWNERS_KEY = 'hermes-agent-session-owners'
+const AGENT_ORDER_KEY = 'hermes-agent-order'
 const LAST_TAB_KEY = 'hermes-last-tab'
 const DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 const DEFAULT_SERVER = 'http://127.0.0.1:9119'
@@ -231,13 +235,72 @@ function writeLocalAgents(agents: Agent[]) {
   }
 }
 
+/** Local agents share the `agent` profile, so remember which UI agent owns
+ *  each server session. Without this all their sessions look like Hermes. */
+function readAgentSessionOwners(): Record<string, string> {
+  try {
+    const parsed = JSON.parse(
+      localStorage.getItem(AGENT_SESSION_OWNERS_KEY) ?? 'null',
+    ) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const next: Record<string, string> = {}
+    for (const [sessionId, agentId] of Object.entries(
+      parsed as Record<string, unknown>,
+    )) {
+      if (typeof agentId === 'string' && agentId) next[sessionId] = agentId
+    }
+    return next
+  } catch {
+    return {}
+  }
+}
+
+function writeAgentSessionOwners(value: Record<string, string>) {
+  try {
+    localStorage.setItem(AGENT_SESSION_OWNERS_KEY, JSON.stringify(value))
+  } catch {
+    /* storage may be unavailable or full */
+  }
+}
+
+function readAgentOrder(): string[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(AGENT_ORDER_KEY) ?? 'null') as unknown
+    return Array.isArray(parsed)
+      ? parsed.filter((value): value is string => typeof value === 'string' && value.length > 0)
+      : []
+  } catch {
+    return []
+  }
+}
+
+function writeAgentOrder(ids: string[]) {
+  try {
+    localStorage.setItem(AGENT_ORDER_KEY, JSON.stringify(ids))
+  } catch {
+    /* storage may be unavailable or full */
+  }
+}
+
+/** Apply the user's manual order; agents without a saved rank stay at the end. */
+function applyAgentOrder<T extends { id: string }>(items: T[]): T[] {
+  const order = readAgentOrder()
+  if (!order.length) return items
+  const rank = new Map(order.map((id, index) => [id, index]))
+  return [...items].sort(
+    (left, right) =>
+      (rank.get(left.id) ?? Number.MAX_SAFE_INTEGER) -
+      (rank.get(right.id) ?? Number.MAX_SAFE_INTEGER),
+  )
+}
+
 /** Base roster plus agents the user created locally. */
 function storedAgents() {
   // Older versions automatically gave every new agent the same placeholder role.
   const local = readLocalAgents().map(agent =>
     typeof agent.role !== 'string' || agent.role === 'Custom agent' ? { ...agent, role: '' } : agent,
   )
-  return applyAgentOverrides([...AGENTS, ...local], readAgentOverrides())
+  return applyAgentOrder(applyAgentOverrides([...AGENTS, ...local], readAgentOverrides()))
 }
 
 function readLastTab(): 'chats' | 'agents' | null {
@@ -261,7 +324,9 @@ interface ChatTurn extends ChatRun {
   chatId: string
   threadKey: string
   replyId: string
-  /** Runtime profile. Multiple local agents can share it. */
+  /** Agent whose turn this is; local agents share the `agent` profile. */
+  agentId?: string
+  /** Agent profile used for status, when the turn belongs to an agent. */
   profile?: string
   /** Hermes profile that owns the session (chat projects may use `mac`). */
   sessionProfile?: string
@@ -551,7 +616,9 @@ function agentIdForProfile(profile?: string | null): string {
 }
 
 function agentIdForTurn(turn?: ChatTurn) {
-  return turn?.threadKey.startsWith('agent:') ? turn.threadKey.slice('agent:'.length) : null
+  if (turn?.agentId) return turn.agentId
+  if (turn?.threadKey.startsWith('agent:')) return turn.threadKey.slice('agent:'.length)
+  return turn?.profile ? agentIdForProfile(turn.profile) : null
 }
 
 function initialAgentActivity(): Record<string, AgentActivity> {
@@ -725,12 +792,41 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
   return result
 }
 
+/** Run async work with a small concurrency cap while keeping order stable. */
+async function mapWithLimit<T>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+) {
+  let next = 0
+  const workers = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (next < items.length) {
+        const item = items[next]
+        next += 1
+        await worker(item)
+      }
+    },
+  )
+  await Promise.all(workers)
+}
+
 export function Workbench() {
   const { pref, resolved, setPref } = useTheme()
   const { appearance, updateAppearance } = useAppearance(resolved)
   usePearlLight(appearance.customTheme === 'nacre')
   const wallpapers = useWallpapers()
   const wallpaper = wallpapers.items.find((item) => item.id === appearance.wallpaperId)
+  const [bootReady, setBootReady] = useState(
+    () => opensDemo() || (!DESKTOP && !PROXY_URL && !readStoredConnection()),
+  )
+  const bootFinished = useRef(bootReady)
+  const bootDeadline = useRef(0)
+  const bootDelay = useRef(0)
+  const [bootPhase, setBootPhase] = useState('Connecting to Hermes')
+  const [bootDetail, setBootDetail] = useState('Preparing your workspace')
+  const [bootProgress, setBootProgress] = useState({ done: 0, total: 0 })
   const lastAppTabRef = useRef<AppTab>(readLastTab() ?? 'chats')
   const [tab, setTab] = useState<AppTab>(() => {
     if (opensDemo()) return 'chats'
@@ -834,6 +930,9 @@ export function Workbench() {
   const localProjects = useRef<Project[]>([])
   const historyLoadedRef = useRef<Set<string>>(new Set())
   const turnsRef = useRef<Map<string, ChatTurn>>(new Map())
+  const agentSessionOwnersRef = useRef<Record<string, string>>(
+    readAgentSessionOwners(),
+  )
   const eventHandlerRef = useRef<(params: unknown) => void>(() => {})
   const bootedRef = useRef(false)
 
@@ -1122,10 +1221,43 @@ export function Workbench() {
       error: Boolean(options.error && !turn.text && !turn.tools.length),
       run: { status, durationMs: performance.now() - turn.startedAt },
     }
+    let replies: ChatMessage[] = [reply]
+    // Agent turns carry intentional messages, not one report: keep every text
+    // fragment as its own bubble so progress stays readable after a reload.
+    if (key.startsWith('agent:') && turn.segments.length) {
+      const split: ChatMessage[] = []
+      let index = 0
+      for (const segment of turn.segments) {
+        if (segment.kind === 'activity') continue
+        if (segment.kind === 'text' && !segment.text.trim()) continue
+        split.push({
+          id: `${turn.userMessage.id}-reply-${index++}`,
+          role: 'assistant',
+          time: nowTime(),
+          blocks: segment.kind === 'text'
+            ? [{ kind: 'text', text: segment.text }]
+            : [{ kind: 'code', language: segment.language, code: segment.code }],
+        })
+      }
+      if (split.length) {
+        if (options.error) {
+          split.push({
+            id: `${turn.userMessage.id}-reply-error`,
+            role: 'assistant',
+            time: nowTime(),
+            blocks: [{ kind: 'text', text: options.error }],
+            error: !turn.text && !turn.tools.length,
+          })
+        }
+        const last = split.length - 1
+        split[last] = { ...split[last], run: reply.run }
+        replies = split
+      }
+    }
     setThreads((current) => {
       const thread = current[key] ?? []
       const kept = restoreDraft ? thread.filter((message) => message.id !== turn.userMessage.id) : thread
-      return { ...current, [key]: [...kept, reply] }
+      return { ...current, [key]: [...kept, ...replies] }
     })
     turnsRef.current.delete(key)
     setChatTurns((current) => {
@@ -1383,7 +1515,7 @@ export function Workbench() {
       })
       // A fresh session rebuilds the roster from the server, so re-apply the
       // saved avatar, name, description and visibility for every agent.
-      return applyAgentOverrides(unique, readAgentOverrides())
+      return applyAgentOrder(applyAgentOverrides(unique, readAgentOverrides()))
     })
 
     setAgentActivity((current) => {
@@ -1481,13 +1613,31 @@ export function Workbench() {
     setAgentMeta(nextAgentMeta)
     const latestAgentSessions: Record<string, string> = {}
     const latestAgentTimes: Record<string, number> = {}
+    const sessionOwners = agentSessionOwnersRef.current
+    const localAgentStarts = agents
+      .filter((agent) => agent.local)
+      .map((agent) => {
+        const created = Number(agent.id.replace(/^agent-/, ''))
+        return { id: agent.id, at: Number.isFinite(created) ? created / 1000 : 0 }
+      })
+      .filter((entry) => entry.at > 0)
+      .sort((a, b) => b.at - a.at)
     for (const session of nextAgentSessions) {
       const profile = session.profile_name || session.profile || AGENT_PROFILE_NAME
-      const agentId = agentIdForProfile(profile)
-      const time = session.last_active ?? session.started_at ?? 0
-      if (!latestAgentSessions[agentId] || time > (latestAgentTimes[agentId] ?? -Infinity)) {
+      // A local agent and Hermes share the `agent` profile; the owner map
+      // keeps their sessions apart after a reload. Older sessions without an
+      // owner fall back to the newest local agent created before them.
+      const ownedBy =
+        profile === AGENT_PROFILE_NAME ? sessionOwners[session.id] : undefined
+      const sessionTime = session.last_active ?? session.started_at ?? 0
+      const inferredOwner =
+        profile === AGENT_PROFILE_NAME && !ownedBy
+          ? localAgentStarts.find((entry) => entry.at <= sessionTime)?.id
+          : undefined
+      const agentId = ownedBy || inferredOwner || agentIdForProfile(profile)
+      if (!latestAgentSessions[agentId] || sessionTime > (latestAgentTimes[agentId] ?? -Infinity)) {
         latestAgentSessions[agentId] = session.id
-        latestAgentTimes[agentId] = time
+        latestAgentTimes[agentId] = sessionTime
       }
     }
     setAgentSessionIds((current) => {
@@ -1505,6 +1655,11 @@ export function Workbench() {
     })
     if (selectFirst) {
       setSelectedChatId(mostRecentChat(nextProjects, loose, meta))
+    }
+    return {
+      projects: grouped.projects,
+      loose: grouped.loose,
+      agentSessions: latestAgentSessions,
     }
   }
 
@@ -1553,9 +1708,86 @@ export function Workbench() {
     }
   }
 
+  async function preloadWorkspace(
+    source: HermesEndpoint,
+    roster: {
+      projects: Project[]
+      loose: Chat[]
+      agentSessions: Record<string, string>
+    },
+    sessions: HermesSessionRecord[],
+    onProgress?: (done: number, total: number) => void,
+  ) {
+    const sessionById = new Map(
+      sessions.map((session) => [session.id, session]),
+    )
+    const tasks = new Map<
+      string,
+      { key: string; historyId: string; profile: string; label: string }
+    >()
+    const add = (key: string, historyId: string, profile: string) => {
+      const label = key.startsWith('agent:') ? `${key}:${historyId}` : key
+      if (tasks.has(label) || historyLoadedRef.current.has(label)) return
+      tasks.set(label, { key, historyId, profile, label })
+    }
+
+    for (const chat of [
+      ...roster.loose,
+      ...roster.projects.flatMap((project) => project.chats),
+    ]) {
+      const session = sessionById.get(chat.id)
+      add(
+        `chat:${chat.id}`,
+        chat.id,
+        session?.profile_name ||
+          session?.profile ||
+          sessionProfilesRef.current[chat.id] ||
+          'default',
+      )
+    }
+    for (const [agentId, sessionId] of Object.entries(roster.agentSessions)) {
+      const session = sessionById.get(sessionId)
+      add(
+        `agent:${agentId}`,
+        sessionId,
+        session?.profile_name || session?.profile || 'agent',
+      )
+    }
+
+    const queue = [...tasks.values()]
+    const total = queue.length
+    if (!total) {
+      onProgress?.(0, 0)
+      return
+    }
+    let done = 0
+    await mapWithLimit(queue, 6, async (task) => {
+      try {
+        const history = await fetchHistory(source, task.historyId, task.profile)
+        historyLoadedRef.current.add(task.label)
+        setThreads((current) =>
+          current[task.key]
+            ? current
+            : { ...current, [task.key]: mapHistory(history.messages) },
+        )
+      } catch {
+        /* A chat that fails here can still load on demand. */
+      } finally {
+        done += 1
+        onProgress?.(done, total)
+      }
+    })
+  }
+
   async function connectLive(
     input: HermesEndpoint,
-    options: { persist?: boolean; select?: boolean } = {},
+    options: {
+      persist?: boolean
+      select?: boolean
+      preload?: boolean
+      onPhase?: (phase: string) => void
+      onProgress?: (done: number, total: number) => void
+    } = {},
   ) {
     setConnection({ kind: 'checking' })
     const url = normalizeUrl(input.url)
@@ -1610,7 +1842,7 @@ export function Workbench() {
       setToken(workingToken)
       setLiveModels(models)
       setLive(true)
-      applyRoster(
+      const roster = applyRoster(
         tree,
         [...sessionList.sessions, ...macSessions.sessions, ...agentSessionList],
         options.select ?? true,
@@ -1620,6 +1852,20 @@ export function Workbench() {
         kind: 'ok',
         detail: `Gateway ${tested.version} · ${tested.sessions} sessions`,
       })
+
+      if (options.preload) {
+        options.onPhase?.('Loading chats')
+        await preloadWorkspace(
+          next,
+          roster,
+          [
+            ...sessionList.sessions,
+            ...macSessions.sessions,
+            ...agentSessionList,
+          ],
+          options.onProgress,
+        )
+      }
 
       // Keep the agent-only profile in place without delaying the first paint.
       void ensureAgentProfile(next)
@@ -1646,24 +1892,77 @@ export function Workbench() {
     }
   }
 
+  function finishBoot(delay = 0) {
+    if (bootFinished.current) return
+    window.clearTimeout(bootDeadline.current)
+    if (delay > 0) {
+      window.clearTimeout(bootDelay.current)
+      bootDelay.current = window.setTimeout(() => {
+        if (bootFinished.current) return
+        bootFinished.current = true
+        setBootReady(true)
+      }, delay)
+      return
+    }
+    bootFinished.current = true
+    setBootReady(true)
+  }
+
   useEffect(() => {
-    if (bootedRef.current || opensDemo()) return
+    if (bootFinished.current) return
+    bootDeadline.current = window.setTimeout(() => {
+      if (bootFinished.current) return
+      setBootPhase('Taking longer than usual')
+      setBootDetail('Opening the app without waiting for every chat')
+      // 14.3s + the 0.7s fallback message = 15s total.
+      finishBoot(700)
+    }, 14_300)
+    return () => {
+      window.clearTimeout(bootDeadline.current)
+      window.clearTimeout(bootDelay.current)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (bootFinished.current || bootedRef.current) return
+    if (opensDemo()) {
+      finishBoot()
+      return
+    }
     bootedRef.current = true
     const bootWasSettings = tab === 'settings'
     const leaveSettings = () => {
       if (bootWasSettings) setTab(lastAppTabRef.current)
     }
+    const onPhase = (phase: string) => setBootPhase(phase)
+    const onProgress = (done: number, total: number) => {
+      setBootProgress({ done, total })
+      if (total > 0) setBootDetail(`${done} of ${total} chats`)
+    }
+    const complete = (connected: boolean) => {
+      if (connected) {
+        leaveSettings()
+      } else {
+        setBootPhase('Gateway unavailable')
+        setBootDetail('Opening the app anyway')
+      }
+      finishBoot(connected ? 0 : 800)
+    }
+
     const saved = readStoredConnection()
     if (saved) {
-      void connectLive(saved, { select: true }).then((connected) => {
-        if (connected) leaveSettings()
-      })
+      void connectLive(saved, {
+        select: true,
+        preload: true,
+        onPhase,
+        onProgress,
+      }).then(complete)
     } else if (PROXY_URL) {
-      void connectLive({ url: PROXY_URL, token: ENV_TOKEN }, { select: true }).then(
-        (connected) => {
-          if (connected) leaveSettings()
-        },
-      )
+      void connectLive(
+        { url: PROXY_URL, token: ENV_TOKEN },
+        { select: true, preload: true, onPhase, onProgress },
+      ).then(complete)
     } else if (DESKTOP) {
       void (async () => {
         for (const url of [DEFAULT_SERVER, 'http://127.0.0.1:9120']) {
@@ -1674,19 +1973,31 @@ export function Workbench() {
           }
           const connected = await connectLive(
             { url, token: '' },
-            { select: true, persist: true },
+            {
+              select: true,
+              persist: true,
+              preload: true,
+              onPhase,
+              onProgress,
+            },
           )
-          if (connected) {
-            leaveSettings()
-            return
-          }
+          complete(connected)
+          return
         }
         const connected = await connectLive(
           { url: DEFAULT_SERVER, token: '' },
-          { select: true, persist: true },
+          {
+            select: true,
+            persist: true,
+            preload: true,
+            onPhase,
+            onProgress,
+          },
         )
-        if (connected) leaveSettings()
+        complete(connected)
       })()
+    } else {
+      finishBoot()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -1858,6 +2169,26 @@ export function Workbench() {
     closeSidebarIfNarrow()
   }
 
+  function reorderAgents(sourceId: string, beforeId: string | null) {
+    setAgents((current) => {
+      const from = current.findIndex((agent) => agent.id === sourceId)
+      if (from < 0) return current
+      const moved = current[from]
+      const next = current.filter(agent => agent.id !== sourceId)
+      // The sidebar groups pinned rows first, independently of the stored order.
+      const requested = beforeId
+        ? next.findIndex(agent => agent.id === beforeId && Boolean(agent.pinned) === Boolean(moved.pinned))
+        : next.length
+      const to = requested < 0 ? next.length : requested
+      next.splice(to, 0, moved)
+      if (next.every((agent, index) => agent.id === current[index]?.id)) {
+        return current
+      }
+      writeAgentOrder(next.map((agent) => agent.id))
+      return next
+    })
+  }
+
   function editAgentFromSidebar(id: string) {
     setSelectedAgentId(id)
     setTab('agents')
@@ -1917,6 +2248,25 @@ export function Workbench() {
     setAgents(nextAgents)
     forgetAgentOverride(id)
     writeLocalAgents(nextAgents)
+    writeAgentOrder(readAgentOrder().filter((agentId) => agentId !== id))
+    const owners = { ...agentSessionOwnersRef.current }
+    let ownersChanged = false
+    for (const [sessionId, ownerId] of Object.entries(owners)) {
+      if (ownerId === id) {
+        delete owners[sessionId]
+        ownersChanged = true
+      }
+    }
+    if (ownersChanged) {
+      agentSessionOwnersRef.current = owners
+      writeAgentSessionOwners(owners)
+    }
+    setAgentSessionIds((current) => {
+      if (!(id in current)) return current
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
     setAgentActivity((current) => {
       const next = { ...current }
       delete next[id]
@@ -1985,8 +2335,11 @@ export function Workbench() {
       initialStatus: 'idle',
       mascot: input.mascot,
     }
-    setAgents((current) => [...current, agent])
-    writeLocalAgents([...agents, agent])
+    setAgents((current) => {
+      const next = [...current, agent]
+      writeLocalAgents(next)
+      return next
+    })
     if (agent.role) rememberAgentOverride(id, { role: agent.role })
     setAgentActivity((current) => ({ ...current, [id]: { status: 'idle' } }))
     setSelectedAgentId(id)
@@ -2650,12 +3003,7 @@ export function Workbench() {
         id: userMessageId,
         role: 'user',
         blocks: text ? [{ kind: 'text', text }] : [],
-        attachments: files.map((file) => ({
-          name: file.name,
-          type: file.type,
-          size: file.size,
-          file,
-        })),
+        attachments: toChatAttachments(files),
         replyTo,
       },
       files,
@@ -2961,7 +3309,19 @@ export function Workbench() {
     }
   }
 
-  async function startAgentProfileTurn(text: string, key: string, replyTo?: MessageQuote) {
+  function rememberAgentSession(sessionId: string, agentId: string) {
+    if (agentSessionOwnersRef.current[sessionId] === agentId) return
+    const next = { ...agentSessionOwnersRef.current, [sessionId]: agentId }
+    agentSessionOwnersRef.current = next
+    writeAgentSessionOwners(next)
+  }
+
+  async function startAgentProfileTurn(
+    text: string,
+    key: string,
+    replyTo?: MessageQuote,
+    files: File[] = [],
+  ) {
     if (!endpoint) {
       setChatActionError('No server is connected.')
       return
@@ -2986,6 +3346,7 @@ export function Workbench() {
       if (gatewayRef.current !== gateway) return
 
       const id = created.stored_session_id
+      rememberAgentSession(id, agent.id)
       runtimeRef.current.set(id, created.session_id)
       const nextProfiles = { ...sessionProfilesRef.current, [id]: profileName }
       sessionProfilesRef.current = nextProfiles
@@ -2996,8 +3357,9 @@ export function Workbench() {
       setAgentSessionIds((current) => ({ ...current, [agent.id]: id }))
       setAgentSessionId(id)
 
-      const turn = beginTurn(id, text, [], key, replyTo, true)
+      const turn = beginTurn(id, text, files, key, replyTo, true)
       turn.profile = profileName
+      turn.agentId = agent.id
       void sendLiveTurn(turn, text)
       markPending(key, false)
       void refreshRoster(endpoint)
@@ -3009,22 +3371,25 @@ export function Workbench() {
     }
   }
 
-  function sendAgent(text: string, replyTo?: MessageQuote) {
+  function sendAgent(text: string, replyTo?: MessageQuote, files: File[] = []) {
     const key = threadKey
     if (live) {
       if (turnsRef.current.has(key) || pendingKeys[key]) return
+      if (!text && !files.length) return
       const agent = activeAgent
       const profileName = profileForAgent(agent)
       const sessionId = agentSessionIds[agent.id]
       if (sessionId && agentProfileForSession(sessionId) === profileName) {
-        const turn = beginTurn(sessionId, text, [], key, replyTo, true)
+        rememberAgentSession(sessionId, agent.id)
+        const turn = beginTurn(sessionId, text, files, key, replyTo, true)
         turn.profile = profileName
+        turn.agentId = agent.id
         void sendLiveTurn(turn, text)
         return
       }
       // First message for this agent (or a session from another profile):
       // create a session under the agent's own Hermes profile.
-      void startAgentProfileTurn(text, key, replyTo)
+      void startAgentProfileTurn(text, key, replyTo, files)
       return
     }
     const { id: statusAgentId, name: replyName } = activeAgent
@@ -3032,6 +3397,7 @@ export function Workbench() {
       id: key + '-u-' + Date.now(),
       role: 'user',
       blocks: [{ kind: 'text', text }],
+      attachments: toChatAttachments(files),
       replyTo,
     }
 
@@ -3183,6 +3549,17 @@ export function Workbench() {
     : sidebarVisible ? 'Hide chat list' : 'Show chat list'
   const sidebarId = tab === 'agents' ? 'agents-sidebar' : 'chats-sidebar'
 
+  if (!bootReady) {
+    return (
+      <BootScreen
+        wallpaper={wallpaper}
+        status={bootPhase}
+        detail={bootDetail}
+        progress={bootProgress}
+      />
+    )
+  }
+
   return (
     <div
       className={`app-shell ${tab}-shell`}
@@ -3255,6 +3632,7 @@ export function Workbench() {
           previews={agentPreviews}
           selectedAgentId={activeAgent.id}
           onSelectAgent={selectAgent}
+          onReorderAgent={reorderAgents}
           onEditAgent={editAgentFromSidebar}
           onTogglePinned={agent => updateAgent(agent.id, { pinned: !agent.pinned })}
           onToggleHidden={toggleAgentHidden}
@@ -3353,7 +3731,7 @@ export function Workbench() {
             }}
             onModelChange={(choice) => void pickChatModel(activeChat.id, choice)}
             onRefreshModels={live ? () => void refreshModelCatalog() : undefined}
-            onSend={(text, replyTo) => sendChat(text, chatFiles[activeChat.id] ?? [], replyTo)}
+            onSend={(text, replyTo, files) => sendChat(text, files ?? chatFiles[activeChat.id] ?? [], replyTo)}
             onStop={() => void stopTurn(`chat:${activeChat.id}`)}
             onOpenAttachment={openAttachment}
           />
@@ -3368,6 +3746,7 @@ export function Workbench() {
                 agentChat
                 messages={messages}
                 pending={Boolean(activeAgentTurn) || Boolean(pendingKeys[threadKey])}
+                liveSegments={activeAgentTurn?.segments}
                 loadingHistory={loadingHistory}
                 busyElsewhere={false}
                 reactions={messageReactions}
@@ -3395,8 +3774,9 @@ export function Workbench() {
                   }
                   setChatModels((current) => ({ ...current, [threadKey]: id }))
                 }}
-                onSend={(text, replyTo) => sendAgent(text, replyTo)}
+                onSend={(text, replyTo, files) => sendAgent(text, replyTo, files)}
                 onStop={() => void stopTurn(threadKey)}
+                onOpenAttachment={openAttachment}
               />
             </div>
 

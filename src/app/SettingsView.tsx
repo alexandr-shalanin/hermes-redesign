@@ -23,6 +23,7 @@ import type { Appearance } from '../lib/useAppearance'
 import type { useWallpapers } from '../lib/useWallpapers'
 import type { ResolvedTheme, ThemePref } from '../lib/useTheme'
 import type { HermesEndpoint } from '../lib/hermes'
+import { openExternalLink } from '../lib/links'
 import { ModelsSection } from './settings/ModelsSection'
 import { AgentsSection } from './settings/AgentsSection'
 import { CapabilitiesSection } from './settings/CapabilitiesSection'
@@ -107,6 +108,7 @@ const SECTION_COPY: Record<SettingsSection, string> = {
 }
 
 const REPO_URL = 'https://github.com/alexandr-shalanin/hermes-redesign'
+const BUILD_STAMP = __BUILD_STAMP__.replace('T', ' ').slice(0, 16)
 
 export function SettingsView({
   pref,
@@ -201,7 +203,7 @@ export function SettingsView({
             </nav>
 
             <div className="settings-rail-foot">
-              <span className="t-caption">Hermes Desktop · v0.2.0 Beta 2</span>
+              <span className="t-caption">Hermes Desktop · v{__APP_VERSION__}</span>
             </div>
           </aside>
 
@@ -324,14 +326,16 @@ function AboutPanel() {
     <section className="settings-card">
       <div className="settings-card-head">
         <h2 className="t-h3">Hermes Desktop</h2>
-        <p className="t-caption">v0.2.0 Beta 2 · Tauri 2 · React 19</p>
+        <p className="t-caption">
+          v{__APP_VERSION__} · build {BUILD_STAMP} · Tauri 2 · React 19
+        </p>
       </div>
       <div className="settings-row-list">
         <SettingsRow
           title="Documentation"
           description="Install, connect a backend and develop locally."
           action={
-            <a className="settings-link" href={`${REPO_URL}#readme`} target="_blank" rel="noreferrer">
+            <a className="settings-link" href={`${REPO_URL}#readme`} target="_blank" rel="noreferrer" onClick={(event) => openExternalLink(event, `${REPO_URL}#readme`)}>
               README <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
             </a>
           }
@@ -340,7 +344,7 @@ function AboutPanel() {
           title="Releases"
           description="macOS, Windows and Linux builds."
           action={
-            <a className="settings-link" href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer">
+            <a className="settings-link" href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer" onClick={(event) => openExternalLink(event, `${REPO_URL}/releases`)}>
               GitHub releases <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
             </a>
           }
@@ -349,7 +353,7 @@ function AboutPanel() {
           title="Report an issue"
           description="Bugs and feature requests."
           action={
-            <a className="settings-link" href={`${REPO_URL}/issues`} target="_blank" rel="noreferrer">
+            <a className="settings-link" href={`${REPO_URL}/issues`} target="_blank" rel="noreferrer" onClick={(event) => openExternalLink(event, `${REPO_URL}/issues`)}>
               Open an issue <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
             </a>
           }
