@@ -1,0 +1,258 @@
+:is([data-custom-theme="mist"], [data-preview-theme="mist"]) {
+  --mist-fog: url("../../assets/themes/mist.jpg");
+  --mist-veil: linear-gradient(
+    180deg,
+    rgb(10 17 24 / 46%) 0%,
+    rgb(13 22 30 / 14%) 44%,
+    rgb(8 14 20 / 64%) 100%
+  );
+  --mist-haze: rgb(186 208 218 / 12%);
+  --mist-glass: rgb(17 25 33 / 72%);
+  --mist-rail: rgb(13 20 27 / 84%);
+  --mist-panel: rgb(20 29 38 / 78%);
+  --mist-scrim: rgb(11 18 25 / 46%);
+  --mist-select: rgb(140 168 182 / 26%);
+
+  --bg: #10161c;
+  --bg-elevated: #151d25;
+  --surface-1: #1a232c;
+  --surface-2: #222e38;
+  --surface-3: #2d3b47;
+  --border: rgb(176 198 210 / 14%);
+  --border-strong: rgb(176 198 210 / 25%);
+  --border-emphasis: rgb(176 198 210 / 41%);
+  --text-1: #e3ebee;
+  --text-2: #b6c4cc;
+  --text-3: #8e9fa9;
+  --text-4: #6c7d87;
+  --inverse-bg: #c2d5dd;
+  --inverse-text: #0e151b;
+  --focus-ring: #9cb4c0;
+  --focus-halo: rgb(156 180 192 / 18%);
+  --pill-bg: var(--mist-glass);
+  --bubble-assistant: rgb(17 25 33 / 84%);
+  --bubble-user: rgb(50 65 76 / 82%);
+  --bubble-user-text: var(--text-1);
+  --wallpaper-veil: rgb(11 18 25 / 38%);
+  --font-ui: "Dongle", var(--font-ui-default);
+  --font-message: "Dongle", var(--font-ui-default);
+  --weight-message: 400;
+}
+
+[data-theme="light"][data-custom-theme="mist"],
+[data-theme="light"] [data-preview-theme="mist"] {
+  --mist-veil: linear-gradient(
+    178deg,
+    rgb(226 236 240 / 82%) 0%,
+    rgb(238 244 247 / 42%) 46%,
+    rgb(212 226 233 / 84%) 100%
+  );
+  --mist-haze: rgb(250 253 254 / 34%);
+  --mist-glass: rgb(240 246 249 / 82%);
+  --mist-rail: rgb(230 240 245 / 92%);
+  --mist-panel: rgb(244 249 251 / 86%);
+  --mist-scrim: rgb(224 235 240 / 42%);
+  --mist-select: rgb(79 107 122 / 20%);
+
+  --bg: #e7eef1;
+  --bg-elevated: #f3f7f9;
+  --surface-1: #eef4f6;
+  --surface-2: #dfe8ec;
+  --surface-3: #cedae0;
+  --border: rgb(28 54 68 / 12%);
+  --border-strong: rgb(28 54 68 / 22%);
+  --border-emphasis: rgb(28 54 68 / 36%);
+  --text-1: #1b2831;
+  --text-2: #3d4f5a;
+  --text-3: #5c6e79;
+  --text-4: #7b8c96;
+  --inverse-bg: #334c5a;
+  --inverse-text: #f3f8fa;
+  --focus-ring: #456779;
+  --focus-halo: rgb(69 103 121 / 16%);
+  --bubble-assistant: rgb(246 250 251 / 91%);
+  --bubble-user: rgb(208 224 231 / 92%);
+  --bubble-user-text: var(--text-1);
+  --wallpaper-veil: rgb(232 240 244 / 32%);
+}
+
+.appearance-theme-sample[data-preview-theme="mist"] {
+  aspect-ratio: 16 / 9;
+  background: var(--mist-veil), var(--mist-fog) center 42% / cover;
+  font-family: var(--font-message);
+}
+
+[data-custom-theme="mist"] {
+  .app-shell {
+    isolation: isolate;
+    background: var(--mist-veil), var(--mist-fog) center 42% / cover, var(--bg);
+  }
+
+  .app-main {
+    background: transparent;
+  }
+
+  .settings-view {
+    background: color-mix(in srgb, var(--mist-rail) 55%, transparent);
+  }
+
+  :is(.app-sidebar, .agent-panel, .glass, .chat-workspace) {
+    background-color: var(--mist-rail);
+    border-color: var(--border);
+    backdrop-filter: blur(20px) saturate(1.03);
+  }
+
+  :is(
+    .chat-head,
+    .settings-head,
+    .settings-card,
+    .composer,
+    .chats-run-status,
+    .agent-status-line
+  ) {
+    background-color: var(--mist-panel);
+    border-color: var(--border);
+    backdrop-filter: blur(16px) saturate(1.03);
+  }
+
+  .composer:focus-within {
+    border-color: var(--focus-ring);
+    box-shadow: 0 0 0 3px var(--focus-halo);
+  }
+
+  .chats-thread .msg-assistant {
+    width: fit-content;
+    max-width: min(100%, 700px);
+    padding: 14px 18px;
+    border: 1px solid var(--border);
+    border-radius: 6px 20px 20px 20px;
+    background: var(--bubble-assistant);
+    box-shadow:
+      inset 0 1px rgb(255 255 255 / 5%),
+      0 10px 28px rgb(4 10 16 / 14%);
+  }
+
+  .chats-thread .msg-user {
+    border: 1px solid var(--border);
+    background: var(--bubble-user);
+    color: var(--bubble-user-text);
+  }
+
+  .agent-screen-chat .chat-thread .msg-user {
+    border: 1px solid var(--border);
+  }
+
+  .agent-screen-chat .msg-assistant .msg-blocks {
+    border: 1px solid var(--border);
+    background: var(--bubble-assistant);
+    box-shadow:
+      inset 0 1px rgb(255 255 255 / 5%),
+      0 10px 28px rgb(4 10 16 / 14%);
+  }
+
+  :is(.chats-markdown, .msg-user .t-body, .composer-input),
+  .agent-screen-chat .chat-thread .msg-user .t-body,
+  .agent-screen-chat .chat-thread .msg-assistant .msg-blocks p {
+    font: var(--weight-message) 0.9375rem/1.62 var(--font-message);
+  }
+
+  :is(.agent-status-line, .chats-working-turn > .chats-run-status) {
+    width: fit-content;
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+  }
+
+  .msg-assistant .chats-run-status {
+    background: transparent;
+    backdrop-filter: none;
+  }
+
+  :is(.chats-empty h2, .chat-hint) {
+    color: var(--text-1);
+    text-shadow: 0 1px 8px var(--bg), 0 0 22px var(--bg);
+  }
+
+  ::selection {
+    background: var(--mist-select);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-custom-theme="mist"] {
+    .app-shell::before,
+    .app-shell::after {
+      position: absolute;
+      z-index: -1;
+      content: "";
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+
+    .app-shell::before {
+      inset: -12% -22%;
+      background:
+        radial-gradient(ellipse 40% 16% at 28% 42%, var(--mist-haze), transparent 72%),
+        radial-gradient(ellipse 34% 14% at 72% 66%, var(--mist-haze), transparent 72%);
+      filter: blur(12px);
+      animation: mist-drift 34s ease-in-out infinite alternate;
+    }
+
+    .app-shell::after {
+      inset: -18% -26%;
+      background:
+        radial-gradient(ellipse 46% 18% at 58% 28%, var(--mist-haze), transparent 74%),
+        radial-gradient(ellipse 30% 12% at 16% 80%, var(--mist-haze), transparent 72%);
+      filter: blur(18px);
+      animation: mist-drift-reverse 46s ease-in-out infinite alternate;
+    }
+
+    .chats-assistant-in {
+      animation: chats-word-in 220ms ease-out both;
+    }
+
+    /* Words condense out of the fog in both regular and agent chats.
+       Compositor-only properties keep the reveal smooth while streaming. */
+    .chats-markdown .reveal-word {
+      display: inline-block;
+      animation: mist-word-in 680ms cubic-bezier(0.22, 0.8, 0.3, 1) both;
+      animation-delay: calc(var(--reveal-order, 0) * 18ms);
+    }
+  }
+}
+
+@keyframes mist-drift {
+  from {
+    opacity: 0.55;
+    transform: translate3d(-3%, 1%, 0);
+  }
+  to {
+    opacity: 0.9;
+    transform: translate3d(3%, -1%, 0);
+  }
+}
+
+@keyframes mist-drift-reverse {
+  from {
+    opacity: 0.45;
+    transform: translate3d(2.5%, -1.5%, 0);
+  }
+  to {
+    opacity: 0.8;
+    transform: translate3d(-2.5%, 1.5%, 0);
+  }
+}
+
+@keyframes mist-word-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0.28em, 0) scale(0.985);
+  }
+  55% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}

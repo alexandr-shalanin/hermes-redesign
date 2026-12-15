@@ -95,7 +95,7 @@ interface ChatMarkdownProps {
 export default function ChatMarkdown({ text, streaming = false, arriving = false }: ChatMarkdownProps) {
   const theme = useContext(CustomThemeContext)
   const [effect, setEffect] = useState(() =>
-    (streaming || arriving) && (theme === 'north-atlantic' || theme === 'nacre')
+    (streaming || arriving) && (theme === 'north-atlantic' || theme === 'nacre' || theme === 'mist')
       && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? theme : null,
   )
   // Keep the last letters mounted as the live reply becomes a saved message.
@@ -106,13 +106,14 @@ export default function ChatMarkdown({ text, streaming = false, arriving = false
   }, [streaming, effect])
   const pearl = effect === 'nacre' && theme === effect
   const wave = effect === 'north-atlantic' && theme === effect
+  const mist = effect === 'mist' && theme === effect
   return (
     <div className="chats-markdown" data-reveal={streaming || undefined}>
       <Markdown
         skipHtml
         components={pearl ? pearlComponents : streaming ? streamingComponents : components}
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={wave ? [waveReveal] : streaming || pearl ? [responseReveal] : undefined}
+        rehypePlugins={wave ? [waveReveal] : streaming || pearl || mist ? [responseReveal] : undefined}
       >
         {text}
       </Markdown>

@@ -3425,6 +3425,55 @@ export function Workbench() {
       return
     }
 
+    if (appearance.customTheme) {
+      const replyText = live
+        ? `Agent profiles are not wired to the gateway yet, so this is a preview reply from ${replyName}.`
+        : `This preview is not connected to the gateway yet, so this is a stub reply from ${replyName}. Connect a server in Settings to use the real agent.`
+      const turn: ChatTurn = {
+        chatId: activeAgent.id,
+        threadKey: key,
+        replyId: userMessage.id + '-reply',
+        agentId: activeAgent.id,
+        userMessage,
+        files,
+        orchestrating: false,
+        text: '',
+        tools: [],
+        segments: [],
+        startedAt: performance.now(),
+        stage: 'Thinking',
+        dispatched: false,
+      }
+      turnsRef.current.set(key, turn)
+      publishTurn(turn)
+      const composingTimer = window.setTimeout(() => {
+        updateAgentStatus(statusAgentId, 'composing')
+      }, 380)
+      timers.current.push(composingTimer)
+
+      const words = replyText.match(/\S+\s*/g) ?? []
+      let index = 0
+      function write() {
+        if (!turnIsCurrent(turn)) return
+        turn.stage = 'Writing'
+        appendTurnText(turn, words.slice(index, index + 2).join(''))
+        index += 2
+        publishTurn(turn)
+        if (index >= words.length) {
+          turn.timer = window.setTimeout(() => {
+            if (!turnIsCurrent(turn)) return
+            finishTurn(turn, 'Completed')
+            markPending(key, false)
+            updateAgentStatus(statusAgentId, 'done')
+          }, 320)
+        } else {
+          turn.timer = window.setTimeout(write, 95)
+        }
+      }
+      turn.timer = window.setTimeout(write, 420)
+      return
+    }
+
     const composingTimer = window.setTimeout(() => {
       updateAgentStatus(statusAgentId, 'composing')
     }, 450)
