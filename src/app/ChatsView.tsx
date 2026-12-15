@@ -4,7 +4,8 @@ import { ArrowDown, Check, ChevronRight, CircleAlert, PanelRight, Paperclip, Pen
 import type { ContextUsage } from '../lib/hermes'
 import { getUiScale } from '../lib/useAppearance'
 import type { Wallpaper } from '../lib/useWallpapers'
-import { HermesMark } from '../ui/HermesMark'
+import { appIconSrc, DEFAULT_APP_ICON } from '../lib/appIcons'
+import type { AppIconId } from '../lib/appIcons'
 import { AssistantMessage, ChatLoadingSkeleton, CodeBlock, CopySwapIcon, UserMessage } from '../ui/Chat'
 import { AttachmentChips } from './FileAttachment'
 import { IconButton } from '../ui/IconButton'
@@ -319,6 +320,7 @@ interface ChatsViewProps {
   refreshingModels: boolean
   draft: string
   attachments: File[]
+  appIcon?: AppIconId
   onDraftChange: (value: string) => void
   onFilesChange: (files: File[]) => void
   onDictation: (text: string) => void
@@ -361,6 +363,7 @@ export function ChatsView({
   refreshingModels,
   draft,
   attachments,
+  appIcon = DEFAULT_APP_ICON,
   onDraftChange,
   onFilesChange,
   onDictation,
@@ -500,7 +503,9 @@ export function ChatsView({
               <ChatLoadingSkeleton />
             ) : !hasMessages ? (
               <div className="chats-empty">
-                <span className="chats-empty-mark"><HermesMark size={132} /></span>
+                <span className="chats-empty-mark">
+                  <img src={appIconSrc(appIcon)} alt="" draggable={false} />
+                </span>
                 <h2>{isNew ? 'Start a conversation' : 'No messages yet'}</h2>
               </div>
             ) : null}

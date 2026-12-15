@@ -1,5 +1,6 @@
 import type { Wallpaper } from '../lib/useWallpapers'
-import { HermesMark } from '../ui/HermesMark'
+import { appIconSrc, DEFAULT_APP_ICON } from '../lib/appIcons'
+import type { AppIconId } from '../lib/appIcons'
 import { WallpaperImage } from './WallpaperImage'
 
 interface BootScreenProps {
@@ -7,6 +8,7 @@ interface BootScreenProps {
   status: string
   detail: string
   progress: { done: number; total: number }
+  appIcon?: AppIconId
 }
 
 export function BootScreen({
@@ -14,6 +16,7 @@ export function BootScreen({
   status,
   detail,
   progress,
+  appIcon = DEFAULT_APP_ICON,
 }: BootScreenProps) {
   const percent = progress.total > 0
     ? Math.round((progress.done / progress.total) * 100)
@@ -32,7 +35,7 @@ export function BootScreen({
       <div className="boot-veil" aria-hidden="true" />
       <div className="boot-card">
         <span className="boot-mark" aria-hidden="true">
-          <HermesMark size={104} />
+          <img src={appIconSrc(appIcon)} alt="" draggable={false} />
         </span>
         <span className="boot-eyebrow">Hermes Desktop</span>
         <h1 className="boot-title">{status}</h1>

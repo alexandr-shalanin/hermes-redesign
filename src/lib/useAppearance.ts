@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
+import { applyDesktopAppIcon, applyDocumentAppIcon, DEFAULT_APP_ICON, normalizeAppIcon } from './appIcons'
+import type { AppIconId } from './appIcons'
 import { classicThemeStyle, normalizeFontFamily, normalizeThemeColor } from './classicTheme'
 import type { ClassicTheme } from './classicTheme'
 import { CUSTOM_THEMES } from './customThemes'
@@ -16,11 +18,12 @@ export interface Appearance {
   fontSize: number
   uiScale: number
   wallpaperId: string | null
+  appIcon: AppIconId
 }
 
 const STORAGE_KEY = 'hermes-appearance'
 const defaults: Appearance = {
-  classicTheme: 'default', classicThemes: [], customTheme: null, fontSize: 100, uiScale: 100, wallpaperId: null,
+  classicTheme: 'default', classicThemes: [], customTheme: null, fontSize: 100, uiScale: 100, wallpaperId: null, appIcon: DEFAULT_APP_ICON,
 }
 
 function readClassicThemes(value: unknown): ClassicTheme[] {
@@ -61,6 +64,7 @@ function readAppearance(): Appearance {
       fontSize: readPercent(stored?.fontSize, FONT_RANGE),
       uiScale: readPercent(stored?.uiScale, SCALE_RANGE),
       wallpaperId: typeof stored?.wallpaperId === 'string' ? stored.wallpaperId : null,
+      appIcon: normalizeAppIcon(stored?.appIcon),
     }
   } catch {
     return defaults
@@ -81,6 +85,11 @@ export function useAppearance(resolved: ResolvedTheme) {
     root.style.setProperty('--app-font-scale', String(appearance.fontSize / 100))
     root.style.setProperty('--app-scale', String(appearance.uiScale / 100))
   }, [appearance.fontSize, appearance.uiScale])
+
+  useLayoutEffect(() => {
+    applyDocumentAppIcon(appearance.appIcon)
+    void applyDesktopAppIcon(appearance.appIcon)
+  }, [appearance.appIcon])
 
   useLayoutEffect(() => {
     const root = document.documentElement

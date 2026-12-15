@@ -98,7 +98,7 @@ const SECTION_GROUPS: SettingsSection[][] = [
 
 const SECTION_COPY: Record<SettingsSection, string> = {
   connection: 'Point the desktop app at your Hermes backend.',
-  appearance: 'Theme, type, scale and wallpapers.',
+  appearance: 'Theme, app icon, type, scale and wallpapers.',
   models: 'Models, providers and auxiliary tasks.',
   agents: 'Hermes profiles, models and SOUL files.',
   tools: 'Skills, MCP servers and toolsets.',

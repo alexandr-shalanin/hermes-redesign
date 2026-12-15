@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { RotateCcw, Type } from 'lucide-react'
+import { Check, RotateCcw, Type } from 'lucide-react'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Segmented'
+import { APP_ICONS } from '../../lib/appIcons'
 import { CUSTOM_THEMES } from '../../lib/customThemes'
 import { FONT_RANGE, SCALE_RANGE } from '../../lib/useAppearance'
 import type { Appearance } from '../../lib/useAppearance'
@@ -50,6 +51,35 @@ export function AppearanceSection({
           <section className="settings-card">
             <h3 className="t-h3">Display mode</h3>
             <Segmented label="Display mode" full options={DISPLAY_MODES} value={pref} onChange={onPrefChange} />
+          </section>
+          <section className="settings-card">
+            <div className="settings-card-head">
+              <h3 className="t-h3">App icon</h3>
+              <p className="t-caption">Choose the icon Hermes uses on this device.</p>
+            </div>
+            <div className="appearance-icon-grid" role="group" aria-label="App icon">
+              {APP_ICONS.map((icon) => {
+                const selected = appearance.appIcon === icon.id
+                return (
+                  <button
+                    key={icon.id}
+                    type="button"
+                    className="appearance-choice"
+                    aria-pressed={selected}
+                    title={icon.label}
+                    onClick={() => onAppearanceChange({ appIcon: icon.id })}
+                  >
+                    <span className="appearance-icon-sample">
+                      <img src={icon.src} alt="" draggable={false} />
+                    </span>
+                    <span className="appearance-choice-label">
+                      <span>{icon.label}</span>
+                      {selected ? <Check size={16} aria-hidden="true" /> : null}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
           </section>
           <section className="settings-card">
             <div className="appearance-heading">

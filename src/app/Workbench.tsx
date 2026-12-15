@@ -3537,6 +3537,7 @@ export function Workbench() {
         status={bootPhase}
         detail={bootDetail}
         progress={bootProgress}
+        appIcon={appearance.appIcon}
       />
     )
   }
@@ -3691,6 +3692,7 @@ export function Workbench() {
             context={contextByChat[activeChat.id]}
             draft={chatDrafts[activeChat.id] ?? ''}
             attachments={chatFiles[activeChat.id] ?? []}
+            appIcon={appearance.appIcon}
             onDraftChange={(value) => setChatDraft(activeChat.id, value)}
             onFilesChange={(files) => setChatAttachments(activeChat.id, files)}
             onDictation={(text) => appendDictation(activeChat.id, text)}
