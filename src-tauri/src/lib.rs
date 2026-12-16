@@ -1,10 +1,10 @@
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use base64::Engine as _;
 use tauri::Manager;
 
 struct AppIconState(Mutex<Option<String>>);
@@ -12,60 +12,116 @@ struct AppIconState(Mutex<Option<String>>);
 #[derive(Default)]
 struct SpeechState(Mutex<Option<Arc<Mutex<Option<Child>>>>>);
 
-#[derive(Default)]
-struct TranscribeState(Mutex<HashMap<String, String>>);
+static LOCAL_TRANSCRIBE_LOCK: Mutex<()> = Mutex::new(());
 
-#[tauri::command]
-fn transcribe_chunk(
-    state: tauri::State<'_, TranscribeState>,
-    transfer_id: String,
-    chunk: String,
-) -> Result<(), String> {
-    let mut transfers = state
-        .0
-        .lock()
-        .map_err(|_| "Transcription state unavailable.".to_string())?;
-    transfers.entry(transfer_id).or_default().push_str(&chunk);
-    Ok(())
+fn local_whisper_binary() -> Option<PathBuf> {
+    for candidate in ["/opt/homebrew/bin/whisper", "/usr/local/bin/whisper"] {
+        let path = PathBuf::from(candidate);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    None
 }
 
-#[tauri::command]
-async fn transcribe_send(
-    state: tauri::State<'_, TranscribeState>,
-    transfer_id: String,
-    url: String,
-    token: String,
-) -> Result<String, String> {
-    let body = {
-        let mut transfers = state
-            .0
-            .lock()
-            .map_err(|_| "Transcription state unavailable.".to_string())?;
-        transfers.remove(&transfer_id).unwrap_or_default()
+fn transcribe_local_blocking(data_url: &str) -> Result<String, String> {
+    let encoded = data_url
+        .split_once(";base64,")
+        .map(|(_, payload)| payload.trim())
+        .ok_or_else(|| "The recording was not a valid audio payload.".to_string())?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(encoded.as_bytes())
+        .map_err(|error| format!("Could not decode the recording: {error}"))?;
+    if bytes.is_empty() {
+        return Err("The recording was empty.".to_string());
+    }
+    let mime = data_url
+        .strip_prefix("data:")
+        .and_then(|rest| rest.split_once(';'))
+        .map(|(kind, _)| kind)
+        .unwrap_or("audio/webm");
+    let extension = if mime.contains("wav") {
+        "wav"
+    } else if mime.contains("ogg") {
+        "ogg"
+    } else if mime.contains("mpeg") || mime.contains("mp3") {
+        "mp3"
+    } else if mime.contains("mp4") || mime.contains("m4a") {
+        "m4a"
+    } else {
+        "webm"
     };
-    if body.is_empty() {
-        return Err("Transcription payload was empty.".to_string());
-    }
-    let client = reqwest::Client::builder()
-        .build()
-        .map_err(|error| format!("Could not create HTTP client: {error}"))?;
-    let mut request = client
-        .post(&url)
-        .header("Content-Type", "application/json")
-        .body(body);
-    if !token.is_empty() {
-        request = request.header("Authorization", format!("Bearer {token}"));
-    }
-    let response = request
-        .send()
+
+    let whisper = local_whisper_binary().ok_or_else(|| {
+        "Local transcription requires the Whisper CLI. Install it with: brew install openai-whisper"
+            .to_string()
+    })?;
+    let _guard = LOCAL_TRANSCRIBE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_nanos())
+        .unwrap_or(0);
+    let work_dir = std::env::temp_dir().join(format!("hermes-voice-{}-{stamp}", std::process::id()));
+    let audio_path = work_dir.join(format!("audio.{extension}"));
+    let output_dir = work_dir.join("output");
+    std::fs::create_dir_all(&output_dir)
+        .map_err(|error| format!("Could not prepare local transcription: {error}"))?;
+    std::fs::write(&audio_path, &bytes)
+        .map_err(|error| format!("Could not save the recording: {error}"))?;
+
+    let current_path = std::env::var("PATH").unwrap_or_default();
+    let path_env = if current_path.split(':').any(|part| part == "/opt/homebrew/bin") {
+        current_path
+    } else {
+        format!("/opt/homebrew/bin:/usr/local/bin:{current_path}")
+    };
+    let output = Command::new(&whisper)
+        .arg(&audio_path)
+        .arg("--model")
+        .arg("base")
+        .arg("--output_format")
+        .arg("txt")
+        .arg("--output_dir")
+        .arg(&output_dir)
+        .arg("--task")
+        .arg("transcribe")
+        .arg("--verbose")
+        .arg("False")
+        .arg("--fp16")
+        .arg("False")
+        .env("PATH", path_env)
+        .output();
+    let result = match output {
+        Ok(output) if output.status.success() => {
+            std::fs::read_to_string(output_dir.join("audio.txt"))
+                .map(|text| text.trim().to_string())
+                .map_err(|error| format!("Local transcription produced no transcript: {error}"))
+        }
+        Ok(output) => {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let tail = stderr
+                .lines()
+                .rev()
+                .find(|line| !line.trim().is_empty())
+                .unwrap_or("Whisper exited with an error.");
+            Err(format!("Local transcription failed: {tail}"))
+        }
+        Err(error) => Err(format!("Could not start local transcription: {error}")),
+    };
+    let _ = std::fs::remove_dir_all(&work_dir);
+    result
+}
+
+/// Transcribe the voice recording on this Mac with local Whisper and return text.
+/// Only the resulting transcript is ever sent to the Hermes gateway.
+#[tauri::command]
+async fn transcribe_local(data_url: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || transcribe_local_blocking(&data_url))
         .await
-        .map_err(|error| format!("Could not reach the server: {error}"))?;
-    let status = response.status().as_u16();
-    let text = response
-        .text()
-        .await
-        .map_err(|error| format!("Could not read the transcription response: {error}"))?;
-    Ok(serde_json::json!({ "status": status, "body": text }).to_string())
+        .map_err(|error| format!("Local transcription task failed: {error}"))?
 }
 
 impl Drop for SpeechState {
@@ -402,8 +458,7 @@ pub fn run() {
             set_app_icon,
             speak_text,
             stop_speech,
-            transcribe_chunk,
-            transcribe_send
+            transcribe_local
         ])
         .setup(|app| {
             #[cfg(target_os = "windows")]
@@ -421,7 +476,6 @@ pub fn run() {
             #[cfg(not(target_os = "macos"))]
             app.manage(AppIconState(Mutex::new(None::<String>)));
             app.manage(SpeechState::default());
-            app.manage(TranscribeState::default());
             Ok(())
         });
 

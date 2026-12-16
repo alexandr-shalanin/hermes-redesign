@@ -450,40 +450,12 @@ export function readDataUrl(blob: Blob): Promise<string> {
   })
 }
 
-function parseTranscriptionResponse(
-  status: number,
-  bodyText: string,
-): { ok?: boolean; transcript?: string; error?: unknown } {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(bodyText)
-  } catch {
-    parsed = bodyText
-  }
-  if (status < 200 || status >= 300) {
-    const detail = parsed && typeof parsed === 'object' && 'detail' in parsed
-      ? (parsed as { detail: unknown }).detail
-      : parsed
-    throw new HermesRequestError(
-      detailText(detail) || `The server answered ${status}.`,
-      status,
-      parsed,
-    )
-  }
-  if (!parsed || typeof parsed !== 'object') {
-    throw new HermesRequestError('The server returned an invalid transcription response.')
-  }
-  return parsed as { ok?: boolean; transcript?: string; error?: unknown }
-}
-
-/** Send the transcription body in small IPC chunks from the desktop shell.
- *  Large single invoke bodies can be truncated before plugin-http sees them. */
-async function transcribeInDesktop(
-  url: string,
-  token: string,
-  body: string,
+/** Transcribe the recording on this Mac when running as the desktop app.
+ *  Returns null outside Tauri so the browser build can fall back to the server. */
+async function transcribeLocally(
+  recording: Blob,
   signal: AbortSignal,
-): Promise<{ ok?: boolean; transcript?: string; error?: unknown } | null> {
+): Promise<string | null> {
   if (typeof window === 'undefined') return null
   let tauri: typeof import('@tauri-apps/api/core')
   try {
@@ -492,26 +464,17 @@ async function transcribeInDesktop(
     return null
   }
   if (!tauri.isTauri()) return null
-
-  const transferId = `tr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  const chunkSize = 16_000
+  if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
+  const dataUrl = await readDataUrl(recording)
+  if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
   try {
-    for (let index = 0; index < body.length; index += chunkSize) {
-      if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
-      await tauri.invoke('transcribe_chunk', {
-        transferId,
-        chunk: body.slice(index, index + chunkSize),
-      })
-    }
+    const transcript = await tauri.invoke<string>('transcribe_local', { dataUrl })
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
-    const raw = await tauri.invoke<string>('transcribe_send', { transferId, url, token })
-    const response = JSON.parse(raw) as { status: number; body: string }
-    return parseTranscriptionResponse(response.status, response.body)
+    return transcript.trim()
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
-    if (error instanceof HermesRequestError) throw error
     throw new HermesRequestError(
-      detailText(error) || 'The transcription request failed.',
+      detailText(error) || 'Local transcription failed.',
       undefined,
       error,
     )
@@ -524,23 +487,20 @@ export async function transcribeAudio(
   signal: AbortSignal,
   profile?: string,
 ): Promise<string> {
+  const local = await transcribeLocally(recording, signal)
+  if (local !== null) return local
+
   const dataUrl = await readDataUrl(recording)
   const query = profile && profile !== 'default'
     ? `?${new URLSearchParams({ profile })}`
     : ''
-  const body = JSON.stringify({ data_url: dataUrl, mime_type: recording.type })
-  const result = await transcribeInDesktop(
-    `${endpointFor(endpoint)}/api/audio/transcribe${query}`,
-    endpoint.token,
-    body,
-    signal,
-  ) ?? await request<{ ok?: boolean; transcript?: string; error?: unknown }>(
+  const result = await request<{ ok?: boolean; transcript?: string; error?: unknown }>(
     endpoint,
     `/api/audio/transcribe${query}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body,
+      body: JSON.stringify({ data_url: dataUrl, mime_type: recording.type }),
       signal,
     },
   )
