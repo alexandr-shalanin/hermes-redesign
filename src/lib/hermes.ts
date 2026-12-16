@@ -352,8 +352,9 @@ export async function fetchHistory(
   endpoint: HermesEndpoint,
   sessionId: string,
   profile?: string,
+  inlineImages = false,
 ): Promise<HermesHistory> {
-  const query = new URLSearchParams({ inline_images: 'false' })
+  const query = new URLSearchParams({ inline_images: String(inlineImages) })
   if (profile) query.set('profile', profile)
   return request<HermesHistory>(
     endpoint,

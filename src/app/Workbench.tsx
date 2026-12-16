@@ -4402,7 +4402,7 @@ export function Workbench() {
       .sort((a, b) => (b.last_active || 0) - (a.last_active || 0))
       .map(row => row.id)
     return <AgentLibrary key={preferenceKey(agent.id)} messages={threads[key] || []}
-      sessions={sessions} profile={profile} endpoint={live ? endpoint : null} onOpen={openAttachment} />
+      sessions={sessions} current={current} profile={profile} endpoint={live ? endpoint : null} onOpen={openAttachment} />
   }
 
   const activeHistoryError = historyError?.id === historyId ? historyError.message : undefined
