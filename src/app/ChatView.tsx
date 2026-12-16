@@ -47,6 +47,8 @@ interface ChatViewProps {
   agentActivity?: AgentActivity
   agentChat?: boolean
   messages: ChatMessage[]
+  draft: string
+  onDraftChange: (value: string) => void
   pending: boolean
   liveSegments?: MessageSegment[]
   liveMessageId?: string
@@ -72,6 +74,8 @@ export function ChatView({
   agentActivity,
   agentChat = false,
   messages,
+  draft,
+  onDraftChange,
   pending,
   liveSegments,
   liveMessageId,
@@ -95,7 +99,6 @@ export function ChatView({
   const threadRef = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
   const assistantName = agent?.name ?? 'Hermes'
-  const [draft, setDraft] = useState('')
   const [attachments, setAttachments] = useState<File[]>([])
   const [replyTo, setReplyTo] = useState<MessageQuote>()
   const messageMenu = useMessageMenu()
@@ -352,11 +355,11 @@ export function ChatView({
           {modelNote ? <p className="chat-model-note">{modelNote}</p> : null}
           <ChatComposer
             value={draft}
-            onChange={setDraft}
+            onChange={onDraftChange}
             attachments={attachments}
             onFilesChange={setAttachments}
             onDictation={(text) =>
-              setDraft((current) => (current ? `${current} ${text}` : text))
+              onDraftChange(draft ? `${draft} ${text}` : text)
             }
             model={chatModel}
             modelGroups={modelGroups ?? []}
@@ -376,7 +379,7 @@ export function ChatView({
               const payload = composerPayload(text, attachments)
               if (!payload) return
               onSend(payload.text, replyTo, payload.files)
-              setDraft('')
+              onDraftChange('')
               setAttachments([])
               setReplyTo(undefined)
             }}
@@ -384,7 +387,7 @@ export function ChatView({
               ? async (text) => {
                   const accepted = await onSteer(text, replyTo)
                   if (accepted) {
-                    setDraft('')
+                    onDraftChange('')
                     setAttachments([])
                     setReplyTo(undefined)
                   }

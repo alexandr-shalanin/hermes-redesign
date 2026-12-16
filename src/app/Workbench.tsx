@@ -42,6 +42,7 @@ import type { MessageSegment } from './chatGroups'
 import { AGENT_COLORS, defaultMascot } from './agentLook'
 import { CustomThemeContext } from '../lib/customThemes'
 import { displayModelName } from '../lib/models'
+import { playAgentReplySound } from '../lib/notificationSound'
 import { SettingsView } from './SettingsView'
 import { SidebarResizeHandle, useSidebarWidth } from './SidebarResizeHandle'
 import type { ConnectionState } from './SettingsView'
@@ -100,6 +101,8 @@ const LOCAL_AGENTS_KEY = 'hermes-local-agents'
 const AGENT_SESSION_OWNERS_KEY = 'hermes-agent-session-owners'
 const AGENT_ORDER_KEY = 'hermes-agent-order'
 const LAST_TAB_KEY = 'hermes-last-tab'
+const CHAT_DRAFTS_KEY = 'hermes-chat-drafts'
+const UNREAD_AGENTS_KEY = 'hermes-unread-agents'
 const DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 const DEFAULT_SERVER = 'http://127.0.0.1:9119'
 const PROXY_TARGET = typeof __HERMES_PROXY_TARGET__ === 'string' ? __HERMES_PROXY_TARGET__ : ''
@@ -597,6 +600,17 @@ function writeStringMap(key: string, value: Record<string, string>) {
   }
 }
 
+function readUnreadAgents(): Record<string, boolean> {
+  return Object.fromEntries(Object.keys(readStringMap(UNREAD_AGENTS_KEY)).map((id) => [id, true]))
+}
+
+function writeUnreadAgents(value: Record<string, boolean>) {
+  writeStringMap(
+    UNREAD_AGENTS_KEY,
+    Object.fromEntries(Object.entries(value).filter(([, flag]) => flag).map(([id]) => [id, '1'])),
+  )
+}
+
 function regroupBySessionProject(
   projects: Project[],
   loose: Chat[],
@@ -931,7 +945,8 @@ export function Workbench() {
   const [agentActivity, setAgentActivity] = useState(initialAgentActivity)
   const [chatModels, setChatModels] = useState<Record<string, string>>({})
   const [messageReactions, setMessageReactions] = useState<Record<string, MessageReaction>>(readMessageReactions)
-  const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({})
+  const [chatDrafts, setChatDrafts] = useState<Record<string, string>>(() => readStringMap(CHAT_DRAFTS_KEY))
+  const [unreadAgents, setUnreadAgents] = useState<Record<string, boolean>>(readUnreadAgents)
   const [chatFiles, setChatFiles] = useState<Record<string, File[]>>({})
   const [chatModelPicks, setChatModelPicks] = useState<Record<string, ChatModel>>({})
   const [changingModel, setChangingModel] = useState<string | null>(null)
@@ -992,6 +1007,7 @@ export function Workbench() {
   const eventHandlerRef = useRef<(params: unknown) => void>(() => {})
   const serverRequestHandlerRef = useRef<(request: HermesServerRequest) => void>(() => {})
   const liveSessionRefreshTimer = useRef(0)
+  const activeViewRef = useRef<{ tab: AppTab; agentId: string | null }>({ tab: 'chats', agentId: null })
   const bootedRef = useRef(false)
 
   useEffect(() => {
@@ -1015,6 +1031,14 @@ export function Workbench() {
     lastAppTabRef.current = tab
     writeLastTab(tab)
   }, [tab])
+
+  useEffect(() => {
+    writeStringMap(CHAT_DRAFTS_KEY, chatDrafts)
+  }, [chatDrafts])
+
+  useEffect(() => {
+    writeUnreadAgents(unreadAgents)
+  }, [unreadAgents])
 
   useEffect(() => {
     const selector = 'input, textarea, [contenteditable="true"]'
@@ -1085,6 +1109,28 @@ export function Workbench() {
   }, [selectedAgentId, agentSessionIds])
 
   useEffect(() => {
+    if (tab !== 'agents') return
+    const clearActiveAgentUnread = () => {
+      if (document.hidden) return
+      const id = selectedAgentId
+      if (!id) return
+      setUnreadAgents((current) => {
+        if (!current[id]) return current
+        const next = { ...current }
+        delete next[id]
+        return next
+      })
+    }
+    clearActiveAgentUnread()
+    window.addEventListener('focus', clearActiveAgentUnread)
+    document.addEventListener('visibilitychange', clearActiveAgentUnread)
+    return () => {
+      window.removeEventListener('focus', clearActiveAgentUnread)
+      document.removeEventListener('visibilitychange', clearActiveAgentUnread)
+    }
+  }, [tab, selectedAgentId])
+
+  useEffect(() => {
     if (agents.length && !agents.some((agent) => agent.id === selectedAgentId)) {
       setSelectedAgentId(agents[0].id)
     }
@@ -1107,6 +1153,7 @@ export function Workbench() {
 
   const activeAgent =
     agents.find((agent) => agent.id === selectedAgentId) ?? agents[0]
+  activeViewRef.current = { tab, agentId: activeAgent?.id ?? null }
   const inspectedAgent =
     (inspectorAgentId &&
       agents.find((agent) => agent.id === inspectorAgentId)) ||
@@ -1115,12 +1162,15 @@ export function Workbench() {
   const agentPreviews = useMemo(
     () =>
       Object.fromEntries(
-        agents.map((agent) => [
-          agent.id,
-          previewOf(threads[`agent:${agent.id}`], agent.tagline),
-        ]),
+        agents.map((agent) => {
+          const draft = chatDrafts[`agent:${agent.id}`]?.trim()
+          return [
+            agent.id,
+            draft ? `Draft · ${draft}` : previewOf(threads[`agent:${agent.id}`], agent.tagline),
+          ]
+        }),
       ) as Record<string, string>,
-    [threads, agents],
+    [threads, agents, chatDrafts],
   )
   const threadKey =
     tab === 'agents'
@@ -1343,6 +1393,30 @@ export function Workbench() {
         error: errorOnly,
         run,
       })
+    }
+
+    if (live) {
+      if (status === 'Completed') playAgentReplySound()
+      const finishedAgentId = key.startsWith('agent:') ? key.slice('agent:'.length) : null
+      if (
+        finishedAgentId &&
+        status === 'Completed' &&
+        replies.some(
+          (message) =>
+            message.role === 'assistant' &&
+            message.blocks.some((block) => block.kind === 'text' || block.kind === 'code'),
+        )
+      ) {
+        const view = activeViewRef.current
+        const viewing = view.tab === 'agents'
+          && view.agentId === finishedAgentId
+          && !document.hidden
+        if (!viewing) {
+          setUnreadAgents((current) =>
+            current[finishedAgentId] ? current : { ...current, [finishedAgentId]: true },
+          )
+        }
+      }
     }
 
     const { restoreDraft } = options
@@ -2720,6 +2794,12 @@ export function Workbench() {
   }
 
   function selectAgent(id: string) {
+    setUnreadAgents((current) => {
+      if (!current[id]) return current
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
     setSelectedAgentId(id)
     setTab('agents')
     if (inspectorAgentId) openInspector(id)
@@ -2825,6 +2905,12 @@ export function Workbench() {
       return next
     })
     setAgentActivity((current) => {
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
+    setUnreadAgents((current) => {
+      if (!(id in current)) return current
       const next = { ...current }
       delete next[id]
       return next
@@ -4202,6 +4288,9 @@ export function Workbench() {
       }
     }
   }
+  const draftChatIds = Object.entries(chatDrafts)
+    .filter(([id, value]) => !id.startsWith('agent:') && value.trim().length > 0)
+    .map(([id]) => id)
   const activeHistoryError = historyError?.id === historyId ? historyError.message : undefined
   const loadingHistory = Boolean(
     historyKey &&
@@ -4281,6 +4370,7 @@ export function Workbench() {
           looseChats={looseChats}
           selectedChatId={activeChat.id}
           busyChatIds={busyChatIds}
+          draftChatIds={draftChatIds}
           expanded={expanded}
           onToggleProject={toggleProject}
           onSelectChat={selectChat}
@@ -4299,6 +4389,7 @@ export function Workbench() {
           activity={agentActivityView}
           previews={agentPreviews}
           selectedAgentId={activeAgent.id}
+          unreadAgents={unreadAgents}
           onSelectAgent={selectAgent}
           onReorderAgent={reorderAgents}
           onEditAgent={editAgentFromSidebar}
@@ -4416,6 +4507,8 @@ export function Workbench() {
                 agentActivity={agentActivityView[activeAgent.id]}
                 agentChat
                 messages={messages}
+                draft={chatDrafts[threadKey] ?? ''}
+                onDraftChange={(value) => setChatDraft(threadKey, value)}
                 pending={Boolean(activeAgentTurn) || Boolean(pendingKeys[threadKey])}
                 liveSegments={activeAgentTurn?.segments}
                 liveMessageId={activeAgentTurn?.userMessage.id}

@@ -2613,6 +2613,31 @@ body.is-agent-dragging * {
 }
 /* -------------------------- Agent portrait ------------------------- */
 
+.agent-avatar-wrap {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+}
+
+.agent-unread-dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: var(--r-full);
+  background: var(--unread);
+  box-shadow: 0 0 0 2px var(--bg-elevated);
+  pointer-events: none;
+}
+
+.agent-item.is-selected .agent-unread-dot {
+  box-shadow: 0 0 0 2px var(--surface-3);
+}
+
 .agent-avatar-photo {
   display: inline-block;
   flex: none;

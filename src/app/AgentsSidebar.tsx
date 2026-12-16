@@ -26,6 +26,7 @@ interface AgentsSidebarProps {
   activity: Record<string, AgentActivity>
   previews: Record<string, string>
   selectedAgentId: string
+  unreadAgents?: Record<string, boolean>
   onSelectAgent: (id: string) => void
   onReorderAgent: (sourceId: string, beforeId: string | null) => void
   onEditAgent: (id: string) => void
@@ -71,6 +72,7 @@ export function AgentsSidebar({
   activity,
   previews,
   selectedAgentId,
+  unreadAgents = {},
   onSelectAgent,
   onReorderAgent,
   onEditAgent,
@@ -405,6 +407,7 @@ export function AgentsSidebar({
   function renderAgent(agent: Agent, index: number, reorderable: boolean) {
     const status = activity[agent.id]?.status ?? 'idle'
     const working = isWorking(status)
+    const unread = Boolean(unreadAgents[agent.id])
     const selected = selectedAgentId === agent.id
     const dragging = draggingId === agent.id
     const preview = plainPreviews.get(agent.id) ?? ''
@@ -449,12 +452,22 @@ export function AgentsSidebar({
           onContextMenu={(event) => openMenu(event, agent)}
           {...dragHandlers}
         >
-          <AgentAvatar
-            agent={agent}
-            activity={activity[agent.id]}
-            size={40}
-            followCursor={working ? undefined : 'row'}
-          />
+          <span className="agent-avatar-wrap">
+            <AgentAvatar
+              agent={agent}
+              activity={activity[agent.id]}
+              size={40}
+              followCursor={working ? undefined : 'row'}
+            />
+            {unread ? (
+              <span
+                className="agent-unread-dot"
+                role="status"
+                aria-label={`Unread message from ${agent.name}`}
+                title="Unread message"
+              />
+            ) : null}
+          </span>
           <span className="agent-item-main">
             <span className="agent-heading">
               <span className="agent-name" title={agent.name}>{agent.name}</span>

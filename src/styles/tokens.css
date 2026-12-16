@@ -36,6 +36,7 @@
   --danger: #e5484d;
   --warning: #d9a441;
   --success: #4cc38a;
+  --unread: #3478f6;
 
   /* Floating agent pill */
   --pill-bg: #1c1c1f;
@@ -94,6 +95,7 @@
 
   --inverse-bg: #0a0a0a;
   --inverse-text: #ffffff;
+  --unread: #2f7df6;
 
   --focus-ring: rgba(0, 0, 0, 0.35);
   --focus-halo: rgba(0, 0, 0, 0.08);
