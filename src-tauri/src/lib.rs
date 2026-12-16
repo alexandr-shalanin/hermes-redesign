@@ -14,10 +14,11 @@ struct AppIconState(Mutex<Option<String>>);
 struct SpeechState(Mutex<Option<Arc<Mutex<Option<Child>>>>>);
 
 const LOCAL_STT_WORKER_SCRIPT: &str = r#"
-import json, sys
+import contextlib, json, sys
 import whisper
 try:
-    model = whisper.load_model("base")
+    with contextlib.redirect_stdout(sys.stderr):
+        model = whisper.load_model("base")
     print(json.dumps({"ready": True}), flush=True)
 except Exception as exc:
     print(json.dumps({"ready": False, "error": "Could not load local Whisper: %s" % exc}), flush=True)
@@ -28,13 +29,14 @@ for line in sys.stdin:
         continue
     try:
         req = json.loads(line)
-        result = model.transcribe(
-            req["path"],
-            fp16=False,
-            verbose=False,
-            task="transcribe",
-            condition_on_previous_text=False,
-        )
+        with contextlib.redirect_stdout(sys.stderr):
+            result = model.transcribe(
+                req["path"],
+                fp16=False,
+                verbose=False,
+                task="transcribe",
+                condition_on_previous_text=False,
+            )
         text = " ".join(
             seg.get("text", "").strip()
             for seg in result.get("segments", [])
