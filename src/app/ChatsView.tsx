@@ -394,6 +394,9 @@ interface ChatsViewProps {
   onModelChange: (model: ChatModel) => void
   onRefreshModels?: () => void
   onSend: (text: string, replyTo?: MessageQuote, files?: File[]) => void
+  onStop?: () => void
+  chatMode?: 'text' | 'tools'
+  onToggleMode?: () => void
   onSteer?: (text: string, replyTo?: MessageQuote) => Promise<boolean>
   onStartCall?: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
@@ -437,6 +440,9 @@ export function ChatsView({
   onModelChange,
   onRefreshModels,
   onSend,
+  onStop,
+  chatMode,
+  onToggleMode,
   onSteer,
   onStartCall,
   onOpenAttachment,
@@ -634,6 +640,9 @@ export function ChatsView({
               onSend(payload.text, replyTo, payload.files)
               setReplyTo(undefined)
             }}
+            onStop={onStop}
+            chatMode={chatMode}
+            onToggleMode={onToggleMode}
             onSteer={onSteer
               ? async (text) => {
                   const accepted = await onSteer(text, replyTo)

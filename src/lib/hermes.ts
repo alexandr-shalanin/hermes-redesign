@@ -1,3 +1,4 @@
+import { windowsDesktop, generationOf } from './windowsChat'
 /**
  * Hermes gateway client used by the chat tab.
  *
@@ -620,6 +621,12 @@ export class HermesGateway {
   private openServerRequests = new Set<string>()
   private nextId = 1
   private silentClose = false
+  private opening: WebSocket | null = null
+  private canonical = new Set<string>()
+
+  private owner(params: Record<string, unknown>) {
+    return JSON.stringify([params.profile || 'default', params.session_id])
+  }
 
   constructor(endpoint: HermesEndpoint) {
     this.endpoint = endpoint
@@ -646,6 +653,7 @@ export class HermesGateway {
 
     const connecting = new Promise<void>((resolve, reject) => {
       const socket = new WebSocket(`${wsBase}/api/ws?token=${token}`)
+      if (windowsDesktop) this.opening = socket
       let done = false
       let timeout = 0
 
@@ -654,6 +662,7 @@ export class HermesGateway {
         done = true
         window.clearTimeout(timeout)
         this.connecting = null
+        if (this.opening === socket) this.opening = null
         if (error) reject(error)
         else resolve()
       }
@@ -664,6 +673,10 @@ export class HermesGateway {
       }, 12_000)
 
       socket.onopen = () => {
+        if (windowsDesktop && (done || this.silentClose)) {
+          socket.close()
+          return
+        }
         window.clearTimeout(timeout)
         this.socket = socket
         // Tell the gateway this client renders server→client requests. Without
@@ -691,6 +704,7 @@ export class HermesGateway {
       socket.onclose = () => {
         if (this.socket === socket) this.socket = null
         this.openServerRequests.clear()
+        this.canonical.clear()
         for (const [id, pending] of this.pending) {
           window.clearTimeout(pending.timer)
           pending.reject(new Error('The gateway socket closed.'))
@@ -786,7 +800,30 @@ export class HermesGateway {
     if (!socket || socket.readyState !== WebSocket.OPEN) {
       throw new Error('The gateway socket is not connected.')
     }
-    return this.sendOnSocket<T>(socket, method, params, timeoutMs)
+    if (!windowsDesktop) return this.sendOnSocket<T>(socket, method, params, timeoutMs)
+    if (method === 'prompt.submit' && !params.submission_id && this.canonical.has(this.owner(params))) {
+      params = { ...params, submission_id: crypto.randomUUID() }
+    }
+    const timeout = timeoutMs === 120_000 && ['session.resume', 'session.create'].includes(method)
+      ? 25_000 : timeoutMs
+    let response: T
+    try {
+      response = await this.sendOnSocket<T>(socket, method, params, timeout)
+    } catch (error) {
+      // Only a schema rejection is safe to retry. Never duplicate a timed-out send.
+      if (method !== 'session.create' || !(error instanceof Error) ||
+          !/invalid_params|invalid source/i.test(error.message) || params.source !== 'desktop') throw error
+      response = await this.sendOnSocket<T>(socket, method, {
+        ...params, request_id: crypto.randomUUID(), source: 'gui',
+      }, timeout)
+    }
+    if (method === 'session.resume' || method === 'session.create') {
+      const session_id = (response as { session_id?: string })?.session_id
+      const key = this.owner({ ...params, session_id })
+      if (generationOf(response) !== undefined) this.canonical.add(key)
+      else this.canonical.delete(key)
+    }
+    return response
   }
 
   /** Answer a gateway-initiated request over the socket it arrived on. */
@@ -813,6 +850,7 @@ export class HermesGateway {
 
   close() {
     this.silentClose = true
+    this.opening?.close()
     this.openServerRequests.clear()
     this.socket?.close()
     this.socket = null

@@ -2075,3 +2075,19 @@
     flex-basis: 100%;
   }
 }
+
+.desktop-windows .windows-chat-mode {
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  background: transparent;
+  white-space: nowrap;
+}
+.desktop-windows .windows-chat-mode:enabled { cursor: pointer; }
+.desktop-windows .windows-chat-mode:enabled:hover {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.desktop-windows .windows-stop { margin-right: 6px; }

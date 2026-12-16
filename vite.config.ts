@@ -5,6 +5,9 @@ import { readFileSync } from 'node:fs'
 
 const appVersion = (() => {
   try {
+    if (process.env.TAURI_ENV_PLATFORM === 'windows') {
+      return JSON.parse(readFileSync(new URL('./src-tauri/tauri.windows.conf.json', import.meta.url), 'utf8')).version
+    }
     const pkg = JSON.parse(
       readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
     ) as { version?: string }

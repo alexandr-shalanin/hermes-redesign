@@ -1,3 +1,4 @@
+import { windowsDesktop, chatRequest, openChats, controlParams, generationOf, type Receipt, type LocalChat } from '../lib/windowsChat'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { PanelLeft, Search } from 'lucide-react'
@@ -360,6 +361,11 @@ interface ChatTurn extends ChatRun {
   segments: MessageSegment[]
   runtime?: string
   dispatched: boolean
+  direct?: HermesGateway
+  generation?: number
+  admissionId?: string
+  hasActivity?: boolean
+  submission?: Promise<Receipt>
   timer?: number
   reaction?: ReactionHint
 }
@@ -376,6 +382,7 @@ interface ResumeInflight {
 }
 
 interface ResumeSnapshot {
+  execution_generation?: number
   session_id: string
   running?: boolean
   status?: string
@@ -383,6 +390,7 @@ interface ResumeSnapshot {
   started_at?: number
   inflight?: ResumeInflight | null
   pending_approval?: Record<string, unknown> | null
+  prompts?: Record<string, unknown>[]
   open_requests?: unknown[]
   info?: {
     model?: string
@@ -1072,6 +1080,9 @@ export function Workbench() {
   const timers = useRef<number[]>([])
   const inspectorTimer = useRef(0)
   const statusTimers = useRef<Record<string, number>>({})
+  const localChats = useRef<Awaited<ReturnType<typeof openChats>> | null>(null)
+  const [toolsMode, setToolsMode] = useState(false)
+  const pendingStarts = useRef(new Map<string, { text: string }>())
   const gatewayRef = useRef<HermesGateway | null>(null)
   const runtimeRef = useRef<Map<string, string>>(new Map())
   const contextReads = useRef(new Map<string, symbol>())
@@ -1107,6 +1118,7 @@ export function Workbench() {
     return () => {
       for (const timer of pendingTimers) window.clearTimeout(timer)
       for (const turn of turnsRef.current.values()) {
+        turn.direct?.close()
         window.clearTimeout(turn.timer)
       }
       for (const timer of Object.values(pendingStatusTimers)) {
@@ -1114,8 +1126,25 @@ export function Workbench() {
       }
       window.clearTimeout(liveSessionRefreshTimer.current)
       gatewayRef.current?.close()
+      localChats.current?.close()
     }
   }, [])
+
+  function persistChat(id: string, value?: LocalChat) {
+    void localChats.current?.save(id, value).catch(() =>
+      setChatActionError('Could not save this chat on this PC. Check available disk space.'),
+    )
+  }
+
+  useEffect(() => {
+    if (!localChats.current || !live) return
+    for (const chat of localChats.current.records.values()) {
+      const thread = threads['chat:' + chat.id]
+      if (thread && thread !== chat.messages) {
+        persistChat(chat.id, { ...chat, messages: thread, updated: Date.now() })
+      }
+    }
+  }, [threads, live])
 
   useEffect(() => {
     if (tab === 'settings') return
@@ -1265,11 +1294,14 @@ export function Workbench() {
     tab === 'agents'
       ? `agent:${activeAgent.id}`
       : `chat:${activeChat.id}`
+  const localChat = localChats.current?.records.has(activeChat.id)
+  const directMode = windowsDesktop && live && Boolean(localChat ||
+    (activeChat.id === DRAFT_ID && !toolsMode && !chatFiles[DRAFT_ID]?.length))
   const agentSession = agentSessionId ? agentMeta[agentSessionId] : undefined
   const historyId = live
     ? tab === 'agents'
       ? agentSessionId
-      : activeChat.id !== DRAFT_ID
+      : activeChat.id !== DRAFT_ID && !localChat
         ? activeChat.id
         : null
     : null
@@ -1370,6 +1402,7 @@ export function Workbench() {
   ) {
     if (turnsRef.current.get(turn.threadKey) !== turn) return
     window.clearTimeout(turn.timer)
+    turn.direct?.close()
     const chatId = turn.chatId
     const key = turn.threadKey
     const receivedAt = performance.now()
@@ -1511,11 +1544,12 @@ export function Workbench() {
 
     const { restoreDraft } = options
     if (restoreDraft) {
+      const draftKey = windowsDesktop && turn.agentId ? key : chatId
       const firstBlock = turn.userMessage.blocks[0]
       if (firstBlock?.kind === 'text') {
         setChatDrafts((current) => ({
           ...current,
-          [chatId]: [firstBlock.text, current[chatId]].filter(Boolean).join('\n\n'),
+          [draftKey]: [firstBlock.text, current[draftKey]].filter(Boolean).join('\n\n'),
         }))
       }
       if (turn.files.length) {
@@ -1729,6 +1763,11 @@ export function Workbench() {
       dispatched: true,
       stage,
       runtime: snapshot.session_id,
+      generation: generationOf(snapshot),
+    }
+    if (windowsDesktop) {
+      turn.startedAt = performance.now() - Math.max(0, Date.now() - startedSeconds * 1000)
+      watchTurn(turn)
     }
     turnsRef.current.set(threadKey, turn)
     setChatTurns((current) => ({ ...current, [threadKey]: { ...turn } }))
@@ -1802,7 +1841,7 @@ export function Workbench() {
       ...(serverRequestId ? { serverRequestId } : {}),
     }
     upsertApproval(request)
-    if (payload.requestId) {
+    if (payload.requestId && !(windowsDesktop && turnsRef.current.get(location.threadKey)?.generation !== undefined)) {
       void gatewayRef.current
         ?.request('approval.received', { session_id: runtime, request_id: payload.requestId }, 8_000)
         .catch(() => undefined)
@@ -1814,6 +1853,7 @@ export function Workbench() {
     snapshot: {
       session_id: string
       pending_approval?: Record<string, unknown> | null
+      prompts?: Record<string, unknown>[]
       open_requests?: unknown[]
     },
     chatId: string,
@@ -1839,6 +1879,13 @@ export function Workbench() {
       const runtime =
         typeof params.session_id === 'string' ? params.session_id : snapshot.session_id
       addApprovalFromPayload(payload, runtime, { chatId, threadKey }, request.id)
+    }
+    if (windowsDesktop && Array.isArray(snapshot.prompts)) {
+      for (const prompt of snapshot.prompts) {
+        if (prompt.kind !== 'approval' || !prompt.prompt_id) continue
+        const payload = parseApprovalPayload({ ...prompt, request_id: prompt.prompt_id })
+        if (payload) addApprovalFromPayload(payload, snapshot.session_id, { chatId, threadKey })
+      }
     }
     if (snapshot.pending_approval && typeof snapshot.pending_approval === 'object') {
       const payload = parseApprovalPayload(snapshot.pending_approval)
@@ -1901,12 +1948,15 @@ export function Workbench() {
       sent = gateway.respondServerRequest(request.serverRequestId, result)
     }
     if (!sent) {
-      const params: Record<string, unknown> = {
-        session_id: request.runtime,
-        choice,
-        ...(request.requestId ? { request_id: request.requestId } : {}),
-        ...(typeof result.reason === 'string' ? { reason: result.reason } : {}),
-      }
+      const current = turnsRef.current.get(request.threadKey)
+      const params: Record<string, unknown> = windowsDesktop && current?.generation !== undefined && request.requestId
+        ? { ...controlParams(request.runtime, current.sessionProfile, current.generation), prompt_id: request.requestId, choice }
+        : {
+            session_id: request.runtime,
+            choice,
+            ...(request.requestId ? { request_id: request.requestId } : {}),
+            ...(typeof result.reason === 'string' ? { reason: result.reason } : {}),
+          }
       try {
         await gateway.request('approval.respond', params, 330_000)
       } catch (error) {
@@ -1925,6 +1975,7 @@ export function Workbench() {
     const turn = [...turnsRef.current.values()].find((active) => active.runtime === request.runtime)
     if (turn && turn.stage === 'Waiting for approval') {
       turn.stage = choice === 'deny' ? 'Thinking' : 'Using tool'
+      if (windowsDesktop) watchTurn(turn)
       const statusAgentId = agentIdForTurn(turn)
       if (statusAgentId) {
         updateAgentStatus(statusAgentId, choice === 'deny' ? 'thinking' : 'working')
@@ -1986,6 +2037,7 @@ export function Workbench() {
       const activeTurns = [...turnsRef.current.values()]
       if (live && activeTurns.length) {
         for (const active of activeTurns) {
+          if (active.direct) continue
           finishTurn(active, 'Failed', {
             error: 'The gateway disconnected before the response finished.',
             restoreDraft: !active.dispatched,
@@ -2050,7 +2102,8 @@ export function Workbench() {
 
     if (type === 'approval.request') {
       const runtime = sessionId ?? (typeof payload.session_id === 'string' ? payload.session_id : '')
-      const parsed = parseApprovalPayload(payload)
+      const parsed = parseApprovalPayload(windowsDesktop && payload.prompt_id
+        ? { ...payload, request_id: payload.prompt_id } : payload)
       if (runtime && parsed) {
         const location = threadLocationForRuntime(runtime) ?? {
           chatId: activeChat.id,
@@ -2063,6 +2116,15 @@ export function Workbench() {
 
     if (!turn?.dispatched || !turn.runtime || turn.runtime !== sessionId) return
 
+    if (windowsDesktop) {
+      const generation = generationOf(raw)
+      if (generation !== undefined && turn.generation !== undefined && generation !== turn.generation) return
+      if (type && /^(message|tool|thinking|reasoning|moa|agent)\./.test(type)) {
+        turn.generation ??= generation
+        turn.hasActivity = true
+        watchTurn(turn)
+      }
+    }
     if (type === 'message.start' && turn.stage !== 'Stopping') {
       scheduleLiveSessionsRefresh()
       turn.stage = turn.orchestrating ? 'Consulting models' : 'Thinking'
@@ -2294,7 +2356,7 @@ export function Workbench() {
     const localLoose = looseChatsRef.current.filter((chat) => unpublished.has(chat.id))
     const grouped = regroupBySessionProject(
       [...kept, ...nextProjects],
-      [...localLoose, ...loose],
+      [...(localChats.current?.list() ?? []), ...localLoose, ...loose],
       sessionProjectsRef.current,
     )
     setProjects(grouped.projects)
@@ -2344,7 +2406,11 @@ export function Workbench() {
       return next
     })
     if (selectFirst) {
-      setSelectedChatId(mostRecentChat(nextProjects, loose, meta))
+      const latest = localChats.current?.list()[0]
+      const serverId = mostRecentChat(nextProjects, loose, meta)
+      const server = serverId ? meta[serverId] : undefined
+      setSelectedChatId(latest && latest.updated > (server?.last_active ?? server?.started_at ?? 0) * 1000
+        ? latest.id : serverId)
     }
     return {
       projects: grouped.projects,
@@ -2500,6 +2566,12 @@ export function Workbench() {
         fetchSessions(next, 100, 'mac').catch(() => ({ sessions: [] })),
       ])
 
+      const store = windowsDesktop ? await openChats(next).catch(() => {
+        setChatActionError('Local chat storage is unavailable. Reconnect to try again.')
+        return null
+      }) : null
+      localChats.current?.close()
+      localChats.current = store
       gatewayRef.current?.close()
       const gateway = new HermesGateway(next)
       gateway.onEvent((params) => eventHandlerRef.current(params))
@@ -2509,9 +2581,21 @@ export function Workbench() {
       contextReads.current.clear()
       unpublishedChatIds.current.clear()
       historyLoadedRef.current = new Set()
+      if (windowsDesktop) {
+        const restored: Record<string, ChatMessage[]> = {}
+        for (const chat of store?.records.values() ?? []) {
+          const key = 'chat:' + chat.id
+          historyLoadedRef.current.add(key)
+          restored[key] = chat.messages
+        }
+        setThreads(restored)
+        pendingStarts.current.clear()
+        setPendingKeys({})
+      }
       setApprovals([])
       setLiveSessions({})
       for (const active of turnsRef.current.values()) {
+        active.direct?.close()
         window.clearTimeout(active.timer)
       }
       turnsRef.current.clear()
@@ -2546,7 +2630,7 @@ export function Workbench() {
         detail: `Gateway ${tested.version} · ${tested.sessions} sessions`,
       })
 
-      if (options.preload) {
+      if (options.preload && !windowsDesktop) {
         options.onPhase?.('Loading chats')
         await preloadWorkspace(
           next,
@@ -3189,6 +3273,7 @@ export function Workbench() {
   }
 
   function newChat() {
+    if (windowsDesktop) setToolsMode(false)
     setDraftProject(null)
     setSelectedChatId(null)
     setTab('chats')
@@ -3200,6 +3285,7 @@ export function Workbench() {
   }
 
   function newChatInProject(project: Project) {
+    if (windowsDesktop) setToolsMode(false)
     setDraftProject(project)
     setExpanded((current) => ({ ...current, [project.id]: true }))
     setSelectedChatId(null)
@@ -3371,7 +3457,11 @@ export function Workbench() {
 
   function renameChat(id: string, title: string) {
     setChatActionError('')
-    if (live) {
+    const chat = localChats.current?.records.get(id)
+    if (chat) {
+      persistChat(id, { ...chat, title })
+      applyTitle(id, title)
+    } else if (live) {
       void renameLive(id, title)
     } else {
       applyTitle(id, title)
@@ -3440,7 +3530,8 @@ export function Workbench() {
 
   function forkChat(id: string) {
     setChatActionError('')
-    if (live) {
+    const original = localChats.current?.records.get(id)
+    if (live && !original) {
       void forkLive(id)
       return
     }
@@ -3449,7 +3540,7 @@ export function Workbench() {
     if (!source) return
 
     const fork: Chat = {
-      id: `fork-${Date.now()}`,
+      id: original ? crypto.randomUUID() : `fork-${Date.now()}`,
       title: `${source.title} (fork)`,
       time: '',
     }
@@ -3457,6 +3548,11 @@ export function Workbench() {
       project.chats.some((chat) => chat.id === id),
     )
 
+    if (original) {
+      persistChat(fork.id, { ...fork, messages: original.messages, updated: Date.now() })
+      historyLoadedRef.current.add('chat:' + fork.id)
+      if (parent) linkProject(fork.id, parent.id)
+    }
     if (parent) {
       const index = parent.chats.findIndex((chat) => chat.id === id)
       setProjects((current) =>
@@ -3571,6 +3667,11 @@ export function Workbench() {
       if (!endpoint) throw new Error('Connect to the gateway first.')
       try {
         for (const chat of project.chats) {
+          if (localChats.current?.records.has(chat.id)) {
+            persistChat(chat.id)
+            removedChatIds.delete(chat.id)
+            continue
+          }
           const profile = profileForSession(chat.id)
           const runtime = runtimeRef.current.get(chat.id)
           if (runtime) {
@@ -3667,7 +3768,8 @@ export function Workbench() {
     setChatActionError('')
     setDeleteTarget(null)
     removeChatLocally(id)
-    if (live) void deleteLive(id)
+    if (localChats.current?.records.has(id)) persistChat(id)
+    else if (live) void deleteLive(id)
   }
 
   function setMessageReaction(id: string, reaction?: MessageReaction) {
@@ -3833,6 +3935,46 @@ export function Workbench() {
     })
   }
 
+  function linkProject(id: string, projectId: string) {
+    const next = { ...sessionProjectsRef.current, [id]: projectId }
+    sessionProjectsRef.current = next
+    setSessionProjects(next)
+    writeSessionProjects(next)
+  }
+
+  async function sendDirect(turn: ChatTurn, history: ChatMessage[]) {
+    if (!endpoint) return
+    // A private socket lets Stop drop a pending response without disconnecting agents.
+    const socket = new HermesGateway(endpoint)
+    turn.direct = socket
+    turn.orchestrating = false
+    turn.stage = 'Thinking'
+    turn.dispatched = true
+    publishTurn(turn)
+    try {
+      await socket.connect()
+      if (!turnIsCurrent(turn)) return
+      const result = await socket.request<{ text?: string }>(
+        'llm.oneshot', chatRequest([...history, turn.userMessage]), 65_000,
+      )
+      if (!turnIsCurrent(turn)) return
+      if (!result?.text?.trim()) throw new Error('Empty model response.')
+      appendTurnText(turn, result.text)
+      finishTurn(turn, 'Completed')
+    } catch (error) {
+      if (!turnIsCurrent(turn)) return
+      const detail = describeHermesError(error)
+      finishTurn(turn, 'Failed', {
+        restoreDraft: true,
+        error: /did not answer|timed? out/i.test(detail)
+          ? 'No model response in time. Your message is back in the composer.'
+          : 'Text chat failed. ' + detail,
+      })
+    } finally {
+      socket.close()
+    }
+  }
+
   async function sendLiveTurn(turn: ChatTurn, text: string, modelChoice?: ChatModel) {
     const gateway = ensureGateway()
     const projectForTurn = draftProject
@@ -3868,10 +4010,7 @@ export function Workbench() {
         turn.runtime = created.session_id
         runtimeRef.current.set(newId, created.session_id)
         if (projectForTurn) {
-          const next = { ...sessionProjectsRef.current, [newId]: projectForTurn.id }
-          sessionProjectsRef.current = next
-          setSessionProjects(next)
-          writeSessionProjects(next)
+          linkProject(newId, projectForTurn.id)
         }
         if (runtimeProfile !== 'default') {
           const next = { ...sessionProfilesRef.current, [newId]: runtimeProfile }
@@ -3916,16 +4055,28 @@ export function Workbench() {
       turn.dispatched = true
       publishTurn(turn)
       const prompt = [text || 'Please review the attached files.', ...references].join('\n\n')
-      const result = await gateway.request<{ voice_stopped?: boolean }>('prompt.submit', {
+      turn.submission = gateway.request<Receipt>('prompt.submit', {
         session_id: runtime,
         text: prompt,
         ...(sessionProfile !== 'default' ? { profile: sessionProfile } : {}),
-      })
-      if (result?.voice_stopped) finishTurn(turn, 'Stopped')
+      }, windowsDesktop ? 25_000 : undefined)
+      const result = await turn.submission
+      if (!turnIsCurrent(turn)) return
+      if (result?.voice_stopped) return finishTurn(turn, 'Stopped')
+      if (windowsDesktop) {
+        turn.generation ??= generationOf(result)
+        turn.admissionId = result?.admission_id
+        watchTurn(turn)
+      }
     } catch (error) {
       if (!turnIsCurrent(turn)) return
       const message = describeHermesError(error)
       const unknownDelivery = turn.dispatched && /did not answer|socket closed/i.test(message)
+      if (windowsDesktop && unknownDelivery) {
+        if (turn.hasActivity || turn.stage === 'Stopping') return
+        await reconcileTurn(turn)
+        return
+      }
       if (!unknownDelivery && turn.runtime) {
         await Promise.allSettled(stagedImages.map((path) =>
           gateway.request('image.detach', {
@@ -3941,6 +4092,108 @@ export function Workbench() {
       finishTurn(turn, stopped ? 'Stopped' : 'Failed', {
         error: stopped ? undefined : message,
         restoreDraft: !unknownDelivery,
+      })
+    }
+  }
+
+  // A missing submit acknowledgement isn't a failed turn if events are flowing.
+  // Probe once after silence. Never replay a possibly delivered user prompt.
+  function watchTurn(turn: ChatTurn) {
+    if (turn.stage === 'Stopping') return
+    window.clearTimeout(turn.timer)
+    turn.timer = window.setTimeout(() => {
+      if (turnIsCurrent(turn) && turn.stage !== 'Waiting for approval') void reconcileTurn(turn)
+    }, 75_000)
+  }
+
+  async function reconcileTurn(turn: ChatTurn) {
+    const gateway = gatewayRef.current
+    if (!gateway || !turn.runtime) return
+    const timer = turn.timer
+    const current = () => turnIsCurrent(turn) && timer === turn.timer && turn.stage !== 'Stopping'
+    const params = controlParams(turn.runtime, turn.sessionProfile)
+    try {
+      if (turn.admissionId) {
+        const receipt = await gateway.request<Receipt>('prompt.receipt', {
+          ...params, admission_id: turn.admissionId, include_result: true,
+        }, 8_000)
+        if (!current()) return
+        turn.generation ??= generationOf(receipt)
+        if (receipt.status === 'terminal') {
+          const reply = receipt.result?.final_response
+          if (reply) setTurnFinalText(turn, reply)
+          if (receipt.outcome === 'interrupted') return finishTurn(turn, 'Stopped')
+          if (reply) return finishTurn(turn, 'Completed')
+        }
+      }
+      const snapshot = await gateway.request<ResumeSnapshot>('session.resume', {
+        ...params, session_id: turn.chatId, omit_messages: true, source: 'desktop',
+      }, 8_000)
+      if (!current()) return
+      if (snapshot.running && (turn.generation === undefined || generationOf(snapshot) === turn.generation)) {
+        turn.runtime = snapshot.session_id
+        turn.generation ??= generationOf(snapshot)
+        runtimeRef.current.set(turn.chatId, snapshot.session_id)
+        restoreApprovalsFromResume(snapshot, turn.chatId, turn.threadKey)
+        if (!turn.hasActivity || !turn.submission || turn.stage === 'Using tool') {
+          turn.hasActivity = true
+          watchTurn(turn)
+          return
+        }
+        if (turn.stage === 'Waiting for approval') return
+        return void stopTurn(turn.threadKey, 'No progress for 75 seconds.')
+      }
+    } catch {
+      // The gateway itself is unreachable. Leave the transcript intact.
+    }
+    if (!current()) return
+    runtimeRef.current.delete(turn.chatId)
+    finishTurn(turn, 'Failed', {
+      error: 'Could not confirm the response. Check history before resending. The server may still be working.',
+    })
+  }
+
+  async function stopTurn(key: string, reason?: string) {
+    const start = pendingStarts.current.get(key)
+    if (start) {
+      pendingStarts.current.delete(key)
+      markPending(key, false)
+      setChatDrafts(current => ({ ...current, [key]: [start.text, current[key]].filter(Boolean).join('\n') }))
+      updateAgentStatus(key.slice(6), 'idle')
+      return
+    }
+    const turn = turnsRef.current.get(key)
+    if (!turn || turn.stage === 'Stopping') return
+    if (turn.direct || !turn.dispatched || !turn.runtime) {
+      finishTurn(turn, 'Stopped', { restoreDraft: !turn.dispatched })
+      return
+    }
+    turn.stage = 'Stopping'
+    window.clearTimeout(turn.timer)
+    publishTurn(turn)
+    try {
+      const gateway = ensureGateway()
+      if (turn.submission && !turn.admissionId && turn.generation === undefined) {
+        await Promise.race([turn.submission, new Promise(resolve => window.setTimeout(resolve, 2_000))])
+        if (!turnIsCurrent(turn)) return
+      }
+      const params = controlParams(turn.runtime, turn.sessionProfile, turn.generation)
+      const result = turn.admissionId && turn.generation === undefined
+        ? await gateway.request('prompt.cancel', { ...params, admission_id: turn.admissionId }, 6_000)
+        : await gateway.request('session.interrupt', params, 6_000)
+      if (result?.status === 'not_interrupted' || result?.interrupted === false) {
+        throw new Error('The server did not stop this response.')
+      }
+      if (!turnIsCurrent(turn)) return
+      // The owner acknowledges an interrupt before the worker's final event.
+      if (result?.execution_state === 'running' || result?.status === 'started') {
+        turn.timer = window.setTimeout(() => finishTurn(turn, 'Stopped', { error: reason }), 2_000)
+      } else finishTurn(turn, 'Stopped', { error: reason })
+    } catch {
+      if (!turnIsCurrent(turn)) return
+      runtimeRef.current.delete(turn.chatId)
+      finishTurn(turn, 'Failed', {
+        error: 'Stopped waiting. The server did not confirm cancellation and may still be working.',
       })
     }
   }
@@ -3989,6 +4242,12 @@ export function Workbench() {
     const trimmed = text.trim()
     const turn = turnsRef.current.get(threadKey)
     if (!trimmed || !turn || turn.stage === 'Stopping') return false
+    if (turn.direct) {
+      finishTurn(turn, 'Stopped')
+      const next = beginTurn(turn.chatId, trimmed, [], threadKey, replyTo)
+      void sendDirect(next, threads[threadKey] ?? [])
+      return true
+    }
     if (live && (!turn.runtime || !turn.dispatched)) return false
     const messageId = `steer-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
     const userMessage: ChatMessage = {
@@ -4018,15 +4277,25 @@ export function Workbench() {
     }
     try {
       const gateway = ensureGateway()
+      if (windowsDesktop && turn.generation === undefined && turn.submission) {
+        await Promise.race([turn.submission, new Promise(resolve => window.setTimeout(resolve, 2_000))])
+        if (turn.admissionId && turn.generation === undefined) {
+          const receipt = await gateway.request<Receipt>('prompt.receipt', {
+            ...controlParams(turn.runtime!, turn.sessionProfile), admission_id: turn.admissionId,
+          }, 4_000)
+          turn.generation ??= generationOf(receipt)
+          if (turn.generation === undefined) throw new Error('Still queued. Wait for the agent to start or press Stop.')
+        }
+        if (!turnIsCurrent(turn) || turnsRef.current.get(threadKey)?.stage === 'Stopping') {
+          rollback()
+          return false
+        }
+      }
       const result = await gateway.request<{ status?: string; text?: string }>('session.steer', {
-        session_id: turn.runtime,
+        ...controlParams(turn.runtime!, turn.sessionProfile, windowsDesktop ? turn.generation : undefined),
         text: trimmed,
-        ...(turn.sessionProfile && turn.sessionProfile !== 'default'
-          ? { profile: turn.sessionProfile }
-          : {}),
-      }, 60_000)
+      }, windowsDesktop ? 12_000 : 60_000)
       if (result?.status === 'queued' || result?.status === 'redirected') return true
-      rollback()
       if (result?.status === 'rejected') {
         throw new Error('Hermes declined the follow-up. Try again when the agent is ready.')
       }
@@ -4034,6 +4303,9 @@ export function Workbench() {
     } catch (error) {
       rollback()
       const message = describeHermesError(error)
+      if (windowsDesktop && /invalid_params|stale_generation/i.test(message)) {
+        throw new Error('The running task changed. Your message is saved. Stop the task or send again.')
+      }
       if (/does not support steer/i.test(message)) {
         throw new Error('This Hermes gateway does not support steering a running turn.')
       }
@@ -4187,7 +4459,30 @@ export function Workbench() {
       return
     }
     setChatActionError('')
+    if (directMode && (!localChats.current || files.length)) {
+      setChatActionError('Start a new chat with Tools for files or if local storage is unavailable.')
+      return
+    }
     const turn = beginTurn(activeChat.id, text, files, undefined, replyTo)
+    if (directMode) {
+      if (turn.chatId === DRAFT_ID) {
+        const id = crypto.randomUUID()
+        const chat = { id, title: text.split('\n')[0].slice(0, 72), time: nowTime() }
+        persistChat(id, { ...chat, messages: [turn.userMessage], updated: Date.now() })
+        historyLoadedRef.current.add('chat:' + id)
+        if (draftProject) {
+          linkProject(id, draftProject.id)
+          setProjects(current => current.map(project => project.id === draftProject.id
+            ? { ...project, chats: [chat, ...project.chats] } : project))
+          setDraftProject(null)
+        } else {
+          setLooseChats(current => [chat, ...current])
+        }
+        moveDraftThread(turn, id)
+      }
+      void sendDirect(turn, messages)
+      return
+    }
     if (live) {
       void sendLiveTurn(turn, text, chatModelPicks[activeChat.id])
       return
@@ -4261,13 +4556,17 @@ export function Workbench() {
     const agent = activeAgent
     const profileName = profileForAgent(agent)
     const gateway = ensureGateway()
+    const start = { text }
+    if (windowsDesktop) pendingStarts.current.set(key, start)
+    const cancelled = () => gatewayRef.current !== gateway ||
+      (windowsDesktop && pendingStarts.current.get(key) !== start)
     markPending(key, true)
     updateAgentStatus(agent.id, 'thinking')
     try {
       // Only the built-in messenger profile needs the on-demand SOUL patch.
       // Agents created on the server already have their instructions.
       if (profileName === AGENT_PROFILE_NAME) await ensureAgentProfile(endpoint)
-      if (gatewayRef.current !== gateway) return
+      if (cancelled()) return
       const created = await gateway.request<{
         session_id: string
         stored_session_id: string
@@ -4275,7 +4574,7 @@ export function Workbench() {
         source: 'desktop',
         ...(profileName !== 'default' ? { profile: profileName } : {}),
       })
-      if (gatewayRef.current !== gateway) return
+      if (cancelled()) return
 
       const id = created.stored_session_id
       rememberAgentSession(id, agent.id)
@@ -4293,14 +4592,21 @@ export function Workbench() {
       turn.profile = profileName
       turn.agentId = agent.id
       void sendLiveTurn(turn, text)
+      pendingStarts.current.delete(key)
       markPending(key, false)
       void refreshRoster(endpoint)
     } catch (error) {
-      if (gatewayRef.current !== gateway) return
+      if (cancelled()) return
+      pendingStarts.current.delete(key)
       markPending(key, false)
       updateAgentStatus(agent.id, 'error')
       const message = describeHermesError(error)
-      setChatActionError(message)
+      if (windowsDesktop) {
+        setChatDrafts(current => ({ ...current, [key]: [text, current[key]].filter(Boolean).join('\n') }))
+        setThreads(current => ({ ...current, [key]: [...(current[key] ?? []), {
+          id: crypto.randomUUID(), role: 'assistant', error: true, blocks: [{ kind: 'text', text: message }],
+        }] }))
+      } else setChatActionError(message)
     }
   }
 
@@ -4456,6 +4762,9 @@ export function Workbench() {
   }
 
   function disconnect() {
+    pendingStarts.current.clear()
+    localChats.current?.close()
+    localChats.current = null
     gatewayRef.current?.close()
     gatewayRef.current = null
     runtimeRef.current.clear()
@@ -4463,6 +4772,7 @@ export function Workbench() {
     unpublishedChatIds.current.clear()
     historyLoadedRef.current.clear()
     for (const active of turnsRef.current.values()) {
+      active.direct?.close()
       window.clearTimeout(active.timer)
     }
     turnsRef.current.clear()
@@ -4751,6 +5061,9 @@ export function Workbench() {
             onModelChange={(choice) => void pickChatModel(activeChat.id, choice)}
             onRefreshModels={live ? () => void refreshModelCatalog() : undefined}
             onSend={(text, replyTo, files) => sendChat(text, files ?? chatFiles[activeChat.id] ?? [], replyTo)}
+            chatMode={windowsDesktop && live ? (directMode ? 'text' : 'tools') : undefined}
+            onToggleMode={activeChat.id === DRAFT_ID ? () => setToolsMode(mode => !mode) : undefined}
+            onStop={windowsDesktop && live ? () => void stopTurn(threadKey) : undefined}
             onSteer={(text, replyTo) => steerTurn(threadKey, text, replyTo)}
             onStartCall={openVoiceCall}
             onOpenAttachment={openAttachment}
@@ -4773,7 +5086,7 @@ export function Workbench() {
                 approvals={activeApprovals}
                 onApprovalRespond={respondApproval}
                 loadingHistory={loadingHistory}
-                busyElsewhere={false}
+                busyElsewhere={windowsDesktop && loadingHistory && !activeAgentTurn}
                 reactions={messageReactions}
                 onReactMessage={toggleMessageReaction}
                 model={model}
@@ -4800,6 +5113,8 @@ export function Workbench() {
                   setChatModels((current) => ({ ...current, [threadKey]: id }))
                 }}
                 onSend={(text, replyTo, files) => sendAgent(text, replyTo, files)}
+                stopping={activeAgentTurn?.stage === 'Stopping'}
+                onStop={windowsDesktop && live ? () => void stopTurn(threadKey) : undefined}
                 onSteer={(text, replyTo) => steerTurn(threadKey, text, replyTo)}
                 onStartCall={openVoiceCall}
                 onOpenAttachment={openAttachment}
@@ -4877,7 +5192,9 @@ export function Workbench() {
           onCancel={() => setDeleteTarget(null)}
         >
           {live
-            ? `“${deleteTarget.title}” and its history will be deleted from the gateway.`
+            ? localChats.current?.records.has(deleteTarget.id)
+              ? `“${deleteTarget.title}” and its history will be deleted from this PC.`
+              : `“${deleteTarget.title}” and its history will be deleted from the gateway.`
             : `“${deleteTarget.title}” will be removed from this preview.`}
         </ConfirmDialog>
       ) : null}

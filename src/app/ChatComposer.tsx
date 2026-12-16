@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronDown, Loader2, Paperclip, Phone, Reply, Workflow, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, Loader2, Paperclip, Phone, Reply, Square, Workflow, X } from 'lucide-react'
 import { AttachmentChips } from './FileAttachment'
 import { ORCHESTRATOR_PROVIDER } from './data'
 import type { ChatAttachment, ChatModel, MessageQuote, ModelGroup, ModelOption } from './data'
@@ -235,6 +235,9 @@ interface ChatComposerProps {
   onModelChange: (choice: ChatModel) => void
   onRefreshModels?: () => void
   onSend: (text: string) => void
+  onStop?: () => void
+  chatMode?: 'text' | 'tools'
+  onToggleMode?: () => void
   onSteer?: (text: string) => Promise<boolean>
   onStartCall?: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
@@ -262,6 +265,9 @@ export function ChatComposer({
   onModelChange,
   onRefreshModels,
   onSend,
+  onStop,
+  chatMode,
+  onToggleMode,
   onSteer,
   onStartCall,
   onOpenAttachment,
@@ -319,6 +325,10 @@ export function ChatComposer({
   }
 
   function addFiles(files: FileList | File[]) {
+    if (chatMode === 'text') {
+      setFileError('Use Tools in a new chat for attachments.')
+      return
+    }
     if (pending) {
       setFileError('Attachments can be sent after the current reply finishes.')
       return
@@ -458,7 +468,7 @@ export function ChatComposer({
         value={value}
         autoFocus={autoFocus}
         aria-label="Message"
-        placeholder={commandMode ? '_' : replyTo ? 'Reply…' : pending ? 'Message the agent mid-task…' : 'Ask anything…'}
+        placeholder={commandMode ? '_' : replyTo ? 'Reply…' : pending ? chatMode === 'text' ? 'Add a message and restart the reply…' : 'Message the agent mid-task…' : 'Ask anything…'}
         onChange={(event) => changeInput(event.target.value)}
         onBlur={stopInputActivity}
         onKeyDown={(event) => {
@@ -469,6 +479,11 @@ export function ChatComposer({
               if (event.key === 'F1') toggleHelp()
               else recall()
             }
+            return
+          }
+          if (event.key === 'Escape' && pending && onStop && !stopping && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            onStop()
             return
           }
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -483,7 +498,18 @@ export function ChatComposer({
           if (event.currentTarget.files) addFiles(event.currentTarget.files)
           event.currentTarget.value = ''
         }} />
-        {showAttachments ? (
+        {chatMode && (
+          <button type="button" className="windows-chat-mode"
+            disabled={!onToggleMode || pending || attachments.length > 0}
+            onClick={onToggleMode}
+            title={chatMode === 'text'
+              ? 'Text only · history on this PC. Switch to Tools for files, agents and model selection.'
+              : 'Tools · server history, files and model selection.'}
+          >
+            {chatMode === 'text' ? 'Chat · This PC' : 'Tools'}
+          </button>
+        )}
+        {showAttachments && chatMode !== 'text' ? (
           <button
             type="button"
             className="chats-compose-icon"
@@ -495,7 +521,7 @@ export function ChatComposer({
             <Paperclip size={17} strokeWidth={1.6} />
           </button>
         ) : null}
-        {showModel ? (
+        {showModel && chatMode !== 'text' ? (
           <ModelPicker
             model={model}
             groups={modelGroups}
@@ -527,15 +553,21 @@ export function ChatComposer({
         >
           <Phone size={17} strokeWidth={1.7} />
         </button>
+        {pending && onStop && (
+          <button type="button" className="send-btn windows-stop" disabled={stopping}
+            aria-label="Stop response" title="Stop response (Esc)" onClick={onStop}>
+            {stopping ? <Loader2 className="spin" size={16} /> : <Square size={13} fill="currentColor" />}
+          </button>
+        )}
         <button
           type="button"
           className="send-btn"
-          aria-label={pending ? 'Send follow-up to running agent' : 'Send message'}
+          aria-label={pending ? chatMode === 'text' ? 'Restart with follow-up' : 'Send follow-up to running agent' : 'Send message'}
           title={
             pending
               ? attachments.length
                 ? 'Attachments can be sent after the current reply finishes'
-                : 'Send to the running agent without stopping it'
+                : chatMode === 'text' ? 'Restart with follow-up' : 'Send to the running agent without stopping it'
               : 'Send message'
           }
           disabled={pending ? !canSteer : !canSend}

@@ -1,3 +1,4 @@
+import { windowsDesktop } from './windowsChat'
 /**
  * Browser-WebSocket-compatible shim over @tauri-apps/plugin-websocket.
  *
@@ -34,6 +35,10 @@ class DesktopWebSocket {
     try {
       const plugin = await import('@tauri-apps/plugin-websocket')
       const socket = await plugin.default.connect(url)
+      if (windowsDesktop && this.closeEmitted) {
+        await socket.disconnect().catch(() => undefined)
+        return
+      }
       this.socket = socket
       this.readyState = DesktopWebSocket.OPEN
       this.unlisten = socket.addListener((message) => {
@@ -76,7 +81,11 @@ class DesktopWebSocket {
   send(data: string | ArrayBufferLike | Blob | ArrayBufferView) {
     if (!this.socket || this.readyState !== DesktopWebSocket.OPEN) return
     if (typeof data === 'string') {
-      void this.socket.send(data)
+      const sent = this.socket.send(data)
+      if (windowsDesktop) void sent.catch(() => {
+        this.emitClose(1006, 'The gateway could not receive the message.')
+        void this.socket?.disconnect().catch(() => undefined)
+      })
       return
     }
     if (data instanceof Blob) {
@@ -103,7 +112,12 @@ class DesktopWebSocket {
       this.emitClose(code, reason)
       return
     }
-    void this.socket.disconnect().finally(() => this.emitClose(code, reason))
+    if (windowsDesktop) {
+      this.emitClose(code, reason)
+      void this.socket.disconnect().catch(() => undefined)
+    } else {
+      void this.socket.disconnect().finally(() => this.emitClose(code, reason))
+    }
   }
 }
 
