@@ -115,6 +115,9 @@ const DRAFT_ID = '__draft__'
 const DRAFT_CHAT: Chat = { id: DRAFT_ID, title: 'New chat', time: '' }
 /** Keep in sync with --agent-panel-motion in app.css (plus a small buffer). */
 const INSPECTOR_CLOSE_MS = 280
+/** Per-turn model note for voice calls: answer fast and briefly, without tool/memory detours. */
+const VOICE_CALL_RULE =
+  '[Живой голосовой звонок — режим максимально быстрого ответа. Отвечай сразу, 1–3 короткими предложениями, разговорно, без markdown, списков и блоков кода. Не вызывай инструменты, не ищи по памяти и не пересказывай контекст без прямой необходимости. Отвечай на языке пользователя.]'
 
 interface ReactionHint {
   emoji: string
@@ -3820,10 +3823,18 @@ export function Workbench() {
       turn.dispatched = true
       publishTurn(turn)
       const prompt = [text || 'Please review the attached files.', ...references].join('\n\n')
+      const voiceCallTurn = callOpenRef.current && voiceCallThreadKeyRef.current === turn.threadKey
       const result = await gateway.request<{ voice_stopped?: boolean }>('prompt.submit', {
         session_id: runtime,
         text: prompt,
         ...(sessionProfile !== 'default' ? { profile: sessionProfile } : {}),
+        ...(voiceCallTurn
+          ? {
+              voice_turn: true,
+              surface: 'voice-live',
+              voice_context: VOICE_CALL_RULE,
+            }
+          : {}),
       })
       if (result?.voice_stopped) finishTurn(turn, 'Stopped')
     } catch (error) {
@@ -3948,6 +3959,7 @@ export function Workbench() {
   function openVoiceCall() {
     if (callOpen) return
     voiceCallThreadKeyRef.current = threadKey
+    callOpenRef.current = true
     setCallOpen(true)
   }
 
@@ -3955,6 +3967,7 @@ export function Workbench() {
     const pending = voiceReplyRef.current
     voiceReplyRef.current = null
     voiceCallThreadKeyRef.current = null
+    callOpenRef.current = false
     setCallOpen(false)
     pending?.reject(new Error('Call ended.'))
   }
