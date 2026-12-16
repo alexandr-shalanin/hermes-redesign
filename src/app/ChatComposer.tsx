@@ -1,6 +1,6 @@
 import { uiText } from '../lib/language'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronDown, Loader2, Paperclip, Phone, Reply, Square, Workflow, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, Loader2, Paperclip, Phone, Reply, Square, Workflow, X, Zap } from 'lucide-react'
 import { sensitive } from '../lib/vault'
 import { VaultOffer } from './settings/Vault'
 import { AttachmentChips } from './FileAttachment'
@@ -239,6 +239,8 @@ interface ChatComposerProps {
   onRefreshModels?: () => void
   onSend: (text: string) => void
   onStop?: () => void
+  quick?: boolean
+  onToggleQuick?: () => void
   chatMode?: 'text' | 'tools'
   onToggleMode?: () => void
   onSteer?: (text: string) => Promise<boolean>
@@ -270,6 +272,8 @@ export function ChatComposer({
   onSend,
   onStop,
   chatMode,
+  quick,
+  onToggleQuick,
   onToggleMode,
   onSteer,
   onStartCall,
@@ -312,7 +316,7 @@ export function ChatComposer({
   useEffect(() => () => window.clearTimeout(inputActivityTimer.current), [])
 
   useEffect(() => {
-    if (!pending) setSteering(false)
+    if (!pending && !onStop) setSteering(false)
   }, [pending])
 
   function stopInputActivity() {
@@ -328,6 +332,10 @@ export function ChatComposer({
   }
 
   function addFiles(files: FileList | File[]) {
+    if (quick) {
+      setFileError(uiText('Turn off Quick reply to attach files.'))
+      return
+    }
     if (chatMode === 'text') {
       setFileError('Use Tools in a new chat for attachments.')
       return
@@ -366,7 +374,7 @@ export function ChatComposer({
     [attachments],
   )
 
-  const canSend = !blocked && !pending && !changingModel
+  const canSend = !steering && !blocked && !pending && !changingModel
     && Boolean(value.trim() || attachments.length)
   const canSteer = pending && !blocked && !stopping && Boolean(onSteer) && !changingModel
     && !steering && Boolean(value.trim()) && attachments.length === 0
@@ -385,7 +393,8 @@ export function ChatComposer({
       setSteering(true)
       try {
         const accepted = await onSteer(text)
-        if (!accepted) setFileError('The running turn is no longer active. Send the message again.')
+        if (accepted && onStop && inputRef.current?.value.trim() === text) onChange('')
+        if (!accepted) setFileError(uiText('The running turn is no longer active. Send the message again.'))
       } catch (error) {
         setFileError(
           error instanceof Error && error.message
@@ -509,6 +518,14 @@ export function ChatComposer({
           if (event.currentTarget.files) addFiles(event.currentTarget.files)
           event.currentTarget.value = ''
         }} />
+        {onToggleQuick && (
+          <button type="button" className="windows-chat-mode win-quick-btn"
+            aria-pressed={quick} disabled={attachments.length > 0 || steering || stopping}
+            onClick={() => { setFileError(''); onToggleQuick() }}
+            title={uiText('Text only. No tools. Quick replies stay on this PC.')}>
+            <Zap size={14} fill={quick ? 'currentColor' : 'none'} />{uiText('Quick reply')}
+          </button>
+        )}
         {chatMode && (
           <button type="button" className="windows-chat-mode"
             disabled={!onToggleMode || pending || attachments.length > 0}
@@ -517,10 +534,10 @@ export function ChatComposer({
               ? 'Text only · history on this PC. Switch to Tools for files, agents and model selection.'
               : 'Tools · server history, files and model selection.'}
           >
-            {chatMode === 'text' ? 'Chat · This PC' : 'Tools'}
+            {uiText(chatMode === 'text' ? 'Chat · This PC' : 'Tools')}
           </button>
         )}
-        {showAttachments && chatMode !== 'text' ? (
+        {showAttachments && !quick && chatMode !== 'text' ? (
           <button
             type="button"
             className="chats-compose-icon"
@@ -559,14 +576,14 @@ export function ChatComposer({
           className="chats-compose-icon chats-phone-btn"
           aria-label="Start voice call"
           title="Start voice call"
-          disabled={!onStartCall}
+          disabled={!onStartCall || Boolean(quick)}
           onClick={onStartCall}
         >
           <Phone size={17} strokeWidth={1.7} />
         </button>
         {pending && onStop && (
           <button type="button" className="send-btn windows-stop" disabled={stopping}
-            aria-label="Stop response" title="Stop response (Esc)" onClick={onStop}>
+            aria-label={uiText('Stop response')} title={uiText('Stop response (Esc)')} onClick={onStop}>
             {stopping ? <Loader2 className="spin" size={16} /> : <Square size={13} fill="currentColor" />}
           </button>
         )}
@@ -574,8 +591,7 @@ export function ChatComposer({
           type="button"
           className="send-btn"
           aria-label={uiText(pending && onStop ? 'Interrupt and send' : pending ? 'Send follow-up to running agent' : 'Send message')}
-          title={uiText(pending && onStop ? 'Interrupt and send' : pending ? 'Send to the running agent without stopping it' : 'Send message')
-          }
+          title={uiText(pending && onStop ? 'Interrupt and send' : pending ? 'Send to the running agent without stopping it' : 'Send message')}
           disabled={pending ? !canSteer : !canSend}
           onClick={() => void send()}
         >

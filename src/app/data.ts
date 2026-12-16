@@ -79,6 +79,7 @@ export type ChatRunStage =
   | 'Stopping'
 
 export interface ChatRun {
+  steps?: import('../lib/windowsTurns').Step[]
   startedAt: number
   stage: ChatRunStage
   tool?: string
@@ -86,6 +87,7 @@ export interface ChatRun {
 }
 
 export interface ChatRunResult {
+  steps?: import('../lib/windowsTurns').Step[]
   durationMs: number
   status: 'Completed' | 'Stopped' | 'Failed'
 }
@@ -159,6 +161,7 @@ export interface MessageReaction {
 }
 
 export interface ChatMessage {
+  quick?: boolean
   id: string
   /** Local arrival time for new replies. History loads have no timestamp. */
   receivedAt?: number

@@ -137,4 +137,3 @@ function HistoryImages({ source, rowId, endpoint, profile }: {
       style={{ maxWidth: '100%', borderRadius: 10 }} alt={uiText('Attached files')} />)}
   </>
 }
-

@@ -1,3 +1,4 @@
+import { TurnProgress } from './TurnProgress'
 import { uiText } from '../lib/language'
 import { CommandIntro, previousRequest } from './CommandIntro'
 import { CustomThemeContext } from '../lib/customThemes'
@@ -582,7 +583,7 @@ export function ChatsView({
 
             {run ? (
               <div className="chats-working-turn">
-                <WorkingStatus run={run} />
+                {run.steps?.length ? <TurnProgress run={run} /> : <WorkingStatus run={run} />}
               </div>
             ) : null}
 
@@ -649,7 +650,7 @@ export function ChatsView({
                   const accepted = await onSteer(text, replyTo)
                   if (accepted) {
                     jumpToLatest()
-                    onDraftChange('')
+                    if (!onStop) onDraftChange('')
                     setReplyTo(undefined)
                   }
                   return accepted

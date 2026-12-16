@@ -1,3 +1,6 @@
+import { StepHistory, TurnProgress } from './TurnProgress'
+import { windowsDesktop } from '../lib/windowsChat'
+import type { ChatRun } from './data'
 import { uiText } from '../lib/language'
 import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
@@ -54,6 +57,9 @@ interface ChatViewProps {
   draft: string
   onDraftChange: (value: string) => void
   pending: boolean
+  run?: ChatRun
+  quick?: boolean
+  onToggleQuick?: () => void
   liveSegments?: MessageSegment[]
   liveMessageId?: string
   approvals?: ApprovalRequest[]
@@ -85,6 +91,9 @@ export function ChatView({
   onDraftChange,
   pending,
   liveSegments,
+  run,
+  quick,
+  onToggleQuick,
   liveMessageId,
   approvals = [],
   onApprovalRespond,
@@ -132,7 +141,7 @@ export function ChatView({
   // as one bubble. Custom themes stream the answer with their chat reveal.
   const lastLiveIndex = liveSegments ? liveSegments.length - 1 : -1
   const streamingTextIndex =
-    pending && !customTheme && lastLiveIndex >= 0 && liveSegments?.[lastLiveIndex]?.kind === 'text'
+    pending && !windowsDesktop && !customTheme && lastLiveIndex >= 0 && liveSegments?.[lastLiveIndex]?.kind === 'text'
       ? lastLiveIndex
       : -1
   const chatModel: ChatModel = {
@@ -165,7 +174,7 @@ export function ChatView({
         if (message.call) return [message]
         if (message.role !== 'assistant') return [message]
         const blocks = message.blocks.filter((block) => block.kind !== 'tool')
-        return blocks.length ? [{ ...message, blocks }] : []
+        return blocks.length || message.run?.steps?.length ? [{ ...message, blocks }] : []
       }),
     [messages],
   )
@@ -204,7 +213,7 @@ export function ChatView({
     }
 
     const content = message.blocks.filter((block) => block.kind !== 'tool')
-    if (!content.length) return
+    if (!content.length && !message.run?.steps?.length) return
     const arriving = (message.receivedAt ?? 0) > openedAt
     threadItems.push(
       <AssistantMessage
@@ -215,6 +224,8 @@ export function ChatView({
         onReactionClick={removeReaction}
         onContextMenu={(event) => messageMenu.open(event, message)}
       >
+        {message.quick && <small className="win-quick-note">{uiText('Quick reply')} · {uiText('This PC')}</small>}
+        <StepHistory steps={message.run?.steps} />
         {content.map((block, index) => {
           if (block.kind === 'text') {
             return <ReplyText key={index} text={block.text} arriving={arriving} />
@@ -271,7 +282,7 @@ export function ChatView({
                 <ReplyText
                   key={0}
                   text={segment.text}
-                  streaming={Boolean(customTheme)}
+                  streaming={windowsDesktop || Boolean(customTheme)}
                   arriving={!customTheme}
                 />,
               ]
@@ -350,7 +361,8 @@ export function ChatView({
                 role="status"
               >
                 <AgentAvatar agent={agent} activity={liveActivity} size={32} />
-                <span className="agent-task-label">{uiText(AGENT_STATUS[liveActivity.status].label)}</span>
+                {run ? <TurnProgress run={run} /> :
+                  <span className="agent-task-label">{uiText(AGENT_STATUS[liveActivity.status].label)}</span>}
               </div>
             ) : (
               <Streaming />
@@ -381,6 +393,8 @@ export function ChatView({
             modelGroups={modelGroups ?? []}
             showOrchestrator={false}
             showModel={false}
+            quick={quick}
+            onToggleQuick={onToggleQuick}
             changingModel={false}
             refreshingModels={false}
             blocked={busyElsewhere}
@@ -404,7 +418,7 @@ export function ChatView({
               ? async (text) => {
                   const accepted = await onSteer(text, replyTo)
                   if (accepted) {
-                    onDraftChange('')
+                    if (!windowsDesktop) onDraftChange('')
                     setAttachments([])
                     setReplyTo(undefined)
                   }

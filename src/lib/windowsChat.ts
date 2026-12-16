@@ -25,7 +25,7 @@ export async function openChats(endpoint: HermesEndpoint) {
   const records = new Map(chats.map(chat => [chat.id, chat]))
   return {
     records,
-    list: () => [...records.values()].sort((a, b) => b.updated - a.updated),
+    list: () => [...records.values()].filter(chat => !chat.id.startsWith("agent:")).sort((a, b) => b.updated - a.updated),
     close: () => db.close(),
     save(id: string, value?: LocalChat) {
       if (value) records.set(id, value)

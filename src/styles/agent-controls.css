@@ -89,3 +89,37 @@
 .agent-controls label.ac-line { display: flex; }
 .agent-controls .ac-actions button[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--border-strong); }
 
+.desktop-windows .win-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.desktop-windows .win-quick-btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent, #141414);
+}
+.win-progress {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text-2);
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+.win-progress-row, .win-step-history li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.win-progress time, .win-step-history time {
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+  font-size: .8rem;
+}
+.win-step-history, .win-quick-note { font-size: .8rem; color: var(--text-2); }
+.win-step-history summary { cursor: pointer; padding: 3px 0; }
+.win-step-history ol { margin: 4px 0; padding: 0; max-height: 180px; overflow: auto; }
+.win-step-history li { padding: 3px 0; }
+.win-warning { color: var(--text-1); font-weight: 550; }
+.win-warning svg { display: inline; vertical-align: middle; }
