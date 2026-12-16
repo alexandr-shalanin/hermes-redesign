@@ -44,14 +44,21 @@ export async function storeItems(vault: Unlocked, items: VaultItem[]): Promise<U
 }
 
 // Only labelled credentials. Never silently send a detected password to the model.
-const passwordPattern = /(?:^|[\s,;])(?:пароль|password|passwd|pass|pwd|api[ _-]?key|токен|token)[ \t]*[:=][ \t]*([^\r\n,;]+)/iu
+const passwordPattern = /(?:^|[\s,;])(?:пароль|password|passwd|pass|pwd|api[ _-]?key|токен|token)[ \t]*[:=][ \t]*([^\r\n]+)/iu
 export function sensitive(text: string) {
   return passwordPattern.test(text) || /(?:^|\s)(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|-----BEGIN .*PRIVATE KEY-----)/i.test(text)
 }
 
 export function credential(text: string): VaultItem {
-  const account = text.match(/(?:^|[\s,;])(?:логин|login|user(?:name)?|почта|email)\s*[:=]\s*([^\s,;]+)/iu)?.[1]
-    || text.match(/[\w.+-]+@[\w.-]+\.\w+/)?.[0] || ''
-  const name = text.match(/https?:\/\/([^/\s,;]+)/i)?.[1] || account.split('@')[1] || ''
-  return { id: crypto.randomUUID(), kind: 'login', name, account, secret: text.match(passwordPattern)?.[1]?.trim() || text.trim() }
+  const match = text.match(passwordPattern)
+  const secret = match
+    ? match[1].split(/(?:[ \t]+|[,;][ \t]*)(?=(?:логин|login|user(?:name)?|почта|email)[ \t]*[:=])/iu)[0].trim()
+    : text.trim()
+  // Keep the secret out of the visible title and account, even if it looks like an email or URL.
+  const metadata = match ? text.slice(0, match.index) + '\n' + text.slice(match.index! + match[0].length)
+    + '\n' + match[1].slice(match[1].indexOf(secret) + secret.length) : ''
+  const account = metadata.match(/(?:^|[\s,;])(?:логин|login|user(?:name)?|почта|email)\s*[:=]\s*([^\s,;]+)/iu)?.[1]
+    || metadata.match(/[\w.+-]+@[\w.-]+\.\w+/)?.[0] || ''
+  const name = metadata.match(/https?:\/\/([^/\s,;]+)/i)?.[1] || account.split('@')[1] || ''
+  return { id: crypto.randomUUID(), kind: 'login', name, account, secret }
 }

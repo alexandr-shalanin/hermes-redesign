@@ -8,6 +8,7 @@
     "connect": "bash scripts/hermes-connect.sh",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "test": "node --import tsx --test scripts/attachments.test.ts scripts/agent-controls.test.ts",
     "test:attachments": "node --import tsx --test scripts/attachments.test.ts",
     "export:agents": "tsx scripts/exportAgents.tsx",
     "tauri": "tauri",
