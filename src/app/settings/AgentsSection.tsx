@@ -1,3 +1,4 @@
+import { uiText } from '../../lib/language'
 import { useState } from 'react'
 import { Check, ChevronDown, ChevronRight, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import { Button } from '../../ui/Button'
@@ -47,8 +48,8 @@ export function AgentsSection({ endpoint, onAgentsChanged, onDeleteProfile }: Ag
 
   return (
     <SettingsCard
-      title="Agents"
-      description="Hermes profiles on the server. Each has its own SOUL, model and workspace."
+      title={uiText("Server profiles")}
+      description={uiText("Hermes profiles on the server. Each has its own SOUL, model and workspace.")}
       actions={
         <Button
           size="sm"
@@ -60,7 +61,7 @@ export function AgentsSection({ endpoint, onAgentsChanged, onDeleteProfile }: Ag
             models.reload()
           }}
         >
-          Refresh
+          {uiText("Refresh")}
         </Button>
       }
     >
@@ -70,7 +71,7 @@ export function AgentsSection({ endpoint, onAgentsChanged, onDeleteProfile }: Ag
 
       <div className="settings-row-list">
         {list.length === 0 && !profiles.loading ? (
-          <div className="settings-empty">No Hermes profiles were found.</div>
+          <div className="settings-empty">{uiText("No Hermes profiles were found.")}</div>
         ) : null}
         {list.map((profile) => (
           <ProfileRow
@@ -197,15 +198,15 @@ function ProfileRow({
           <span>
             {profile.display_name || (profile.is_default ? 'Hermes' : profile.name)}
             {profile.name !== 'default' ? <MonoTag>{profile.name}</MonoTag> : null}
-            {profile.is_default ? <MonoTag>default</MonoTag> : null}
+            {profile.is_default ? <MonoTag>{uiText("default")}</MonoTag> : null}
           </span>
           <span className="t-caption">
-            {profile.model ? displayModelName(profile.model) : 'No model set'}
+            {profile.model ? displayModelName(profile.model) : uiText('No model set')}
             {profile.description ? ` · ${profile.description}` : ''}
           </span>
         </span>
         <StatusDot tone={profile.gateway_running ? 'success' : 'idle'}>
-          {profile.gateway_running ? 'running' : 'idle'}
+          {uiText(profile.gateway_running ? 'running' : 'idle')}
         </StatusDot>
         {expanded ? (
           <ChevronDown size={16} strokeWidth={1.5} />
@@ -219,7 +220,7 @@ function ProfileRow({
           <div className="settings-fields">
             <div className="settings-field">
               <label className="settings-label" htmlFor={`agent-model-${profile.name}`}>
-                Model
+                {uiText("Model")}
               </label>
               <SelectField
                 id={`agent-model-${profile.name}`}
@@ -249,16 +250,16 @@ function ProfileRow({
 
             <div className="settings-field">
               <label className="settings-label" htmlFor={`agent-description-${profile.name}`}>
-                Description
+                {uiText("Description")}
               </label>
               <TextField
                 id={`agent-description-${profile.name}`}
                 value={description}
-                placeholder="What this agent is for"
+                placeholder={uiText("What this agent is for")}
                 onChange={(event) => setDescription(event.target.value)}
               />
               <p className="field-hint">
-                Shown to Hermes when routing work between agents.
+                {uiText("Shown to Hermes when routing work between agents.")}
                 {profile.description_auto ? ' This description was generated automatically.' : ''}
               </p>
             </div>
@@ -267,10 +268,10 @@ function ProfileRow({
               <div className="settings-label-row">
                 <span className="settings-label">SOUL.md</span>
                 <Button size="sm" variant="ghost" icon={Sparkles} onClick={() => void openSoul()}>
-                  {soul === null ? 'Load' : 'Reload'}
+                  {soul === null ? uiText('Load') : uiText('Reload')}
                 </Button>
               </div>
-              {loadingSoul ? <SettingsLoading label="Reading SOUL.md…" /> : null}
+              {loadingSoul ? <SettingsLoading label={uiText("Reading SOUL.md…")} /> : null}
               {soulError ? <SettingsError message={soulError} /> : null}
               {soul !== null ? (
                 <TextArea
@@ -282,7 +283,7 @@ function ProfileRow({
                 />
               ) : (
                 <p className="field-hint">
-                  The system prompt for this agent. Load it to inspect or edit.
+                  {uiText("The system prompt for this agent. Load it to inspect or edit.")}
                 </p>
               )}
             </div>
@@ -295,7 +296,7 @@ function ProfileRow({
                 confirmDelete ? (
                   <div className="settings-delete-confirm">
                     <span className="settings-row-danger">
-                      Delete the {profile.name} profile and its agent memory?
+                      {uiText("Delete the")} {profile.name} {uiText("profile and its agent memory?")}
                     </span>
                     <Button
                       size="sm"
@@ -303,7 +304,7 @@ function ProfileRow({
                       disabled={deleting}
                       onClick={() => setConfirmDelete(false)}
                     >
-                      Cancel
+                      {uiText("Cancel")}
                     </Button>
                     <Button
                       size="sm"
@@ -312,7 +313,7 @@ function ProfileRow({
                       disabled={deleting}
                       onClick={() => void remove()}
                     >
-                      {deleting ? 'Deleting…' : 'Delete agent'}
+                      {deleting ? uiText('Deleting…') : uiText('Delete agent')}
                     </Button>
                   </div>
                 ) : (
@@ -322,12 +323,12 @@ function ProfileRow({
                     icon={Trash2}
                     onClick={() => setConfirmDelete(true)}
                   >
-                    Delete agent
+                    {uiText("Delete agent")}
                   </Button>
                 )
               ) : null}
               <Button size="sm" variant="ghost" onClick={onToggle}>
-                Close
+                {uiText("Close")}
               </Button>
               <Button
                 size="sm"
@@ -336,7 +337,7 @@ function ProfileRow({
                 disabled={saving}
                 onClick={() => void save()}
               >
-                {saving ? 'Saving…' : 'Save agent'}
+                {saving ? uiText('Saving…') : uiText('Save agent')}
               </Button>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import { uiText } from '../../lib/language'
 import { useState } from 'react'
 import { Check, RotateCcw, Type } from 'lucide-react'
 import { Button } from '../../ui/Button'
@@ -43,21 +44,21 @@ export function AppearanceSection({
   return (
     <div className="appearance">
       <div className="appearance-nav">
-        <Segmented label="Appearance sections" full options={APPEARANCE_PANELS} value={panel} onChange={setPanel} />
+        <Segmented label={uiText("Appearance sections")} full options={APPEARANCE_PANELS} value={panel} onChange={setPanel} />
       </div>
 
       {panel === 'general' ? (
         <>
           <section className="settings-card">
-            <h3 className="t-h3">Display mode</h3>
-            <Segmented label="Display mode" full options={DISPLAY_MODES} value={pref} onChange={onPrefChange} />
+            <h3 className="t-h3">{uiText("Display mode")}</h3>
+            <Segmented label={uiText("Display mode")} full options={DISPLAY_MODES} value={pref} onChange={onPrefChange} />
           </section>
           <section className="settings-card">
             <div className="settings-card-head">
-              <h3 className="t-h3">App icon</h3>
-              <p className="t-caption">Choose the icon Hermes uses on this device.</p>
+              <h3 className="t-h3">{uiText("App icon")}</h3>
+              <p className="t-caption">{uiText("Choose the icon Hermes uses on this device.")}</p>
             </div>
-            <div className="appearance-icon-grid" role="group" aria-label="App icon">
+            <div className="appearance-icon-grid" role="group" aria-label={uiText("App icon")}>
               {APP_ICONS.map((icon) => {
                 const selected = appearance.appIcon === icon.id
                 return (
@@ -83,25 +84,25 @@ export function AppearanceSection({
           </section>
           <section className="settings-card">
             <div className="appearance-heading">
-              <h3 className="t-h3">Text and scale</h3>
+              <h3 className="t-h3">{uiText("Text and scale")}</h3>
               <Button size="sm" variant="ghost" icon={RotateCcw}
                 disabled={appearance.fontSize === 100 && appearance.uiScale === 100}
                 onClick={() => onAppearanceChange({ fontSize: 100, uiScale: 100 })}
               >
-                Reset
+                {uiText("Reset")}
               </Button>
             </div>
             <AppearanceSlider
-              label="Font size" value={appearance.fontSize} {...FONT_RANGE}
+              label={uiText("Font size")} value={appearance.fontSize} {...FONT_RANGE}
               onChange={(fontSize) => onAppearanceChange({ fontSize })}
             />
             <AppearanceSlider
-              label="Interface scale" value={appearance.uiScale} {...SCALE_RANGE}
+              label={uiText("Interface scale")} value={appearance.uiScale} {...SCALE_RANGE}
               onChange={(uiScale) => onAppearanceChange({ uiScale })}
             />
             <div className="appearance-text-example">
               <Type size={18} aria-hidden="true" />
-              <p>Hi. What would you like to work on today?</p>
+              <p>{uiText("Hi. What would you like to work on today?")}</p>
             </div>
           </section>
         </>
@@ -113,7 +114,7 @@ export function AppearanceSection({
 
       {panel === 'custom' ? (
         <section className="settings-card">
-          <div className="appearance-theme-grid" role="group" aria-label="Custom theme">
+          <div className="appearance-theme-grid" role="group" aria-label={uiText("Custom theme")}>
             {CUSTOM_THEMES.map(({ id, name }) => (
               <ThemeChoice
                 key={id}

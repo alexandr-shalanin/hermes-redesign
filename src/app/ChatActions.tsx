@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { GitBranch, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
@@ -30,23 +31,23 @@ export function ChatActionsMenu({
       popover="auto"
       className="glass menu chats-actions-menu"
       role="group"
-      aria-label="Chat actions"
+      aria-label={uiText("Chat actions")}
       onKeyDown={(event) => {
         if (event.key === 'Escape') event.stopPropagation()
       }}
     >
       <button type="button" className="menu-item" onClick={() => run(onRename)} autoFocus>
         <Pencil size={15} strokeWidth={1.5} />
-        Rename
+        {uiText("Rename")}
       </button>
       <button type="button" className="menu-item" onClick={() => run(onFork)}>
         <GitBranch size={15} strokeWidth={1.5} />
-        Fork chat
+        {uiText("Fork chat")}
       </button>
       <div className="menu-sep" />
       <button type="button" className="menu-item is-danger" onClick={() => run(onDelete)}>
         <Trash2 size={15} strokeWidth={1.5} />
-        Delete
+        {uiText("Delete")}
       </button>
     </div>
   )
@@ -61,8 +62,8 @@ export function ChatActions({ disabled, ...actions }: ChatActionsProps) {
       <button
         type="button"
         className="icon-btn icon-btn-sm"
-        aria-label="Chat actions"
-        title="Chat actions"
+        aria-label={uiText("Chat actions")}
+        title={uiText("Chat actions")}
         popoverTarget={id}
         disabled={disabled}
         onClick={(event) => {
@@ -120,12 +121,12 @@ export function RenameChatDialog({
         if (next && next !== title) onRename(next)
       }}>
         <div className="modal-head">
-          <h2 className="t-h3" id={labelId}>Rename chat</h2>
+          <h2 className="t-h3" id={labelId}>{uiText("Rename chat")}</h2>
         </div>
         <div className="modal-body">
           <input
             className="field"
-            aria-label="Chat title"
+            aria-label={uiText("Chat title")}
             value={draft}
             autoFocus
             onFocus={(event) => event.currentTarget.select()}
@@ -133,8 +134,8 @@ export function RenameChatDialog({
           />
         </div>
         <div className="modal-foot">
-          <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
-          <Button size="sm" type="submit" disabled={!next || next === title}>Save</Button>
+          <Button size="sm" variant="ghost" onClick={onCancel}>{uiText("Cancel")}</Button>
+          <Button size="sm" type="submit" disabled={!next || next === title}>{uiText("Save")}</Button>
         </div>
       </form>
     </dialog>

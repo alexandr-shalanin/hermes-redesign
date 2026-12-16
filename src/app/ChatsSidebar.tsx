@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useEffect, useId, useRef } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { getUiScale } from '../lib/useAppearance'
@@ -155,7 +156,7 @@ export function ChatsSidebar({
         >
           <span className="tree-label">{chat.title}</span>
           {busy ? (
-            <span className="chats-item-busy" role="status" aria-label="Agent working">
+            <span className="chats-item-busy" role="status" aria-label={uiText("Agent working")}>
               <Loader2 size={13} strokeWidth={1.8} className="spin" aria-hidden="true" />
             </span>
           ) : (
@@ -170,7 +171,7 @@ export function ChatsSidebar({
     <aside
       id="chats-sidebar"
       className={`sidebar app-sidebar chats-sidebar${open ? ' is-open' : ' is-collapsed'}`}
-      aria-label="Chats"
+      aria-label={uiText("Chats")}
       inert={!open}
     >
       <div className="sidebar-head" aria-hidden="true" />
@@ -181,18 +182,18 @@ export function ChatsSidebar({
           onClick={onNewChat}
         >
           <Plus size={17} strokeWidth={1.6} />
-          New chat
+          {uiText("New chat")}
         </button>
         <button type="button" className="chats-new chats-new-project" onClick={onNewProject}>
           <FolderPlus size={17} strokeWidth={1.6} />
-          New project
+          {uiText("New project")}
         </button>
       </div>
 
       <div className="sidebar-body">
         {projects.length > 0 ? (
-          <section className="side-section" aria-label="Projects">
-            <h3 className="t-eyebrow side-label">Projects</h3>
+          <section className="side-section" aria-label={uiText("Projects")}>
+            <h3 className="t-eyebrow side-label">{uiText("Projects")}</h3>
             <ul className="tree">
               {projects.map((project) => {
                 const isOpen = Boolean(expanded[project.id])
@@ -236,7 +237,7 @@ export function ChatsSidebar({
                         type="button"
                         className="chats-project-add"
                         aria-label={`New chat in ${project.name}`}
-                        title="New chat"
+                        title={uiText("New chat")}
                         onClick={() => onNewChatInProject(project)}
                       >
                         <Plus size={14} strokeWidth={2} />
@@ -249,7 +250,7 @@ export function ChatsSidebar({
                     >
                       <ul className="chats-project-chats">
                         {project.chats.length ? project.chats.map(renderChat) : (
-                          <li className="chats-project-empty">No chats yet</li>
+                          <li className="chats-project-empty">{uiText("No chats yet")}</li>
                         )}
                       </ul>
                     </div>
@@ -261,15 +262,15 @@ export function ChatsSidebar({
         ) : null}
 
         {looseChats.length > 0 ? (
-          <section className="side-section" aria-label="Recent chats">
-            <h3 className="t-eyebrow side-label">Recent</h3>
+          <section className="side-section" aria-label={uiText("Recent chats")}>
+            <h3 className="t-eyebrow side-label">{uiText("Recent")}</h3>
             <ul className="tree">{looseChats.map(renderChat)}</ul>
           </section>
         ) : null}
 
         {!projects.length && !looseChats.length ? (
           <p className="side-empty" role="status">
-            No chats yet.
+            {uiText("No chats yet.")}
           </p>
         ) : null}
       </div>
@@ -285,7 +286,7 @@ export function ChatsSidebar({
         popover="auto"
         className="glass menu chats-actions-menu"
         role="menu"
-        aria-label="Project actions"
+        aria-label={uiText("Project actions")}
         onKeyDown={(event) => {
           if (event.key === 'Escape') event.stopPropagation()
         }}
@@ -296,7 +297,7 @@ export function ChatsSidebar({
           onClick={() => runProjectAction(onRequestDeleteProject)}
         >
           <Trash2 size={15} strokeWidth={1.5} />
-          Delete project
+          {uiText("Delete project")}
         </button>
       </div>
     </aside>

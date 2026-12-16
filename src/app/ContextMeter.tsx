@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ContextUsage } from '../lib/hermes'
 import { IconButton } from '../ui/IconButton'
@@ -65,7 +66,7 @@ export function ContextMeter({ usage, preview, onInspect }: {
     >
       <IconButton
         small
-        label="Context window"
+        label={uiText("Context window")}
         aria-describedby={detailsId}
         onFocus={() => void inspect()}
         onClick={() => {
@@ -82,12 +83,12 @@ export function ContextMeter({ usage, preview, onInspect }: {
         </svg>
       </IconButton>
       <div className="chats-context-tooltip" id={detailsId} role="tooltip">
-        <strong>Context window</strong>
+        <strong>{uiText("Context window")}</strong>
         {usage ? (
           <>
-            <span>{usage.estimated ? '≈ ' : ''}{tokens.format(free)} tokens free · {percentage.format(free / usage.limit)}</span>
+            <span>{usage.estimated ? '≈ ' : ''}{tokens.format(free)} {uiText("tokens free ·")} {percentage.format(free / usage.limit)}</span>
             <span className="chats-context-detail">
-              {tokens.format(usage.used)} of {tokens.format(usage.limit)} used{preview ? ' · Demo' : ''}
+              {tokens.format(usage.used)} {uiText("of")} {tokens.format(usage.limit)} {uiText("used")}{preview ? ' · Demo' : ''}
             </span>
           </>
         ) : <span className="chats-context-detail">{loading ? 'Checking context…' : 'Waiting for context data from the gateway.'}</span>}

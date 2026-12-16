@@ -1,3 +1,6 @@
+import { StepHistory, TurnProgress } from './TurnProgress'
+import type { ChatRun } from './data'
+import { uiText } from '../lib/language'
 import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
@@ -14,6 +17,7 @@ import { CommandIntro, previousRequest } from './CommandIntro'
 import { ChatComposer } from './ChatComposer'
 import { AttachmentChips } from './FileAttachment'
 import { composerPayload } from './attachments'
+import { ModelMark } from './ModelMark'
 import { AgentAvatar } from './AgentAvatar'
 import { CallSummary } from './CallSummary'
 import { AGENT_STATUS, isWorking } from './agentStatus'
@@ -52,6 +56,7 @@ interface ChatViewProps {
   draft: string
   onDraftChange: (value: string) => void
   pending: boolean
+  run?: ChatRun
   liveSegments?: MessageSegment[]
   liveMessageId?: string
   approvals?: ApprovalRequest[]
@@ -80,6 +85,7 @@ export function ChatView({
   draft,
   onDraftChange,
   pending,
+  run,
   liveSegments,
   liveMessageId,
   approvals = [],
@@ -122,13 +128,6 @@ export function ChatView({
           : 0),
     0,
   ) ?? 0
-  // Messenger-style agents keep the live text behind the status orb and finish
-  // as one bubble. Custom themes stream the answer with their chat reveal.
-  const lastLiveIndex = liveSegments ? liveSegments.length - 1 : -1
-  const streamingTextIndex =
-    pending && !customTheme && lastLiveIndex >= 0 && liveSegments?.[lastLiveIndex]?.kind === 'text'
-      ? lastLiveIndex
-      : -1
   const chatModel: ChatModel = {
     id: model,
     label: model === 'hermes-agent' ? 'Default model' : displayModelName(model),
@@ -159,7 +158,7 @@ export function ChatView({
         if (message.call) return [message]
         if (message.role !== 'assistant') return [message]
         const blocks = message.blocks.filter((block) => block.kind !== 'tool')
-        return blocks.length ? [{ ...message, blocks }] : []
+        return blocks.length || message.run?.steps?.length ? [{ ...message, blocks }] : []
       }),
     [messages],
   )
@@ -198,7 +197,7 @@ export function ChatView({
     }
 
     const content = message.blocks.filter((block) => block.kind !== 'tool')
-    if (!content.length) return
+    if (!content.length && !message.run?.steps?.length) return
     const arriving = (message.receivedAt ?? 0) > openedAt
     threadItems.push(
       <AssistantMessage
@@ -209,6 +208,7 @@ export function ChatView({
         onReactionClick={removeReaction}
         onContextMenu={(event) => messageMenu.open(event, message)}
       >
+        <StepHistory steps={message.run?.steps} />
         {content.map((block, index) => {
           if (block.kind === 'text') {
             return <ReplyText key={index} text={block.text} arriving={arriving} />
@@ -252,7 +252,6 @@ export function ChatView({
       if (segment.kind === 'text' && !segment.text.trim()) return
       const itemNumber = segmentNumber
       segmentNumber += 1
-      if (segment.kind === 'text' && index === streamingTextIndex) return
       // Keep the live bubble key aligned with the stored split reply id so the
       // markdown/reveal component stays mounted when a turn finishes.
       const key = liveMessageId
@@ -265,7 +264,7 @@ export function ChatView({
                 <ReplyText
                   key={0}
                   text={segment.text}
-                  streaming={Boolean(customTheme)}
+                  streaming
                   arriving={!customTheme}
                 />,
               ]
@@ -287,6 +286,7 @@ export function ChatView({
         >
           <AgentAvatar agent={agent} size={20} />
           <span className="chat-pill-name">{title}</span>
+          <ModelMark model={agent.currentModel} />
           <ChevronRight
             className="chat-pill-chevron"
             size={16}
@@ -330,7 +330,7 @@ export function ChatView({
                       <AgentAvatar agent={agent} size={132} />
                     ) : null}
                   </span>
-                  <h2>No messages yet</h2>
+                  <h2>{uiText("No messages yet")}</h2>
                 </div>
               ) : null}
 
@@ -343,7 +343,8 @@ export function ChatView({
                 role="status"
               >
                 <AgentAvatar agent={agent} activity={liveActivity} size={32} />
-                <span className="agent-task-label">{AGENT_STATUS[liveActivity.status].label}</span>
+                {run ? <TurnProgress run={run} /> :
+                  <span className="agent-task-label">{uiText(AGENT_STATUS[liveActivity.status].label)}</span>}
               </div>
             ) : (
               <Streaming />

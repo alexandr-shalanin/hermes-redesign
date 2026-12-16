@@ -3009,7 +3009,7 @@ body.is-agent-dragging * {
 .agent-field-value.is-multiline {
   align-items: flex-start;
   justify-content: flex-start;
-  min-height: 96px;
+  min-height: 42px;
   max-height: 180px;
   padding: 12px 36px 12px 14px;
   overflow-y: auto;

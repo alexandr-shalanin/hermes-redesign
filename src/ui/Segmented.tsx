@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 interface SegmentedOption<T extends string> {
   value: T
   label: string
@@ -47,7 +48,7 @@ export function Segmented<T extends string>({
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
         >
-          {option.label}
+          {uiText(option.label)}
         </button>
       ))}
     </div>

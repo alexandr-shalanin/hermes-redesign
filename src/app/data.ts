@@ -1,3 +1,4 @@
+import type { Step } from '../lib/toolSteps'
 import { DEFAULT_EYE_GEOMETRY } from '../mascot/engine/eye-geometry'
 import type { ExpressionId, EyeStyle } from '../mascot/engine/bot-types'
 import type { MascotShapeId } from '../mascot/figures'
@@ -31,6 +32,7 @@ export interface Agent {
   greeting: string
   /** Hermes profile that backs this agent. */
   profile?: string
+  currentModel?: ChatModel
   /** True when the agent mirrors a profile created on the server. */
   server?: boolean
   local?: boolean
@@ -78,6 +80,7 @@ export type ChatRunStage =
   | 'Stopping'
 
 export interface ChatRun {
+  steps?: Step[]
   startedAt: number
   stage: ChatRunStage
   tool?: string
@@ -85,6 +88,7 @@ export interface ChatRun {
 }
 
 export interface ChatRunResult {
+  steps?: Step[]
   durationMs: number
   status: 'Completed' | 'Stopped' | 'Failed'
 }

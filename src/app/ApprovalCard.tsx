@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useState } from 'react'
 import { FolderOpen, Globe, Loader2, ShieldAlert } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -84,7 +85,7 @@ export function ApprovalCard({ request, onRespond }: ApprovalCardProps) {
     }
   }
 
-  const allowLabel = isCommand ? 'Allow once' : 'Allow'
+  const allowLabel = isCommand ? uiText('Allow once') : uiText('Allow')
 
   return (
     <>
@@ -92,14 +93,14 @@ export function ApprovalCard({ request, onRespond }: ApprovalCardProps) {
         className="approval-card"
         data-approval-kind={request.kind}
         data-request-id={request.requestId ?? request.serverRequestId}
-        aria-label="Approval request"
+        aria-label={uiText("Approval request")}
       >
         <header className="approval-card-head">
           <span className="approval-card-icon" aria-hidden="true">
             <Icon size={17} strokeWidth={1.6} />
           </span>
           <div className="approval-card-heading">
-            <span className="approval-card-kicker">Permission needed</span>
+            <span className="approval-card-kicker">{uiText("Permission needed")}</span>
             <h2 className="approval-card-title">{title}</h2>
           </div>
           {request.toolName ? (
@@ -114,7 +115,7 @@ export function ApprovalCard({ request, onRespond }: ApprovalCardProps) {
             <code className="approval-target-value">{request.path}</code>
             {request.access ? (
               <span className="approval-target-meta">
-                {request.access === 'read_write' ? 'Read and write' : 'Read only'}
+                {request.access === 'read_write' ? uiText('Read and write') : uiText('Read only')}
               </span>
             ) : null}
           </div>
@@ -145,8 +146,8 @@ export function ApprovalCard({ request, onRespond }: ApprovalCardProps) {
           >
             <input
               className="field field-sm approval-deny-input"
-              aria-label="Reason for denying"
-              placeholder="Tell Hermes why (optional)"
+              aria-label={uiText("Reason for denying")}
+              placeholder={uiText("Tell Hermes why (optional)")}
               maxLength={500}
               value={denyReason}
               disabled={busy}
@@ -166,11 +167,11 @@ export function ApprovalCard({ request, onRespond }: ApprovalCardProps) {
               disabled={busy}
               onClick={() => setDenying(false)}
             >
-              Cancel
+              {uiText("Cancel")}
             </Button>
             <Button size="sm" variant="danger" type="submit" disabled={busy}>
               {submitting === 'deny' ? <Spinner /> : null}
-              Deny
+              {uiText("Deny")}
             </Button>
           </form>
         ) : (
@@ -185,7 +186,7 @@ export function ApprovalCard({ request, onRespond }: ApprovalCardProps) {
               }}
             >
               {submitting === 'deny' && isCommand ? <Spinner /> : null}
-              Deny
+              {uiText("Deny")}
             </Button>
             {allowSession ? (
               <Button
@@ -195,7 +196,7 @@ export function ApprovalCard({ request, onRespond }: ApprovalCardProps) {
                 onClick={() => void respond('session')}
               >
                 {submitting === 'session' ? <Spinner /> : null}
-                Allow for session
+                {uiText("Allow for session")}
               </Button>
             ) : null}
             {allowAlways ? (
@@ -205,7 +206,7 @@ export function ApprovalCard({ request, onRespond }: ApprovalCardProps) {
                 disabled={busy}
                 onClick={() => setConfirmAlways(true)}
               >
-                Always allow
+                {uiText("Always allow")}
               </Button>
             ) : null}
             {allowOnce ? (
@@ -233,7 +234,7 @@ export function ApprovalCard({ request, onRespond }: ApprovalCardProps) {
       {confirmAlways ? (
         <ConfirmDialog
           title={alwaysTitle}
-          confirmLabel="Always allow"
+          confirmLabel={uiText("Always allow")}
           confirmVariant="danger"
           onCancel={() => setConfirmAlways(false)}
           onConfirm={() => {

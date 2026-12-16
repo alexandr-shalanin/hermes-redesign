@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { Brain, Check, CheckCircle2, ChevronRight, Copy, TriangleAlert, Wrench } from 'lucide-react'
@@ -23,7 +24,7 @@ function ReactionChip({
         className={`msg-reaction is-removable${leaving ? ' is-leaving' : ''}`}
         aria-label={`${author} reacted with ${reaction.emoji}. Remove reaction.`}
         aria-disabled={leaving || undefined}
-        title="Remove reaction"
+        title={uiText("Remove reaction")}
         onClick={(event) => {
           event.stopPropagation()
           if (leaving) return
@@ -285,7 +286,7 @@ export function CodeBlock({
         <button
           type="button"
           className="code-copy"
-          aria-label={copied ? 'Copied' : 'Copy code'}
+          aria-label={copied ? uiText('Copied') : 'Copy code'}
           onClick={() => void copy()}
         >
           <CopySwapIcon copied={copied} size={14} />
@@ -315,7 +316,7 @@ export function CodeBlock({
 /** Shimmering placeholder shown while a conversation loads from the server. */
 export function ChatLoadingSkeleton() {
   return (
-    <div className="chat-loading" role="status" aria-label="Loading messages">
+    <div className="chat-loading" role="status" aria-label={uiText("Loading messages")}>
       <span className="chat-loading-avatar" aria-hidden="true" />
       <div className="chat-loading-copy" aria-hidden="true">
         <span className="chat-loading-line is-wide" />

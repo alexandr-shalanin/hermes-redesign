@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { getUiScale } from '../lib/useAppearance'
 import type { ChatMessage } from './data'
@@ -114,7 +115,7 @@ export function TopicRail({ topics, activeId, onSelect }: TopicRailProps) {
   return (
     <nav
       className="chats-topic-rail"
-      aria-label="Jump to a topic"
+      aria-label={uiText("Jump to a topic")}
       onPointerLeave={hidePreview}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) hidePreview()
