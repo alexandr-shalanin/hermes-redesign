@@ -4572,7 +4572,7 @@ export function Workbench() {
         ) : tab === 'chats' ? (
           <ChatsView
             key={threadKey}
-            title={activeChat.title}
+            title={activeChat.id === DRAFT_ID ? uiText('New chat') : activeChat.title}
             wallpaper={wallpaper}
             project={activeChat.project ?? draftProject?.name}
             isNew={isNewChat}
