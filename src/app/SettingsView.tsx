@@ -15,6 +15,7 @@ import {
   Server,
   SlidersHorizontal,
   Users,
+  LockKeyhole,
 } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextField } from '../ui/Inputs'
@@ -24,6 +25,7 @@ import type { useWallpapers } from '../lib/useWallpapers'
 import type { ResolvedTheme, ThemePref } from '../lib/useTheme'
 import type { HermesEndpoint } from '../lib/hermes'
 import { openExternalLink } from '../lib/links'
+import { Vault } from './settings/Vault'
 import { ModelsSection } from './settings/ModelsSection'
 import { AgentsSection } from './settings/AgentsSection'
 import { CapabilitiesSection } from './settings/CapabilitiesSection'
@@ -43,6 +45,7 @@ type SettingsSection =
   | 'connection'
   | 'models'
   | 'agents'
+  | 'vault'
   | 'tools'
   | 'server'
   | 'advanced'
@@ -84,6 +87,7 @@ const SECTION_ITEMS: {
 }[] = [
   { id: 'connection', label: 'Connection', icon: Plug },
   { id: 'appearance', label: 'Appearance', icon: Palette },
+  { id: 'vault', label: 'Vault', icon: LockKeyhole },
   { id: 'models', label: 'Models', icon: Cpu, liveOnly: true },
   { id: 'agents', label: 'Agents', icon: Users },
   { id: 'tools', label: 'Skills & tools', icon: SlidersHorizontal, liveOnly: true },
@@ -94,7 +98,7 @@ const SECTION_ITEMS: {
 
 const SECTION_GROUPS: SettingsSection[][] = [
   ['connection', 'appearance'],
-  ['models', 'agents', 'tools', 'server', 'advanced'],
+  ['models', 'agents', 'vault', 'tools', 'server', 'advanced'],
   ['about'],
 ]
 
@@ -102,6 +106,7 @@ const SECTION_COPY: Record<SettingsSection, string> = {
   connection: 'Point the desktop app at your Hermes backend.',
   appearance: 'Theme, app icon, type, scale and wallpapers.',
   models: 'Models, providers and auxiliary tasks.',
+  vault: 'Encrypted logins, contacts and notes.',
   agents: 'Hermes profiles, models and SOUL files.',
   tools: 'Skills, MCP servers and toolsets.',
   server: 'Gateway health, usage and logs.',
@@ -255,6 +260,7 @@ export function SettingsView({
                 )
               ) : null}
 
+              {section === 'vault' && <Vault />}
               {section === 'agents' && <>
                 {directory}
                 {liveEndpoint && <AgentsSection endpoint={liveEndpoint} onDeleteProfile={onDeleteProfile} />}

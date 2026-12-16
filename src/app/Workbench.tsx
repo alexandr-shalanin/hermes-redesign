@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { PanelLeft, Search } from 'lucide-react'
+import { sensitive } from '../lib/vault'
 import { agentPrompt, readPreferences, visiblePrompt } from './agentPreferences'
 import type { AgentPreferences } from './agentPreferences'
 import { useTheme } from '../lib/useTheme'
@@ -1043,7 +1044,9 @@ export function Workbench() {
   }, [tab])
 
   useEffect(() => {
-    writeStringMap(CHAT_DRAFTS_KEY, chatDrafts)
+    writeStringMap(CHAT_DRAFTS_KEY, Object.fromEntries(
+      Object.entries(chatDrafts).filter(([, draft]) => !sensitive(draft)),
+    ))
   }, [chatDrafts])
 
   useEffect(() => {

@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUp, Check, ChevronDown, Loader2, Mic, Paperclip, Reply, Workflow, X } from 'lucide-react'
+import { sensitive } from '../lib/vault'
+import { VaultOffer } from './settings/Vault'
 import { AttachmentChips } from './FileAttachment'
 import { useChatDictation } from './useChatDictation'
 import { ORCHESTRATOR_PROVIDER } from './data'
@@ -366,7 +368,12 @@ export function ChatComposer({
     && voice.state === 'idle' && !steering && Boolean(value.trim()) && attachments.length === 0
   const voiceLabel = voice.state === 'listening' ? 'Finish dictation' : 'Dictate message'
 
-  async function send() {
+  const [offer, setOffer] = useState(false)
+  async function send(confirmed = false) {
+    if (!confirmed && sensitive(value)) {
+      setOffer(true)
+      return
+    }
     if (pending) {
       if (!canSteer || !onSteer) return
       const text = value.trim()
@@ -423,6 +430,9 @@ export function ChatComposer({
         }
       }}
     >
+      {offer && <VaultOffer text={value} onCancel={() => setOffer(false)}
+        onSend={() => { setOffer(false); void send(true) }}
+        onSaved={() => { setOffer(false); onChange('') }} />}
       {replyTo ? (
         <div className="chats-reply-draft">
           <Reply size={14} strokeWidth={1.6} aria-hidden="true" />
