@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useEffect, useRef, useState } from 'react'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
@@ -153,22 +154,22 @@ export default function WorkspaceTerminal({ endpoint, cwd, visible, light }: {
     }
   }, [session, light, visible])
 
-  if (!endpoint) return <p className="workspace-empty">Connect to Hermes to open a terminal.</p>
+  if (!endpoint) return <p className="workspace-empty">{uiText("Connect to Hermes to open a terminal.")}</p>
 
   return (
     <>
       <div className="workspace-terminal-toolbar">
         <span role="status" title={status?.text}>{session ? status?.text : cwd || 'Hermes host terminal'}</span>
         {session && (status?.phase === 'open' || status?.phase === 'connecting') ? (
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setSession(null)}>Close terminal</button>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setSession(null)}>{uiText("Close terminal")}</button>
         ) : (
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => {
             setStatus({ phase: 'connecting', text: 'Opening terminal…' })
             setSession({ endpoint, cwd })
-          }}>{session ? 'Retry' : 'Start terminal'}</button>
+          }}>{session ? uiText('Retry') : 'Start terminal'}</button>
         )}
       </div>
-      {session ? <div ref={hostRef} className="workspace-terminal-screen" aria-label="Terminal output" /> : null}
+      {session ? <div ref={hostRef} className="workspace-terminal-screen" aria-label={uiText("Terminal output")} /> : null}
     </>
   )
 }

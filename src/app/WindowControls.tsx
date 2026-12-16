@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useEffect, useState } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Copy, Minus, Square, X } from 'lucide-react'
@@ -44,8 +45,8 @@ export function WindowControls() {
   return (
     <>
       <div className="windows-drag-region" data-tauri-drag-region aria-hidden="true" />
-      <div className="windows-controls" role="group" aria-label="Window controls">
-        <button type="button" aria-label="Minimize window" title="Minimize window"
+      <div className="windows-controls" role="group" aria-label={uiText("Window controls")}>
+        <button type="button" aria-label={uiText("Minimize window")} title={uiText("Minimize window")}
           onClick={() => void getCurrentWindow().minimize().catch(console.error)}>
           <Minus size={15} strokeWidth={1.5} aria-hidden="true" />
         </button>
@@ -53,7 +54,7 @@ export function WindowControls() {
           onClick={() => void getCurrentWindow().toggleMaximize().catch(console.error)}>
           <MaximizeIcon size={13} strokeWidth={1.5} aria-hidden="true" />
         </button>
-        <button type="button" className="windows-close" aria-label="Close window" title="Close window"
+        <button type="button" className="windows-close" aria-label={uiText("Close window")} title={uiText("Close window")}
           onClick={() => void getCurrentWindow().close().catch(console.error)}>
           <X size={15} strokeWidth={1.5} aria-hidden="true" />
         </button>

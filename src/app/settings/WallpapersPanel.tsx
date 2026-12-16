@@ -1,3 +1,4 @@
+import { uiText } from '../../lib/language'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { Check, ImagePlus, ImageOff, Pencil, Trash2 } from 'lucide-react'
@@ -61,26 +62,26 @@ export function WallpapersPanel({ library, selectedId, onSelect }: WallpapersPan
     <section className="settings-card">
       <div className="appearance-heading">
         <div className="settings-card-head">
-          <h3 className="t-h3">Wallpapers</h3>
-          <p className="t-caption">Set a background for Chats. Images are saved on this device.</p>
+          <h3 className="t-h3">{uiText("Wallpapers")}</h3>
+          <p className="t-caption">{uiText("Set a background for Chats. Images are saved on this device.")}</p>
         </div>
         <Button
           variant="primary" size="sm" icon={ImagePlus}
           disabled={library.loading || deleting}
           onClick={() => fileInput.current?.click()}
         >
-          Add image
+          {uiText("Add image")}
         </Button>
         <input ref={fileInput} hidden type="file" accept="image/*" onChange={chooseFile} />
       </div>
 
       {error || library.error ? <p className="appearance-error" role="alert">{error || library.error}</p> : null}
-      {library.loading ? <p className="t-caption" role="status">Loading wallpapers…</p> : (
-        <div className="appearance-wallpaper-grid" role="group" aria-label="Saved wallpapers">
+      {library.loading ? <p className="t-caption" role="status">{uiText("Loading wallpapers…")}</p> : (
+        <div className="appearance-wallpaper-grid" role="group" aria-label={uiText("Saved wallpapers")}>
           <button type="button" className="appearance-choice" aria-pressed={!selectedId} onClick={() => onSelect(null)}>
             <span className="appearance-wallpaper-none" aria-hidden="true"><ImageOff size={23} strokeWidth={1.5} /></span>
             <span className="appearance-choice-label">
-              <span>No wallpaper</span>
+              <span>{uiText("No wallpaper")}</span>
               {!selectedId ? <Check size={16} aria-hidden="true" /> : null}
             </span>
           </button>
@@ -100,13 +101,13 @@ export function WallpapersPanel({ library, selectedId, onSelect }: WallpapersPan
                 </button>
                 <div className="appearance-gallery-actions">
                   <IconButton
-                    small label={`Edit ${wallpaper.name}`} title="Edit wallpaper" disabled={deleting}
+                    small label={`Edit ${wallpaper.name}`} title={uiText("Edit wallpaper")} disabled={deleting}
                     onClick={() => setEditor({ wallpaper, isNew: false })}
                   >
                     <Pencil size={14} aria-hidden="true" />
                   </IconButton>
                   <IconButton
-                    small label={`Remove ${wallpaper.name}`} title="Remove wallpaper" disabled={deleting}
+                    small label={`Remove ${wallpaper.name}`} title={uiText("Remove wallpaper")} disabled={deleting}
                     onClick={() => void remove(wallpaper)}
                   >
                     <Trash2 size={14} aria-hidden="true" />
@@ -178,7 +179,7 @@ function WallpaperEditor({ wallpaper, isNew, onSave, onCancel }: {
     >
       <div className="wallpaper-editor-inner">
         <div className="settings-card-head">
-          <h3 className="t-h2" id={titleId}>Edit wallpaper</h3>
+          <h3 className="t-h2" id={titleId}>{uiText("Edit wallpaper")}</h3>
           <p className="t-caption">{wallpaper.name}</p>
         </div>
         <div className="wallpaper-editor-preview">
@@ -191,20 +192,20 @@ function WallpaperEditor({ wallpaper, isNew, onSave, onCancel }: {
               setError('This image couldn’t be opened. Try a different file.')
             }}
           />
-          <div className="wallpaper-preview-prompt" aria-hidden="true">What’s on your mind?</div>
-          <p className="wallpaper-preview-reply" aria-hidden="true">Let’s work through it together.</p>
+          <div className="wallpaper-preview-prompt" aria-hidden="true">{uiText("What’s on your mind?")}</div>
+          <p className="wallpaper-preview-reply" aria-hidden="true">{uiText("Let’s work through it together.")}</p>
         </div>
         <fieldset className="wallpaper-editor-controls" disabled={saving}>
-          <AppearanceSlider label="Blur" value={effects.blur} min={0} max={24} unit=" px" onChange={(blur) => changeEffects({ blur })} />
-          <AppearanceSlider label="Darken" value={effects.dim} min={0} max={80} onChange={(dim) => changeEffects({ dim })} />
-          <AppearanceSlider label="Saturation" value={effects.saturation} min={0} max={150} onChange={(saturation) => changeEffects({ saturation })} />
-          <Segmented label="Image fit" full options={FIT_OPTIONS} value={effects.fit} onChange={(fit) => changeEffects({ fit })} />
+          <AppearanceSlider label={uiText("Blur")} value={effects.blur} min={0} max={24} unit=" px" onChange={(blur) => changeEffects({ blur })} />
+          <AppearanceSlider label={uiText("Darken")} value={effects.dim} min={0} max={80} onChange={(dim) => changeEffects({ dim })} />
+          <AppearanceSlider label={uiText("Saturation")} value={effects.saturation} min={0} max={150} onChange={(saturation) => changeEffects({ saturation })} />
+          <Segmented label={uiText("Image fit")} full options={FIT_OPTIONS} value={effects.fit} onChange={(fit) => changeEffects({ fit })} />
         </fieldset>
         {error ? <p role="alert" className="appearance-error">{error}</p> : null}
         <div className="wallpaper-editor-actions">
-          <Button size="sm" variant="ghost" autoFocus disabled={saving} onClick={onCancel}>Cancel</Button>
+          <Button size="sm" variant="ghost" autoFocus disabled={saving} onClick={onCancel}>{uiText("Cancel")}</Button>
           <Button size="sm" variant="primary" disabled={!loaded || saving} onClick={() => void save()}>
-            {saving ? 'Saving…' : isNew ? 'Save and apply' : 'Save changes'}
+            {saving ? uiText('Saving…') : isNew ? uiText('Save and apply') : uiText('Save changes')}
           </Button>
         </div>
       </div>

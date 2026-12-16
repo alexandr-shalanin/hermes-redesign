@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, ChevronDown, Mic, Plus } from 'lucide-react'
 import type { ModelGroup } from '../app/data'
@@ -85,7 +86,7 @@ export function Composer({
 
   return (
     <div className={`composer${typing ? ' is-typing' : ''}`}>
-      <button type="button" className="plus-btn" aria-label="Attach file">
+      <button type="button" className="plus-btn" aria-label={uiText("Attach file")}>
         <Plus size={18} strokeWidth={1.75} />
       </button>
       <textarea
@@ -105,14 +106,14 @@ export function Composer({
           }
         }}
         placeholder={placeholder}
-        aria-label="Message"
+        aria-label={uiText("Message")}
       />
       <div className="composer-end">
         <button
           type="button"
           className="mic-btn"
-          aria-label="Voice input"
-          title="Voice input is not connected yet"
+          aria-label={uiText("Voice input")}
+          title={uiText("Voice input is not connected yet")}
           disabled
         >
           <Mic size={18} strokeWidth={1.5} />
@@ -120,7 +121,7 @@ export function Composer({
         <button
           type="button"
           className="send-btn"
-          aria-label="Send message"
+          aria-label={uiText("Send message")}
           disabled={!canSend}
           onClick={send}
         >
@@ -149,7 +150,7 @@ export function Composer({
               <div
                 className="glass menu model-menu"
                 role="listbox"
-                aria-label="Model"
+                aria-label={uiText("Model")}
               >
                 {modelGroups?.map((group) => (
                   <div key={group.provider}>

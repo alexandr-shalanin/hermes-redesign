@@ -3,6 +3,7 @@
 @import "./tokens.css";
 @import "./components.css";
 @import "./app.css";
+@import "./agent-controls.css";
 @import "./app-navigation.css";
 @import "./chats.css";
 @import "./voice-call.css";

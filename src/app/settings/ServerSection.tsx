@@ -1,3 +1,4 @@
+import { uiText } from '../../lib/language'
 import { useState } from 'react'
 import { Activity, AlertTriangle, RefreshCw, RotateCcw } from 'lucide-react'
 import { Button } from '../../ui/Button'
@@ -97,8 +98,8 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
   return (
     <>
       <SettingsCard
-        title="Server"
-        description="Live health of the Hermes gateway you are connected to."
+        title={uiText("Server")}
+        description={uiText("Live health of the Hermes gateway you are connected to.")}
         actions={
           <Button
             size="sm"
@@ -110,7 +111,7 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
               stats.reload()
             }}
           >
-            Refresh
+            {uiText("Refresh")}
           </Button>
         }
       >
@@ -125,21 +126,21 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
                 {overall}
               </StatusDot>
               <span className="t-caption">
-                Gateway {gatewayState} · Hermes {server.version ?? 'unknown'}
+                {uiText("Gateway")} {gatewayState} · Hermes {server.version ?? 'unknown'}
               </span>
-              {server.auth_required ? <MonoTag>gated</MonoTag> : <MonoTag>session token</MonoTag>}
+              {server.auth_required ? <MonoTag>{uiText("gated")}</MonoTag> : <MonoTag>{uiText("session token")}</MonoTag>}
             </div>
 
             <div className="settings-metrics">
-              <SettingsMetric label="Sessions" value={server.active_sessions ?? 0} detail="active now" />
-              <SettingsMetric label="Agents" value={server.active_agents ?? 0} detail="working" />
+              <SettingsMetric label={uiText("Sessions")} value={server.active_sessions ?? 0} detail="active now" />
+              <SettingsMetric label={uiText("Agents")} value={server.active_agents ?? 0} detail="working" />
               <SettingsMetric
                 label="CPU"
                 value={system?.cpu_percent != null ? `${Math.round(system.cpu_percent)}%` : '—'}
                 detail={system?.cpu_count ? `${system.cpu_count} cores` : undefined}
               />
               <SettingsMetric
-                label="Memory"
+                label={uiText("Memory")}
                 value={memoryPercent != null ? `${Math.round(memoryPercent)}%` : '—'}
                 detail={
                   system?.memory
@@ -148,12 +149,12 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
                 }
               />
               <SettingsMetric
-                label="Disk"
+                label={uiText("Disk")}
                 value={diskPercent != null ? `${Math.round(diskPercent)}%` : '—'}
                 detail={server.disk?.free_mb ? `${formatMegabytes(server.disk.free_mb)} free` : undefined}
               />
               <SettingsMetric
-                label="Uptime"
+                label={uiText("Uptime")}
                 value={formatUptime(system?.uptime_seconds)}
                 detail={system?.hostname}
               />
@@ -161,16 +162,16 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
 
             <div className="settings-row-list">
               <SettingsRow
-                title="Config"
+                title={uiText("Config")}
                 description={server.config_path || 'Hermes configuration file'}
                 meta={<MonoTag>{server.config_version ?? '?'}</MonoTag>}
               />
               <SettingsRow
-                title="Profiles"
-                description={(server.profiles ?? []).join(', ') || 'default'}
+                title={uiText("Profiles")}
+                description={(server.profiles ?? []).join(', ') || uiText('default')}
               />
               <SettingsRow
-                title="Platforms"
+                title={uiText("Platforms")}
                 description={
                   Object.entries(server.gateway_platforms ?? {})
                     .map(([name, value]) => `${name}: ${value.state ?? 'unknown'}`)
@@ -187,7 +188,7 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
                 disabled={restarting}
                 onClick={() => setConfirmRestart(true)}
               >
-                {restarting ? 'Restarting…' : 'Restart gateway'}
+                {restarting ? uiText('Restarting…') : uiText('Restart gateway')}
               </Button>
               {restartNotice ? <SettingsNotice tone="ok">{restartNotice}</SettingsNotice> : null}
             </div>
@@ -196,8 +197,8 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
       </SettingsCard>
 
       <SettingsCard
-        title="Usage · 30 days"
-        description="Tokens and costs recorded by the gateway."
+        title={uiText("Usage · 30 days")}
+        description={uiText("Tokens and costs recorded by the gateway.")}
         actions={
           <Button
             size="sm"
@@ -206,7 +207,7 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
             loading={usage.loading}
             onClick={usage.reload}
           >
-            Refresh
+            {uiText("Refresh")}
           </Button>
         }
       >
@@ -215,12 +216,12 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
         {usage.data && totals ? (
           <>
             <div className="settings-metrics">
-              <SettingsMetric label="Input" value={formatTokens(totals.total_input)} detail="tokens" />
-              <SettingsMetric label="Output" value={formatTokens(totals.total_output)} detail="tokens" />
-              <SettingsMetric label="Cache read" value={formatTokens(totals.total_cache_read)} detail="tokens" />
-              <SettingsMetric label="Cost" value={formatCost(totals.total_estimated_cost)} detail="estimated" />
-              <SettingsMetric label="Sessions" value={totals.total_sessions ?? 0} detail="in period" />
-              <SettingsMetric label="API calls" value={totals.total_api_calls ?? 0} detail="in period" />
+              <SettingsMetric label={uiText("Input")} value={formatTokens(totals.total_input)} detail="tokens" />
+              <SettingsMetric label={uiText("Output")} value={formatTokens(totals.total_output)} detail="tokens" />
+              <SettingsMetric label={uiText("Cache read")} value={formatTokens(totals.total_cache_read)} detail="tokens" />
+              <SettingsMetric label={uiText("Cost")} value={formatCost(totals.total_estimated_cost)} detail="estimated" />
+              <SettingsMetric label={uiText("Sessions")} value={totals.total_sessions ?? 0} detail="in period" />
+              <SettingsMetric label={uiText("API calls")} value={totals.total_api_calls ?? 0} detail="in period" />
             </div>
             <div className="settings-row-list">
               {(usage.data.by_model ?? []).slice(0, 6).map((model) => (
@@ -242,8 +243,8 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
       </SettingsCard>
 
       <SettingsCard
-        title="Channels"
-        description="Messaging surfaces connected to this gateway."
+        title={uiText("Channels")}
+        description={uiText("Messaging surfaces connected to this gateway.")}
         actions={
           <Button
             size="sm"
@@ -252,7 +253,7 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
             loading={messaging.loading}
             onClick={messaging.reload}
           >
-            Refresh
+            {uiText("Refresh")}
           </Button>
         }
       >
@@ -265,7 +266,7 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
               title={
                 <span className="settings-row-key">
                   {platform.name}
-                  {platform.configured ? <MonoTag>configured</MonoTag> : <MonoTag>not set up</MonoTag>}
+                  {platform.configured ? <MonoTag>{uiText("configured")}</MonoTag> : <MonoTag>{uiText("not set up")}</MonoTag>}
                 </span>
               }
               description={platform.error_message || platform.description}
@@ -285,24 +286,23 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
             />
           ))}
           {(messaging.data?.platforms ?? []).length === 0 && !messaging.loading ? (
-            <div className="settings-empty">No messaging platforms are configured.</div>
+            <div className="settings-empty">{uiText("No messaging platforms are configured.")}</div>
           ) : null}
         </div>
         <p className="settings-note">
-          <Activity size={13} strokeWidth={1.5} /> Channel credentials live in the server's
-          environment. Use <code>hermes channels</code> or the official dashboard to change them.
+          <Activity size={13} strokeWidth={1.5} /> {uiText("Channel credentials live in the server's\r\n          environment. Use")} <code>hermes channels</code> {uiText("or the official dashboard to change them.")}
         </p>
       </SettingsCard>
 
       <SettingsCard
-        title="Logs"
-        description="The tail of the server's own log files."
+        title={uiText("Logs")}
+        description={uiText("The tail of the server's own log files.")}
         actions={
           <div className="settings-card-actions">
             <SelectField
               className="settings-log-select"
               value={logFile}
-              aria-label="Log file"
+              aria-label={uiText("Log file")}
               onChange={(event) => setLogFile(event.target.value)}
             >
               <option value="agent">agent</option>
@@ -317,7 +317,7 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
               loading={logs.loading}
               onClick={logs.reload}
             >
-              Refresh
+              {uiText("Refresh")}
             </Button>
           </div>
         }
@@ -332,21 +332,19 @@ export function ServerSection({ endpoint }: ServerSectionProps) {
           </pre>
         ) : null}
         <p className="settings-note">
-          <AlertTriangle size={13} strokeWidth={1.5} /> Logs can contain file paths and
-          prompt fragments. They stay in this view only.
+          <AlertTriangle size={13} strokeWidth={1.5} /> {uiText("Logs can contain file paths and\r\n          prompt fragments. They stay in this view only.")}
         </p>
       </SettingsCard>
 
       {confirmRestart ? (
         <ConfirmDialog
-          title="Restart the gateway?"
-          confirmLabel="Restart"
+          title={uiText("Restart the gateway?")}
+          confirmLabel={uiText("Restart")}
           confirmVariant="primary"
           onCancel={() => setConfirmRestart(false)}
           onConfirm={() => void doRestart()}
         >
-          Running sessions are interrupted and reconnect automatically. The client will
-          re-read the server state after the restart.
+          {uiText("Running sessions are interrupted and reconnect automatically. The client will\r\n          re-read the server state after the restart.")}
         </ConfirmDialog>
       ) : null}
     </>

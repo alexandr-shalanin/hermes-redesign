@@ -1,6 +1,8 @@
+import { uiText } from '../lib/language'
 import { useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { Check, ChevronDown, Moon, Settings, Sun } from 'lucide-react'
+import { toggleLanguage, useLanguage } from '../lib/language'
+import { Check, ChevronDown, Languages, Moon, Settings, Sun } from 'lucide-react'
 import type { ResolvedTheme } from '../lib/useTheme'
 import { getUiScale } from '../lib/useAppearance'
 
@@ -22,6 +24,7 @@ export function AppNavigation({
   onTabChange,
   onToggleTheme,
 }: AppNavigationProps) {
+  const language = useLanguage()
   const menuId = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -76,19 +79,19 @@ export function AppNavigation({
   }
 
   return (
-    <nav className="app-navigation" aria-label="Primary">
+    <nav className="app-navigation" aria-label={uiText("Primary")}>
       <button
         ref={triggerRef}
         type="button"
         className="app-navigation-trigger"
-        title="Switch view"
+        title={uiText("Switch view")}
         aria-haspopup="menu"
         aria-controls={menuId}
         aria-expanded={open}
         popoverTarget={menuId}
         onClick={(event) => placeMenu(event.currentTarget)}
       >
-        {modeLabels[tab]}
+        {uiText(modeLabels[tab])}
         <ChevronDown size={15} strokeWidth={1.7} aria-hidden="true" />
       </button>
       <div
@@ -97,7 +100,7 @@ export function AppNavigation({
         className="app-navigation-menu glass menu"
         popover="auto"
         role="menu"
-        aria-label="Switch view"
+        aria-label={uiText("Switch view")}
         onToggle={(event) => {
           const visible = event.newState === 'open'
           setOpen(visible)
@@ -118,7 +121,7 @@ export function AppNavigation({
             aria-checked={tab === mode}
             onClick={() => changeTab(mode)}
           >
-            {modeLabels[mode]}
+            {uiText(modeLabels[mode])}
             {tab === mode ? <Check size={15} strokeWidth={1.8} aria-hidden="true" /> : null}
           </button>
         ))}
@@ -132,18 +135,23 @@ export function AppNavigation({
           onClick={() => changeTab('settings')}
         >
           <Settings size={15} strokeWidth={1.5} aria-hidden="true" />
-          Settings
+          {uiText("Settings")}
         </button>
         <button
           type="button"
           className="menu-item"
           role="menuitem"
           tabIndex={-1}
-          aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+          aria-label={dark ? uiText('Switch to light theme') : uiText('Switch to dark theme')}
           onClick={() => choose(onToggleTheme)}
         >
           <ThemeIcon size={15} strokeWidth={1.5} aria-hidden="true" />
-          {dark ? 'Light theme' : 'Dark theme'}
+          {dark ? uiText('Light theme') : uiText('Dark theme')}
+        </button>
+        <button type="button" className="menu-item" role="menuitem" tabIndex={-1}
+          onClick={() => choose(toggleLanguage)}>
+          <Languages size={15} strokeWidth={1.5} aria-hidden="true" />
+          {language === 'ru' ? 'English' : 'Русский'}
         </button>
       </div>
     </nav>

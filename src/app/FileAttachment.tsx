@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, FileText, X } from 'lucide-react'
@@ -149,10 +150,10 @@ export function AttachmentPreview({
     <div className="workspace-attachment">
       {items.length > 1 && onSelect ? (
         <div className="attachment-switch">
-          <button type="button" aria-label="Previous file" disabled={safeIndex === 0} onClick={() => onSelect(safeIndex - 1)}>
+          <button type="button" aria-label={uiText("Previous file")} disabled={safeIndex === 0} onClick={() => onSelect(safeIndex - 1)}>
             <ChevronLeft size={16} strokeWidth={1.6} />
           </button>
-          <div className="attachment-switch-list" role="tablist" aria-label="Attached files">
+          <div className="attachment-switch-list" role="tablist" aria-label={uiText("Attached files")}>
             {items.map((entry, position) => (
               <button
                 key={`${entry.name}:${entry.size}:${entry.file?.lastModified ?? ''}:${position}`}
@@ -168,7 +169,7 @@ export function AttachmentPreview({
             ))}
           </div>
           <span className="attachment-switch-count">{safeIndex + 1}/{items.length}</span>
-          <button type="button" aria-label="Next file" disabled={safeIndex === items.length - 1} onClick={() => onSelect(safeIndex + 1)}>
+          <button type="button" aria-label={uiText("Next file")} disabled={safeIndex === items.length - 1} onClick={() => onSelect(safeIndex + 1)}>
             <ChevronRight size={16} strokeWidth={1.6} />
           </button>
         </div>
@@ -221,7 +222,7 @@ function AttachmentPreviewBody({ item }: { item: ChatAttachment }) {
         {kind === 'text' ? (
           text !== undefined ? <pre>{text || 'Empty file'}</pre> : <p>{note || (item.file ? 'Opening file…' : 'This file is no longer available to preview.')}</p>
         ) : null}
-        {kind === 'file' ? <p>No visual preview for this file type.{size ? ` ${size}.` : ''}</p> : null}
+        {kind === 'file' ? <p>{uiText("No visual preview for this file type.")}{size ? ` ${size}.` : ''}</p> : null}
         {note && kind !== 'text' ? <p>{note}</p> : null}
       </div>
     </>

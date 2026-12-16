@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -131,14 +132,14 @@ export function MessageMenu({
       ref={menuRef}
       className="glass menu msg-menu"
       role="menu"
-      aria-label="Message actions"
+      aria-label={uiText("Message actions")}
       onKeyDown={(event) => {
         if (event.key === 'Escape') event.stopPropagation()
       }}
     >
       {message?.role === 'assistant' && onReact ? (
         <>
-          <div className="msg-menu-reactions" role="group" aria-label="React to message">
+          <div className="msg-menu-reactions" role="group" aria-label={uiText("React to message")}>
             {MESSAGE_REACTIONS.map((emoji) => (
               <button
                 key={emoji}
@@ -163,11 +164,11 @@ export function MessageMenu({
             onClick={() => run(() => onReply(quoteFromMessage(message, assistantName)))}
           >
             <ReplyIcon size={15} strokeWidth={1.5} />
-            Reply
+            {uiText("Reply")}
           </button>
           <button type="button" className="menu-item" onClick={() => run(() => void copy())}>
             <Copy size={15} strokeWidth={1.5} />
-            Copy
+            {uiText("Copy")}
           </button>
         </>
       ) : null}

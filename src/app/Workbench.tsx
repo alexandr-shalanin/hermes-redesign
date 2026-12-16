@@ -1,7 +1,11 @@
 import { windowsDesktop, chatRequest, openChats, controlParams, generationOf, type Receipt, type LocalChat } from '../lib/windowsChat'
+import { displayTagline, uiText, useLanguage } from '../lib/language'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { PanelLeft, Search } from 'lucide-react'
+import { sensitive } from '../lib/vault'
+import { agentPrompt, readPreferences, visiblePrompt } from './agentPreferences'
+import type { AgentPreferences } from './agentPreferences'
 import { useTheme } from '../lib/useTheme'
 import { useAppearance } from '../lib/useAppearance'
 import { usePearlLight } from './PearlWord'
@@ -18,6 +22,10 @@ import { AppNavigation } from './AppRail'
 import type { AppTab } from './AppRail'
 import { ChatsSidebar } from './ChatsSidebar'
 import { AgentsSidebar } from './AgentsSidebar'
+import { AgentLibrary } from './AgentLibrary'
+import { BackgroundTasks } from './BackgroundTasks'
+import { AgentRoutines } from './AgentRoutines'
+import { AgentControls, AgentDirectory } from './AgentControls'
 import { AgentInspector } from './AgentInspector'
 import { AgentCreateDialog } from './AgentCreateDialog'
 import type { CreateAgentInput } from './AgentCreateDialog'
@@ -896,7 +904,7 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
     if (isHiddenGatewayMessage(message)) continue
     const rawText = textFromContent(message.content).trim()
     if (message.role === 'user') {
-      const text = cleanUserMessageText(message, rawText)
+      const text = visiblePrompt(cleanUserMessageText(message, rawText))
       if (!text || isSyntheticUserNotice(text)) continue
       result.push({
         id: `u-${message.id}`,
@@ -966,6 +974,7 @@ async function mapWithLimit<T>(
 }
 
 export function Workbench() {
+  const language = useLanguage()
   const { pref, resolved, setPref } = useTheme()
   const { appearance, updateAppearance } = useAppearance(resolved)
   usePearlLight(appearance.customTheme === 'nacre')
@@ -1052,6 +1061,11 @@ export function Workbench() {
     Record<string, HermesSessionPreview>
   >({})
   const [agentMeta, setAgentMeta] = useState<Record<string, HermesSessionRecord>>({})
+  const [profileModels, setProfileModels] = useState<Record<string, ChatModel>>({})
+  const [preferenceChanges, setPreferenceChanges] = useState<Record<string, AgentPreferences>>({})
+  const [settingsAgent, setSettingsAgent] = useState<string>()
+  useEffect(() => { if (tab !== 'settings') setSettingsAgent(undefined) }, [tab])
+  const [agentSettingsError, setAgentSettingsError] = useState('')
   const [agentSessionIds, setAgentSessionIds] = useState<Record<string, string>>({})
   const [agentSessionId, setAgentSessionId] = useState<string | null>(null)
   const [liveModels, setLiveModels] = useState<HermesModelOptions | null>(null)
@@ -1153,7 +1167,9 @@ export function Workbench() {
   }, [tab])
 
   useEffect(() => {
-    writeStringMap(CHAT_DRAFTS_KEY, chatDrafts)
+    writeStringMap(CHAT_DRAFTS_KEY, Object.fromEntries(
+      Object.entries(chatDrafts).filter(([, draft]) => !sensitive(draft)),
+    ))
   }, [chatDrafts])
 
   useEffect(() => {
@@ -1285,10 +1301,10 @@ export function Workbench() {
       Object.fromEntries(
         agents.map((agent) => [
           agent.id,
-          previewOf(threads[`agent:${agent.id}`], agent.tagline),
+          previewOf(threads[`agent:${agent.id}`], displayTagline(agent.tagline)),
         ]),
       ) as Record<string, string>,
-    [threads, agents],
+    [threads, agents, language],
   )
   const threadKey =
     tab === 'agents'
@@ -1307,10 +1323,37 @@ export function Workbench() {
     : null
   const historyKey = historyId && (tab === 'agents' ? `${threadKey}:${historyId}` : threadKey)
   const messages = threads[threadKey] ?? []
+  function preferenceKey(id: string) {
+    return JSON.stringify(['hermes.agent.preferences', live ? endpoint?.url : 'demo', id])
+  }
+
+  function preferences(id: string) {
+    const key = preferenceKey(id)
+    return preferenceChanges[key] ?? readPreferences(key)
+  }
+
+  function savePreferences(id: string, patch: AgentPreferences) {
+    const key = preferenceKey(id)
+    const next = { ...preferences(id), ...patch }
+    setPreferenceChanges(current => ({ ...current, [key]: next }))
+    try {
+      localStorage.setItem(key, JSON.stringify(next))
+      setAgentSettingsError('')
+    } catch { setAgentSettingsError(uiText('Browser storage unavailable. Changes apply until reload.')) }
+  }
+
+  function currentModel(agent: Agent): ChatModel | undefined {
+    const session = agentSessionIds[agent.id]
+    const info = agentMeta[session]
+    return chatModelPicks[session] ?? (info?.model ? { id: info.model, provider: info.provider || undefined } : undefined)
+      ?? preferences(agent.id).choice ?? (live ? profileModels[profileForAgent(agent)] : undefined)
+      ?? (liveModels?.model ? { id: liveModels.model, provider: liveModels.provider } : undefined)
+  }
+
   const agentSessionModel = agentSessionId ? chatModelPicks[agentSessionId]?.id : undefined
   const model = live
     ? tab === 'agents'
-      ? agentSessionModel || agentSession?.model || liveModels?.model || 'hermes-agent'
+      ? agentSessionModel || agentSession?.model || currentModel(activeAgent)?.id || liveModels?.model || 'hermes-agent'
       : liveMeta[activeChat.id]?.model || liveModels?.model || 'hermes-agent'
     : chatModels[threadKey] ??
       (tab === 'agents' && activeAgent.local
@@ -1751,7 +1794,7 @@ export function Workbench() {
         id: userId,
         role: 'user',
         blocks: typeof inflight?.user === 'string' && inflight.user
-          ? [{ kind: 'text', text: inflight.user }]
+          ? [{ kind: 'text', text: visiblePrompt(inflight.user) }]
           : [],
       },
       files: [],
@@ -2220,6 +2263,8 @@ export function Workbench() {
   }
 
   function applyServerProfiles(profiles: HermesProfile[]) {
+    setProfileModels(Object.fromEntries(profiles.flatMap(p => p.model
+      ? [[p.name, { id: p.model, provider: p.provider || undefined }]] : [])))
     const serverAgents = profiles
       .filter((profile) => !NON_AGENT_PROFILES.has(profile.name) && profile.name !== AGENT_PROFILE_NAME)
       .map((profile) => ({
@@ -3091,6 +3136,7 @@ export function Workbench() {
 
     setAgents(nextAgents)
     forgetAgentOverride(id)
+    try { localStorage.removeItem(preferenceKey(id)) } catch { /* storage disabled */ }
     writeLocalAgents(nextAgents)
     writeAgentOrder(readAgentOrder().filter((agentId) => agentId !== id))
     const owners = { ...agentSessionOwnersRef.current }
@@ -3360,7 +3406,10 @@ export function Workbench() {
   }
 
   async function pickChatModel(chatId: string, choice: ChatModel, confirmed = false) {
-    if (changingModel || turnsRef.current.has(`chat:${chatId}`)) return
+    const owner = agents.find(agent => agentSessionIds[agent.id] === chatId)
+    if (changingModel || turnsRef.current.has(`chat:${chatId}`) ||
+        (owner && turnsRef.current.has('agent:' + owner.id))) return
+    if (owner) setAgentSettingsError('')
     setChatActionError('')
     if (!live || chatId === DRAFT_ID) {
       setChatModelPicks((current) => ({ ...current, [chatId]: choice }))
@@ -3373,7 +3422,7 @@ export function Workbench() {
         throw new Error('The gateway returned an invalid model or provider identifier.')
       }
       const gateway = ensureGateway()
-      const runtime = await getChatRuntime(gateway, chatId)
+      const runtime = await getChatRuntime(gateway, chatId, owner && profileForAgent(owner))
       const switched = await gateway.request<{
         value?: string
         confirm_required?: boolean
@@ -3381,6 +3430,7 @@ export function Workbench() {
         scope?: string
       }>('config.set', {
         session_id: runtime,
+        ...(owner ? { profile: profileForAgent(owner) } : {}),
         key: 'model',
         value: `${choice.id} --provider ${choice.provider} --session`,
         ...(confirmed ? { confirm_expensive_model: true } : {}),
@@ -3399,8 +3449,10 @@ export function Workbench() {
         ? { id: switched.value, provider: choice.provider }
         : choice
       setChatModelPicks((current) => ({ ...current, [chatId]: applied }))
+      if (owner) savePreferences(owner.id, { choice: applied })
       clearContext(chatId)
     } catch (error) {
+      if (owner) setAgentSettingsError(describeHermesError(error))
       setChatActionError(`Couldn’t switch models. ${describeHermesError(error)}`)
     } finally {
       setChangingModel((current) => current === chatId ? null : current)
@@ -4057,7 +4109,8 @@ export function Workbench() {
       const prompt = [text || 'Please review the attached files.', ...references].join('\n\n')
       turn.submission = gateway.request<Receipt>('prompt.submit', {
         session_id: runtime,
-        text: prompt,
+        text: turn.agentId ? agentPrompt(turn.agentId, preferences(turn.agentId).instructions, prompt) : prompt,
+        ...(turn.agentId ? { title_preview: text.slice(0, 100) } : {}),
         ...(sessionProfile !== 'default' ? { profile: sessionProfile } : {}),
       }, windowsDesktop ? 25_000 : undefined)
       const result = await turn.submission
@@ -4567,17 +4620,20 @@ export function Workbench() {
       // Agents created on the server already have their instructions.
       if (profileName === AGENT_PROFILE_NAME) await ensureAgentProfile(endpoint)
       if (cancelled()) return
+      const choice = preferences(agent.id).choice
       const created = await gateway.request<{
         session_id: string
         stored_session_id: string
       }>('session.create', {
         source: 'desktop',
+        ...(choice ? { model: choice.id, provider: choice.provider } : {}),
         ...(profileName !== 'default' ? { profile: profileName } : {}),
       })
       if (cancelled()) return
 
       const id = created.stored_session_id
       rememberAgentSession(id, agent.id)
+      if (choice) setChatModelPicks(current => ({ ...current, [id]: choice }))
       runtimeRef.current.set(id, created.session_id)
       const nextProfiles = { ...sessionProfilesRef.current, [id]: profileName }
       sessionProfilesRef.current = nextProfiles
@@ -4853,6 +4909,69 @@ export function Workbench() {
       }
     }
   }
+  const roster = agents.map(agent => ({ ...agent, currentModel: currentModel(agent) }))
+  function selectAgentModel(agent: Agent, choice: ChatModel) {
+    const session = agentSessionIds[agent.id]
+    if (live && session) {
+      void pickChatModel(session, choice)
+    } else {
+      savePreferences(agent.id, { choice })
+      setChatModels(current => ({ ...current, ['agent:' + agent.id]: choice.id }))
+    }
+  }
+
+  function renderControls(agent: Agent) {
+    const session = agentSessionIds[agent.id]
+    const turn = chatTurns['agent:' + agent.id]
+    const busy = Boolean(turn || pendingKeys['agent:' + agent.id] || isBusyLiveStatus(liveSessions[session]?.status))
+    const prefs = preferences(agent.id)
+    return <AgentControls model={currentModel(agent)} groups={modelGroups}
+      disabled={busy || Boolean(changingModel)} instructions={prefs.instructions || ''}
+      onChange={instructions => savePreferences(agent.id, { instructions })}
+      onPick={choice => selectAgentModel(agent, choice)} error={agentSettingsError}>
+      {live && session && <BackgroundTasks key={preferenceKey(agent.id) + session}
+        profile={profileForAgent(agent)} connect={async () => {
+          const gateway = ensureGateway()
+          // Agent chat already resumes its session on selection. Settings may be opened first.
+          const runtime = runtimeRef.current.get(session) || (tab === 'settings'
+            ? await getChatRuntime(gateway, session, profileForAgent(agent), 'agent:' + agent.id)
+            : undefined)
+          return runtime ? { gateway, runtime } : null
+        }} />}
+      <AgentRoutines key={preferenceKey(agent.id)} profile={profileForAgent(agent)} agentId={agent.id}
+        endpoint={live ? endpoint : null} model={currentModel(agent)} instructions={prefs.instructions}
+        active={busy ? {
+          stage: turn?.tool || turn?.stage || 'Running',
+          prompt: turn?.userMessage.blocks.map(block => block.kind === 'text' ? block.text : '').join(' ') || '',
+          stop: live && (turn?.dispatched || (!turn && liveSessions[session]?.runtime)) ? async () => {
+            const runtime = turn?.runtime || liveSessions[session]?.runtime
+            if (!runtime) return
+            const result = await ensureGateway().request<{ status?: string; interrupted?: boolean }>('session.interrupt', {
+              session_id: runtime, profile: profileForAgent(agent),
+            })
+            if (result.interrupted === false || result.status === 'not_interrupted') throw new Error(uiText('No active run found.'))
+            const current = turnsRef.current.get('agent:' + agent.id)
+            if (current && current.runtime === runtime && current.replyId === turn?.replyId) finishTurn(current, 'Stopped')
+            scheduleLiveSessionsRefresh()
+          } : undefined,
+        } : undefined} />
+    </AgentControls>
+  }
+
+  function renderLibrary(agent: Agent) {
+    const profile = profileForAgent(agent)
+    const current = agentSessionIds[agent.id]
+    const key = 'agent:' + agent.id
+    // Do not infer access to older shared-profile conversations from creation times.
+    const sessions = Object.values(agentMeta)
+      .filter(row => row.id !== current && agentProfileForSession(row.id) === profile &&
+        (profile !== AGENT_PROFILE_NAME || agentSessionOwnersRef.current[row.id] === agent.id))
+      .sort((a, b) => (b.last_active || 0) - (a.last_active || 0))
+      .map(row => row.id)
+    return <AgentLibrary key={preferenceKey(agent.id)} messages={threads[key] || []}
+      sessions={sessions} current={current} profile={profile} endpoint={live ? endpoint : null} onOpen={openAttachment} />
+  }
+
   const activeHistoryError = historyError?.id === historyId ? historyError.message : undefined
   const loadingHistory = Boolean(
     historyKey &&
@@ -4863,8 +4982,8 @@ export function Workbench() {
   const hasSidebar = tab !== 'settings'
   const sidebarVisible = hasSidebar && sidebarOpen
   const toggleSidebarLabel = tab === 'agents'
-    ? sidebarVisible ? 'Hide sidebar' : 'Show sidebar'
-    : sidebarVisible ? 'Hide chat list' : 'Show chat list'
+    ? sidebarVisible ? uiText('Hide sidebar') : uiText('Show sidebar')
+    : sidebarVisible ? uiText('Hide chat list') : uiText('Show chat list')
   const sidebarId = tab === 'agents' ? 'agents-sidebar' : 'chats-sidebar'
 
   if (!bootReady) {
@@ -4872,15 +4991,15 @@ export function Workbench() {
       return (
         <div className="command-boot" role="status">
           Hermes Desktop [Version {__APP_VERSION__}]<br />
-          {bootPhase}... {bootDetail}
+          {uiText(bootPhase)}... {uiText(bootDetail)}
         </div>
       )
     }
     return (
       <BootScreen
         wallpaper={wallpaper}
-        status={bootPhase}
-        detail={bootDetail}
+        status={uiText(bootPhase)}
+        detail={uiText(bootDetail)}
         progress={bootProgress}
         appIcon={appearance.appIcon}
       />
@@ -4918,8 +5037,8 @@ export function Workbench() {
             {tab === 'chats' ? (
               <IconButton
                 small
-                label="Search chats"
-                title="Search chats (Ctrl / ⌘ K)"
+                label={uiText("Search chats")}
+                title={uiText("Search chats (Ctrl / ⌘ K)")}
                 aria-haspopup="dialog"
                 aria-expanded={searchOpen}
                 aria-controls="chat-search-dialog"
@@ -4955,7 +5074,7 @@ export function Workbench() {
       ) : tab === 'agents' ? (
         <AgentsSidebar
           open={sidebarVisible}
-          agents={agents}
+          agents={roster}
           activity={agentActivityView}
           previews={agentPreviews}
           selectedAgentId={activeAgent.id}
@@ -4989,6 +5108,8 @@ export function Workbench() {
       >
         {tab === 'settings' ? (
           <SettingsView
+            openAgents={Boolean(settingsAgent)}
+            directory={<AgentDirectory agents={roster} initial={settingsAgent} renderControls={renderControls} />}
             pref={pref}
             resolved={resolved}
             appearance={appearance}
@@ -5018,7 +5139,7 @@ export function Workbench() {
         ) : tab === 'chats' ? (
           <ChatsView
             key={threadKey}
-            title={activeChat.title}
+            title={activeChat.id === DRAFT_ID ? uiText('New chat') : activeChat.title}
             wallpaper={wallpaper}
             project={activeChat.project ?? draftProject?.name}
             isNew={isNewChat}
@@ -5074,7 +5195,7 @@ export function Workbench() {
               <ChatView
                 key={threadKey}
                 title={activeAgent.name}
-                agent={activeAgent}
+                agent={{ ...activeAgent, currentModel: currentModel(activeAgent) }}
                 agentActivity={agentActivityView[activeAgent.id]}
                 agentChat
                 messages={messages}
@@ -5094,7 +5215,7 @@ export function Workbench() {
                 modelNote={
                   live && liveModels?.model && model !== liveModels.model ? (
                     <>
-                      This conversation uses <code>{displayModelName(model)}</code>. Server default:{' '}
+                      {uiText("This conversation uses")} <code>{displayModelName(model)}</code>{uiText(". Server default:")}{' '}
                       <code>{displayModelName(liveModels.model)}</code>.
                     </>
                   ) : undefined
@@ -5102,15 +5223,7 @@ export function Workbench() {
                 onOpenAgent={() => toggleAgentEditor(activeAgent.id)}
                 onModelChange={(id) => {
                   const group = modelGroups.find((item) => item.models.some((option) => option.id === id))
-                  if (live && agentSessionId && group) {
-                    void pickChatModel(agentSessionId, {
-                      id,
-                      provider: group.providerId,
-                      label: id,
-                    })
-                    return
-                  }
-                  setChatModels((current) => ({ ...current, [threadKey]: id }))
+                  if (group) selectAgentModel(activeAgent, { id, provider: group.providerId || group.provider })
                 }}
                 onSend={(text, replyTo, files) => sendAgent(text, replyTo, files)}
                 stopping={activeAgentTurn?.stage === 'Stopping'}
@@ -5125,6 +5238,8 @@ export function Workbench() {
               <AgentInspector
                 key={inspectedAgent.id}
                 agent={inspectedAgent}
+                controls={renderControls(inspectedAgent)}
+                library={renderLibrary(inspectedAgent)}
                 onUpdate={updateAgent}
                 onClose={closeInspector}
                 onOpenSettings={() => {
@@ -5132,6 +5247,7 @@ export function Workbench() {
                     window.clearTimeout(inspectorTimer.current)
                     inspectorTimer.current = 0
                   }
+                  setSettingsAgent(inspectedAgent.id)
                   setInspectorAgentId(null)
                   setInspectorClosing(false)
                   changeTab('settings')
@@ -5186,23 +5302,23 @@ export function Workbench() {
 
       {deleteTarget ? (
         <ConfirmDialog
-          title="Delete this chat?"
-          confirmLabel="Delete"
+          title={uiText("Delete this chat?")}
+          confirmLabel={uiText("Delete")}
           onConfirm={() => deleteChat(deleteTarget.id)}
           onCancel={() => setDeleteTarget(null)}
         >
-          {live
+          “{deleteTarget.title}” · {uiText(live
             ? localChats.current?.records.has(deleteTarget.id)
-              ? `“${deleteTarget.title}” and its history will be deleted from this PC.`
-              : `“${deleteTarget.title}” and its history will be deleted from the gateway.`
-            : `“${deleteTarget.title}” will be removed from this preview.`}
+              ? 'The chat and its history will be deleted from this PC.'
+              : 'The chat and its history will be deleted from the gateway.'
+            : 'The chat will be removed from this preview.')}
         </ConfirmDialog>
       ) : null}
 
       {deleteProjectTarget ? (
         <ConfirmDialog
-          title="Delete this project?"
-          confirmLabel="Delete project"
+          title={uiText("Delete this project?")}
+          confirmLabel={uiText("Delete project")}
           onConfirm={() => {
             const project = deleteProjectTarget
             setDeleteProjectTarget(null)
@@ -5210,16 +5326,16 @@ export function Workbench() {
           }}
           onCancel={() => setDeleteProjectTarget(null)}
         >
-          {deleteProjectTarget.location === 'cloud'
-            ? `“${deleteProjectTarget.name}”, all of its chats, project memory and the server folder “${deleteProjectTarget.path ?? `~/User_Projects/${deleteProjectTarget.name}`}” with all files will be deleted. This cannot be undone.`
-            : `“${deleteProjectTarget.name}” and all of its chats and project memory will be deleted. Files in “${deleteProjectTarget.path ?? 'the device folder'}” stay on your device.`}
+          “{deleteProjectTarget.name}” · {deleteProjectTarget.location === 'cloud'
+            ? <>{deleteProjectTarget.path ?? `~/User_Projects/${deleteProjectTarget.name}`} · {uiText('All chats, memory and files in this server folder will be permanently deleted.')}</>
+            : <>{deleteProjectTarget.path} · {uiText('All chats and project memory will be deleted. Local files will stay on this device.')}</>}
         </ConfirmDialog>
       ) : null}
 
       {modelConfirmation ? (
         <ConfirmDialog
-          title="Switch model?"
-          confirmLabel="Switch model"
+          title={uiText("Switch model?")}
+          confirmLabel={uiText("Switch model")}
           confirmVariant="primary"
           onCancel={() => setModelConfirmation(null)}
           onConfirm={() => {
@@ -5272,13 +5388,13 @@ export function Workbench() {
 
       {deleteAgentTarget ? (
         <ConfirmDialog
-          title="Delete this agent?"
-          confirmLabel="Delete"
+          title={uiText("Delete this agent?")}
+          confirmLabel={uiText("Delete")}
           onConfirm={() => deleteAgent(deleteAgentTarget.id)}
           onCancel={() => setDeleteAgentTarget(null)}
         >
-          “{deleteAgentTarget.name}” and this preview's local conversation will
-          be removed. Hide the agent instead to keep it around.
+          {live && <p>{uiText('Routines stay on the server. Pause or delete them before removing this agent.')}</p>}
+          “{deleteAgentTarget.name}{uiText("” and this preview's local conversation will\n          be removed. Hide the agent instead to keep it around.")}
         </ConfirmDialog>
       ) : null}
     </div>

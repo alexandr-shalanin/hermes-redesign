@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { MessageSquare, Search, SquarePen, TextQuote, X } from 'lucide-react'
 import { IconButton } from '../ui/IconButton'
@@ -38,7 +39,7 @@ export function ChatSearchDialog({ chats, prompts, onSelectChat, onSelectPrompt,
   const groups: { label: string; icon: typeof Search; items: SearchResult[] }[] = [
     {
       label: 'Quick actions', icon: SquarePen,
-      items: scope === 'All' && matches('New chat') ? [{ id: 'new', title: 'New chat', run: onNewChat }] : [],
+      items: scope === 'All' && matches(uiText('New chat')) ? [{ id: 'new', title: uiText('New chat'), run: onNewChat }] : [],
     },
     {
       label: 'Chats', icon: MessageSquare,
@@ -74,7 +75,7 @@ export function ChatSearchDialog({ chats, prompts, onSelectChat, onSelectPrompt,
       id="chat-search-dialog"
       ref={dialogRef}
       className="chats-search-dialog"
-      aria-label="Search chats and prompts"
+      aria-label={uiText("Search chats and prompts")}
       onCancel={(event) => {
         event.preventDefault()
         onClose()
@@ -90,13 +91,13 @@ export function ChatSearchDialog({ chats, prompts, onSelectChat, onSelectPrompt,
             id="chat-search-input"
             ref={inputRef}
             role="combobox"
-            aria-label="Search chats and prompts"
+            aria-label={uiText("Search chats and prompts")}
             aria-autocomplete="list"
             aria-expanded="true"
             aria-controls="chat-search-results"
             aria-activedescendant={active ? `search-result-${active.id}` : undefined}
             autoComplete="off"
-            placeholder={scope === 'Prompts' ? 'Search prompts in this chat' : 'Search chats…'}
+            placeholder={scope === 'Prompts' ? uiText('Search prompts in this chat') : uiText('Search chats…')}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value)
@@ -117,12 +118,12 @@ export function ChatSearchDialog({ chats, prompts, onSelectChat, onSelectPrompt,
               }
             }}
           />
-          <IconButton small label="Close search" title="Close search" onClick={onClose}><X size={17} strokeWidth={1.6} /></IconButton>
+          <IconButton small label={uiText("Close search")} title={uiText("Close search")} onClick={onClose}><X size={17} strokeWidth={1.6} /></IconButton>
         </div>
-        <div id="chat-search-results" className="chats-search-results" role="listbox" aria-label="Search results">
+        <div id="chat-search-results" className="chats-search-results" role="listbox" aria-label={uiText("Search results")}>
           {groups.map(({ label, icon: Icon, items }) => items.length ? (
-            <div className="chats-search-group" role="group" aria-label={label} key={label}>
-              <div className="chats-search-group-label" aria-hidden="true">{label}</div>
+            <div className="chats-search-group" role="group" aria-label={uiText(label)} key={label}>
+              <div className="chats-search-group-label" aria-hidden="true">{uiText(label)}</div>
               {items.map((result) => (
                 <div
                   key={result.id}
@@ -139,9 +140,9 @@ export function ChatSearchDialog({ chats, prompts, onSelectChat, onSelectPrompt,
               ))}
             </div>
           ) : null)}
-          {!results.length ? <p className="chats-search-empty" role="status">No matching {scope === 'All' ? 'results' : scope.toLowerCase()}.</p> : null}
+          {!results.length ? <p className="chats-search-empty" role="status">{uiText("No matching")} {uiText(scope === 'All' ? 'results' : scope.toLowerCase())}.</p> : null}
         </div>
-        <div className="chats-search-scopes" role="group" aria-label="Search in">
+        <div className="chats-search-scopes" role="group" aria-label={uiText("Search in")}>
           {scopes.map((item) => (
             <button type="button" key={item} aria-pressed={scope === item} onClick={() => {
               setScope(item)
@@ -149,7 +150,7 @@ export function ChatSearchDialog({ chats, prompts, onSelectChat, onSelectPrompt,
               document.getElementById('chat-search-results')?.scrollTo(0, 0)
               inputRef.current?.focus()
             }}>
-              {item}
+              {uiText(item)}
             </button>
           ))}
         </div>

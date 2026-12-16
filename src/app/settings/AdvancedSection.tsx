@@ -1,3 +1,4 @@
+import { uiText } from '../../lib/language'
 import { useEffect, useState } from 'react'
 import { FileCode2, RefreshCw, Save } from 'lucide-react'
 import { Button } from '../../ui/Button'
@@ -56,8 +57,8 @@ export function AdvancedSection({ endpoint }: AdvancedSectionProps) {
 
   return (
     <SettingsCard
-      title="Advanced config"
-      description="The server's config.yaml. Use this for settings the cards above do not cover."
+      title={uiText("Advanced config")}
+      description={uiText("The server's config.yaml. Use this for settings the cards above do not cover.")}
       actions={
         <div className="settings-card-actions">
           <Button
@@ -74,7 +75,7 @@ export function AdvancedSection({ endpoint }: AdvancedSectionProps) {
               raw.reload()
             }}
           >
-            Reload
+            {uiText("Reload")}
           </Button>
           <Button
             size="sm"
@@ -83,12 +84,12 @@ export function AdvancedSection({ endpoint }: AdvancedSectionProps) {
             disabled={saving || !dirty}
             onClick={() => setConfirm(true)}
           >
-            {saving ? 'Saving…' : 'Save YAML'}
+            {saving ? uiText('Saving…') : uiText('Save YAML')}
           </Button>
         </div>
       }
     >
-      {raw.loading && !raw.data ? <SettingsLoading label="Reading config.yaml…" /> : null}
+      {raw.loading && !raw.data ? <SettingsLoading label={uiText("Reading config.yaml…")} /> : null}
       {raw.error ? <SettingsError message={raw.error} onRetry={raw.reload} /> : null}
 
       {raw.data ? (
@@ -96,7 +97,7 @@ export function AdvancedSection({ endpoint }: AdvancedSectionProps) {
           <div className="settings-status-line">
             <FileCode2 size={14} strokeWidth={1.5} />
             <code className="settings-path">{raw.data.path || 'config.yaml'}</code>
-            {dirty ? <span className="settings-dirty">unsaved changes</span> : null}
+            {dirty ? <span className="settings-dirty">{uiText("unsaved changes")}</span> : null}
           </div>
           <TextArea
             className="settings-yaml"
@@ -110,8 +111,7 @@ export function AdvancedSection({ endpoint }: AdvancedSectionProps) {
             }}
           />
           <p className="settings-note">
-            Saving replaces the whole file. Hermes validates that it is a YAML mapping;
-            invalid YAML is rejected and the file is left untouched.
+            {uiText("Saving replaces the whole file. Hermes validates that it is a YAML mapping;\r\n            invalid YAML is rejected and the file is left untouched.")}
           </p>
           {notice ? <SettingsNotice tone="ok">{notice}</SettingsNotice> : null}
           {error ? <SettingsNotice tone="error">{error}</SettingsNotice> : null}
@@ -120,15 +120,13 @@ export function AdvancedSection({ endpoint }: AdvancedSectionProps) {
 
       {confirm ? (
         <ConfirmDialog
-          title="Save config.yaml?"
-          confirmLabel="Save file"
+          title={uiText("Save config.yaml?")}
+          confirmLabel={uiText("Save file")}
           confirmVariant="primary"
           onCancel={() => setConfirm(false)}
           onConfirm={() => void save()}
         >
-          This replaces the server's config file. A malformed mapping is rejected, but a
-          valid-looking change can still break a running setup. Hermes applies it to new
-          sessions.
+          {uiText("This replaces the server's config file. A malformed mapping is rejected, but a\r\n          valid-looking change can still break a running setup. Hermes applies it to new\r\n          sessions.")}
         </ConfirmDialog>
       ) : null}
     </SettingsCard>

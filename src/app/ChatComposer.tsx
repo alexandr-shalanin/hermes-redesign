@@ -1,5 +1,8 @@
+import { uiText } from '../lib/language'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUp, Check, ChevronDown, Loader2, Paperclip, Phone, Reply, Square, Workflow, X } from 'lucide-react'
+import { sensitive } from '../lib/vault'
+import { VaultOffer } from './settings/Vault'
 import { AttachmentChips } from './FileAttachment'
 import { ORCHESTRATOR_PROVIDER } from './data'
 import type { ChatAttachment, ChatModel, MessageQuote, ModelGroup, ModelOption } from './data'
@@ -133,31 +136,31 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
         <button
           type="button"
           className={`model-pill chats-orchestrator${orchestrating ? ' is-selected' : ''}`}
-          aria-label={orchestrating ? 'Orchestrator active' : 'Orchestrator'}
+          aria-label={orchestrating ? uiText('Orchestrator active') : uiText('Orchestrator')}
           aria-expanded={orchestratorView && !disabled}
-          title="Orchestrator"
+          title={uiText("Orchestrator")}
           disabled={disabled}
           onClick={(event) => toggle('orchestrator', event.currentTarget)}
         >
           <Workflow size={15} strokeWidth={1.6} />
-          <span>Orchestrator</span>
+          <span>{uiText("Orchestrator")}</span>
         </button>
       ) : null}
       {view && !disabled ? (
         <div
           className={`glass menu chats-model-menu${closing ? ' is-closing' : ''}`}
           role="group"
-          aria-label={orchestratorView ? 'Orchestrator presets' : 'Models'}
+          aria-label={orchestratorView ? uiText('Orchestrator presets') : uiText('Models')}
         >
           {orchestratorView ? (
-            <p className="chats-model-description">Several models propose answers. A final model combines their findings.</p>
+            <p className="chats-model-description">{uiText("Several models propose answers. A final model combines their findings.")}</p>
           ) : null}
           {catalog.length ? <input
             key={view}
             type="search"
             className="field field-sm"
-            placeholder={orchestratorView ? 'Search presets' : 'Search models'}
-            aria-label={orchestratorView ? 'Search presets' : 'Search models'}
+            placeholder={orchestratorView ? uiText('Search presets') : uiText('Search models')}
+            aria-label={orchestratorView ? uiText('Search presets') : uiText('Search models')}
             value={query}
             autoFocus
             onChange={(event) => setQuery(event.target.value)}
@@ -198,13 +201,13 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
               <p className="chats-model-empty">
                 {!catalog.length
                   ? 'Configure a Mixture of Agents preset on your gateway to use this mode.'
-                  : orchestratorView ? 'No matching presets.' : 'No matching models.'}
+                  : orchestratorView ? uiText('No matching presets.') : uiText('No matching models.')}
               </p>
             ) : null}
           </div>
           {orchestratorView && onRefresh ? (
             <button type="button" className="chats-refresh-models" disabled={refreshing} onClick={onRefresh}>
-              {refreshing ? 'Refreshing…' : 'Refresh presets'}
+              {refreshing ? uiText('Refreshing…') : uiText('Refresh presets')}
             </button>
           ) : null}
         </div>
@@ -368,7 +371,12 @@ export function ChatComposer({
   const canSteer = pending && !blocked && !stopping && Boolean(onSteer) && !changingModel
     && !steering && Boolean(value.trim()) && attachments.length === 0
 
-  async function send() {
+  const [offer, setOffer] = useState(false)
+  async function send(confirmed = false) {
+    if (!confirmed && sensitive(value)) {
+      setOffer(true)
+      return
+    }
     if (pending) {
       if (!canSteer || !onSteer) return
       const text = value.trim()
@@ -425,6 +433,9 @@ export function ChatComposer({
         }
       }}
     >
+      {offer && <VaultOffer text={value} onCancel={() => setOffer(false)}
+        onSend={() => { setOffer(false); void send(true) }}
+        onSaved={() => { setOffer(false); onChange('') }} />}
       {replyTo ? (
         <div className="chats-reply-draft">
           <Reply size={14} strokeWidth={1.6} aria-hidden="true" />
@@ -434,8 +445,8 @@ export function ChatComposer({
           <button
             type="button"
             className="chats-reply-draft-close"
-            aria-label="Cancel reply"
-            title="Cancel reply"
+            aria-label={uiText("Cancel reply")}
+            title={uiText("Cancel reply")}
             onClick={onCancelReply}
           >
             <X size={13} strokeWidth={1.7} />
@@ -454,10 +465,10 @@ export function ChatComposer({
       ) : null}
       {commandMode && helpOpen && (
         <div className="command-help" role="status">
-          <div>ENTER        Send message</div>
-          <div>SHIFT+ENTER  Insert line break</div>
-          <div>F3           Recall last request into an empty prompt</div>
-          <div>F1           Toggle this help</div>
+          <div>{uiText("ENTER        Send message")}</div>
+          <div>{uiText("SHIFT+ENTER  Insert line break")}</div>
+          <div>{uiText("F3           Recall last request into an empty prompt")}</div>
+          <div>{uiText("F1           Toggle this help")}</div>
         </div>
       )}
       {commandMode && <span className="command-prompt" aria-hidden="true">{'C:\\Hermes>'}</span>}
@@ -467,8 +478,8 @@ export function ChatComposer({
         rows={1}
         value={value}
         autoFocus={autoFocus}
-        aria-label="Message"
-        placeholder={commandMode ? '_' : replyTo ? 'Reply…' : pending ? chatMode === 'text' ? 'Add a message and restart the reply…' : 'Message the agent mid-task…' : 'Ask anything…'}
+        aria-label={uiText("Message")}
+        placeholder={commandMode ? '_' : replyTo ? uiText('Reply…') : pending ? onStop ? uiText('Send a new message to interrupt…') : uiText('Message the agent mid-task…') : uiText('Ask anything…')}
         onChange={(event) => changeInput(event.target.value)}
         onBlur={stopInputActivity}
         onKeyDown={(event) => {
@@ -513,8 +524,8 @@ export function ChatComposer({
           <button
             type="button"
             className="chats-compose-icon"
-            aria-label="Attach files"
-            title={pending ? 'Attachments can be sent after the current reply finishes' : 'Attach files'}
+            aria-label={uiText("Attach files")}
+            title={pending ? uiText('Attachments can be sent after the current reply finishes') : uiText('Attach files')}
             disabled={pending}
             onClick={() => fileRef.current?.click()}
           >
@@ -536,10 +547,10 @@ export function ChatComposer({
         {commandMode && (
           <>
             <button type="button" className="command-key" aria-expanded={helpOpen} onClick={toggleHelp}>
-              F1<span> Help</span>
+              F1<span> {uiText("Help")}</span>
             </button>
-            <button type="button" className="command-key" title="Recall last request" disabled={!canRecall} onClick={recall}>
-              F3<span> Recall</span>
+            <button type="button" className="command-key" title={uiText("Recall last request")} disabled={!canRecall} onClick={recall}>
+              F3<span> {uiText("Recall")}</span>
             </button>
           </>
         )}
@@ -562,13 +573,8 @@ export function ChatComposer({
         <button
           type="button"
           className="send-btn"
-          aria-label={pending ? chatMode === 'text' ? 'Restart with follow-up' : 'Send follow-up to running agent' : 'Send message'}
-          title={
-            pending
-              ? attachments.length
-                ? 'Attachments can be sent after the current reply finishes'
-                : chatMode === 'text' ? 'Restart with follow-up' : 'Send to the running agent without stopping it'
-              : 'Send message'
+          aria-label={uiText(pending && onStop ? 'Interrupt and send' : pending ? 'Send follow-up to running agent' : 'Send message')}
+          title={uiText(pending && onStop ? 'Interrupt and send' : pending ? 'Send to the running agent without stopping it' : 'Send message')
           }
           disabled={pending ? !canSteer : !canSend}
           onClick={() => void send()}

@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, Folder, FolderPlus, X } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -207,17 +208,17 @@ export function ProjectCreateDialog({ onClose, onCreate }: ProjectCreateDialogPr
         }}
       >
         <div className="modal-head project-create-head">
-          <h2 className="t-h3" id="create-project-title">New project</h2>
-          <button type="button" className="head-circle" aria-label="Close" onClick={requestClose}>
+          <h2 className="t-h3" id="create-project-title">{uiText("New project")}</h2>
+          <button type="button" className="head-circle" aria-label={uiText("Close")} onClick={requestClose}>
             <X size={16} strokeWidth={1.5} />
           </button>
         </div>
         <div className="modal-body">
           <div className="project-create-field">
-            <span>Where</span>
+            <span>{uiText("Where")}</span>
             <Segmented
               full
-              label="Project location"
+              label={uiText("Project location")}
               value={location}
               onChange={setLocation}
               options={[
@@ -228,10 +229,10 @@ export function ProjectCreateDialog({ onClose, onCreate }: ProjectCreateDialogPr
           </div>
           {location === 'device' ? (
             <div className="project-create-field">
-              <span>Runs on</span>
+              <span>{uiText("Runs on")}</span>
               <Segmented
                 full
-                label="Project runtime"
+                label={uiText("Project runtime")}
                 value={runtime}
                 onChange={setRuntime}
                 options={[
@@ -240,44 +241,42 @@ export function ProjectCreateDialog({ onClose, onCreate }: ProjectCreateDialogPr
                 ]}
               />
               <span className="field-hint project-create-note">
-                Mac routes terminal and file tools to the Mac over SSH; chats and memory stay on the server.
+                {uiText("Mac routes terminal and file tools to the Mac over SSH; chats and memory stay on the server.")}
               </span>
             </div>
           ) : null}
           <label className="project-create-field">
-            <span>Name</span>
+            <span>{uiText("Name")}</span>
             <input
               className="field"
               value={name}
               autoFocus
               required
-              placeholder="Project name"
+              placeholder={uiText("Project name")}
               onChange={(event) => setName(event.target.value)}
             />
           </label>
           {location === 'cloud' ? (
             <p className="field-hint project-create-note">
-              Creates <code>~/User_Projects/{trimmed || '<name>'}</code> on the Hermes
-              server. Chats and tools run on the server. If that folder already
-              exists, the project is not created.
+              {uiText("Creates")} <code>~/User_Projects/{trimmed || '<name>'}</code> {uiText("on the Hermes\r\n              server. Chats and tools run on the server. If that folder already\r\n              exists, the project is not created.")}
             </p>
           ) : (
             <div className="project-create-field">
-              <span>Folder</span>
+              <span>{uiText("Folder")}</span>
               <div className="project-folder-path">
                 <input
                   className="field"
                   value={path}
                   placeholder="C:\work\app"
                   spellCheck={false}
-                  aria-label="Project folder"
+                  aria-label={uiText("Project folder")}
                   onChange={(event) => {
                     setPathDirty(true)
                     setPath(event.target.value)
                   }}
                 />
                 <button type="button" className="project-folder-browse" onClick={() => void browse()}>
-                  Choose
+                  {uiText("Choose")}
                 </button>
               </div>
               {current ? (
@@ -285,13 +284,13 @@ export function ProjectCreateDialog({ onClose, onCreate }: ProjectCreateDialogPr
                   <div className="project-folder-bar">
                     <button type="button" onClick={goUp} disabled={stack.length < 2}>
                       <ChevronLeft size={14} strokeWidth={1.7} />
-                      Back
+                      {uiText("Back")}
                     </button>
                     <span title={stack.map((entry) => entry.name).join('\\')}>{current.name}</span>
                   </div>
-                  <ul className="project-folder-list" aria-label="Folders">
-                    {listing ? <li className="project-folder-empty">Opening…</li> : null}
-                    {!listing && !folders.length ? <li className="project-folder-empty">No folders inside</li> : null}
+                  <ul className="project-folder-list" aria-label={uiText("Folders")}>
+                    {listing ? <li className="project-folder-empty">{uiText("Opening…")}</li> : null}
+                    {!listing && !folders.length ? <li className="project-folder-empty">{uiText("No folders inside")}</li> : null}
                     {folders.map((entry) => (
                       <li key={entry.name}>
                         <button type="button" onClick={() => openFolder(entry)}>
@@ -305,8 +304,8 @@ export function ProjectCreateDialog({ onClose, onCreate }: ProjectCreateDialogPr
                     <input
                       className="field"
                       value={newFolder}
-                      placeholder="New folder"
-                      aria-label="New folder name"
+                      placeholder={uiText("New folder")}
+                      aria-label={uiText("New folder name")}
                       onChange={(event) => setNewFolder(event.target.value)}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') {
@@ -317,25 +316,24 @@ export function ProjectCreateDialog({ onClose, onCreate }: ProjectCreateDialogPr
                     />
                     <button type="button" onClick={() => void createFolder()} disabled={creatingFolder || !newFolder.trim()}>
                       <FolderPlus size={14} strokeWidth={1.7} />
-                      {creatingFolder ? 'Creating…' : 'Create'}
+                      {creatingFolder ? 'Creating…' : uiText('Create')}
                     </button>
                   </div>
                 </div>
               ) : (
-                <span className="field-hint">Choose a folder, open one inside it, or create a new folder there. Edit the path if it should include the drive.</span>
+                <span className="field-hint">{uiText("Choose a folder, open one inside it, or create a new folder there. Edit the path if it should include the drive.")}</span>
               )}
               <span className="field-hint project-create-note">
-                A path on your Mac works as a logical project key: chats and memory live on the
-                server, your files stay on the Mac. File tools need a mounted/synced copy.
+                {uiText("A path on your Mac works as a logical project key: chats and memory live on the\r\n                server, your files stay on the Mac. File tools need a mounted/synced copy.")}
               </span>
             </div>
           )}
           {error ? <p className="project-create-error" role="alert">{error}</p> : null}
         </div>
         <div className="modal-foot">
-          <Button size="sm" variant="ghost" onClick={requestClose} disabled={submitting}>Cancel</Button>
+          <Button size="sm" variant="ghost" onClick={requestClose} disabled={submitting}>{uiText("Cancel")}</Button>
           <Button size="sm" type="submit" disabled={!trimmed || !deviceReady || submitting}>
-            {submitting ? 'Creating…' : 'Create'}
+            {submitting ? 'Creating…' : uiText('Create')}
           </Button>
         </div>
       </form>

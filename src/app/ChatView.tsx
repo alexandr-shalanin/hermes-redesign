@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
@@ -14,6 +15,7 @@ import { CommandIntro, previousRequest } from './CommandIntro'
 import { ChatComposer } from './ChatComposer'
 import { AttachmentChips } from './FileAttachment'
 import { composerPayload } from './attachments'
+import { ModelMark } from './ModelMark'
 import { AgentAvatar } from './AgentAvatar'
 import { CallSummary } from './CallSummary'
 import { AGENT_STATUS, isWorking } from './agentStatus'
@@ -291,6 +293,7 @@ export function ChatView({
         >
           <AgentAvatar agent={agent} size={20} />
           <span className="chat-pill-name">{title}</span>
+          <ModelMark model={agent.currentModel} />
           <ChevronRight
             className="chat-pill-chevron"
             size={16}
@@ -334,7 +337,7 @@ export function ChatView({
                       <AgentAvatar agent={agent} size={132} />
                     ) : null}
                   </span>
-                  <h2>No messages yet</h2>
+                  <h2>{uiText("No messages yet")}</h2>
                 </div>
               ) : null}
 
@@ -347,7 +350,7 @@ export function ChatView({
                 role="status"
               >
                 <AgentAvatar agent={agent} activity={liveActivity} size={32} />
-                <span className="agent-task-label">{AGENT_STATUS[liveActivity.status].label}</span>
+                <span className="agent-task-label">{uiText(AGENT_STATUS[liveActivity.status].label)}</span>
               </div>
             ) : (
               <Streaming />
