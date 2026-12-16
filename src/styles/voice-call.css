@@ -298,3 +298,37 @@
     animation: none;
   }
 }
+
+.voice-call-meter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  margin-top: 2px;
+}
+
+.voice-call-meter span {
+  width: 4px;
+  height: 26px;
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--text-1) 72%, transparent);
+  transform-origin: center;
+  transition: transform 80ms linear;
+}
+
+.voice-call-avatar.is-hearing::before {
+  border-color: color-mix(in srgb, var(--text-1) 40%, transparent);
+}
+
+.voice-call-avatar.is-hearing .voice-call-avatar-glow {
+  opacity: 0.95;
+}
+
+.voice-call-hint {
+  max-width: 50ch;
+  margin: 2px 0 0;
+  color: var(--text-3);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { Mic, MicOff, PhoneOff, RotateCcw } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
 import { AGENT_STATUS, isWorking } from './agentStatus'
@@ -17,6 +18,8 @@ interface VoiceCallProps {
   onSubmitUtterance: (text: string) => Promise<string>
   onClose: () => void
 }
+
+const METER_WEIGHTS = [0.35, 0.62, 0.9, 0.55, 0.78, 1, 0.7, 0.48, 0.82, 0.6, 0.4, 0.28]
 
 function formatCallDuration(ms: number) {
   const seconds = Math.max(0, Math.floor(ms / 1000))
@@ -46,11 +49,15 @@ export function VoiceCall({
   const [error, setError] = useState('')
   const [userText, setUserText] = useState('')
   const [agentText, setAgentText] = useState('')
+  const [level, setLevel] = useState(0)
+  const [hearing, setHearing] = useState(false)
+  const [micSilent, setMicSilent] = useState(false)
   const [startedAt] = useState(() => Date.now())
   const [now, setNow] = useState(() => Date.now())
 
   const generationRef = useRef(0)
   const abortTranscribeRef = useRef<AbortController | null>(null)
+  const resumeAudioRef = useRef<(() => void) | null>(null)
   const transcribeRef = useRef(transcribe)
   const submitRef = useRef(onSubmitUtterance)
   transcribeRef.current = transcribe
@@ -76,7 +83,7 @@ export function VoiceCall({
     const generation = generationRef.current
     const requestTranscription = transcribeRef.current
     if (!requestTranscription) {
-      setError('Voice calls need a connected Hermes gateway.')
+      setError('Voice calls need a connected Hermes gateway with speech transcription.')
       setPhase('error')
       return
     }
@@ -133,10 +140,16 @@ export function VoiceCall({
     let audioContext: AudioContext | null = null
     let source: MediaStreamAudioSourceNode | null = null
     let recorder: MediaRecorder | null = null
-    let chunks: Blob[] = []
     let timer = 0
     let finishing = false
     let speechDetected = false
+    let preRollChunks: Blob[] = []
+    let speechChunks: Blob[] = []
+    let recorderType = 'audio/webm'
+
+    setLevel(0)
+    setHearing(false)
+    setMicSilent(false)
 
     const release = () => {
       window.clearInterval(timer)
@@ -146,6 +159,7 @@ export function VoiceCall({
       }
       source?.disconnect()
       source = null
+      resumeAudioRef.current = null
       if (audioContext) {
         const current = audioContext
         audioContext = null
@@ -158,9 +172,14 @@ export function VoiceCall({
         stream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         })
-      } catch {
+      } catch (failure) {
         if (!cancelled) {
-          setError('Microphone access was denied. Allow microphone access for Hermes and try again.')
+          const name = failure instanceof DOMException ? failure.name : ''
+          setError(
+            name === 'NotAllowedError' || name === 'SecurityError'
+              ? 'Microphone access was denied. Allow microphone access for Hermes in macOS System Settings → Privacy & Security → Microphone, then try again.'
+              : 'Could not open the microphone. Check that one is connected and try again.',
+          )
           setPhase('error')
         }
         return
@@ -177,28 +196,37 @@ export function VoiceCall({
         return
       }
       try {
-        audioContext = new AudioContextCtor()
-        if (audioContext.state === 'suspended') await audioContext.resume().catch(() => undefined)
+        const context = new AudioContextCtor()
+        audioContext = context
+        resumeAudioRef.current = () => {
+          if (context.state === 'suspended') void context.resume().catch(() => undefined)
+        }
+        if (context.state === 'suspended') await context.resume().catch(() => undefined)
       } catch {
         release()
         setError('Could not start audio analysis.')
         setPhase('error')
         return
       }
-      if (cancelled) {
+      if (cancelled || !audioContext || !stream) {
         release()
         return
       }
       source = audioContext.createMediaStreamSource(stream)
       const analyser = audioContext.createAnalyser()
-      analyser.fftSize = 1024
+      analyser.fftSize = 2048
       analyser.smoothingTimeConstant = 0.2
       source.connect(analyser)
       const samples = new Float32Array(analyser.fftSize)
       const ambient: number[] = []
-      let threshold = 0.028
+      let threshold = 0.006
+      let smoothedLevel = 0
+      let maxRms = 0
       let speechStartedAt = 0
       let silenceAt = 0
+      let lastMeterAt = 0
+      let openedAt = performance.now()
+      let lastMeterValue = -1
 
       const startRecorder = () => {
         if (!stream || recorder) return
@@ -211,18 +239,26 @@ export function VoiceCall({
           setPhase('error')
           return
         }
-        chunks = []
         recorder = next
+        recorderType = next.mimeType || 'audio/webm'
         next.ondataavailable = ({ data }) => {
-          if (data.size) chunks.push(data)
+          if (!data.size) return
+          if (speechDetected) {
+            speechChunks.push(data)
+          } else {
+            preRollChunks.push(data)
+            if (preRollChunks.length > 7) preRollChunks.shift()
+          }
         }
         next.onstop = () => {
           if (cancelled) return
           release()
-          const blob = new Blob(chunks, {
-            type: next.mimeType || chunks[0]?.type || 'audio/webm',
+          setHearing(false)
+          const blob = new Blob(speechChunks, {
+            type: recorderType || speechChunks[0]?.type || 'audio/webm',
           })
-          chunks = []
+          speechChunks = []
+          preRollChunks = []
           if (!speechDetected || blob.size < 256) {
             setPhase('listening')
             return
@@ -230,7 +266,7 @@ export function VoiceCall({
           void processBlob(blob)
         }
         try {
-          next.start()
+          next.start(200)
         } catch {
           release()
           setError('Could not start recording audio.')
@@ -238,10 +274,12 @@ export function VoiceCall({
         }
       }
 
-      const finishSpeech = () => {
+      const finishSpeech = (submit: boolean) => {
         if (finishing) return
         finishing = true
         window.clearInterval(timer)
+        setHearing(false)
+        if (!submit) speechDetected = false
         if (recorder && recorder.state !== 'inactive') {
           try {
             recorder.stop()
@@ -255,34 +293,62 @@ export function VoiceCall({
         }
       }
 
+      startRecorder()
+      if (!recorder) return
+
+      openedAt = performance.now()
       timer = window.setInterval(() => {
         if (cancelled || finishing) return
         analyser.getFloatTimeDomainData(samples)
         let sum = 0
+        let peak = 0
         for (let index = 0; index < samples.length; index += 1) {
-          sum += samples[index] * samples[index]
+          const value = samples[index]
+          sum += value * value
+          const absolute = Math.abs(value)
+          if (absolute > peak) peak = absolute
         }
         const rms = Math.sqrt(sum / samples.length)
+        if (rms > maxRms) maxRms = rms
+        smoothedLevel = smoothedLevel * 0.55 + rms * 0.45
+        const meterValue = Math.min(1, Math.round((smoothedLevel / 0.11) * 20) / 20)
         const stamp = performance.now()
-        if (!speechDetected && ambient.length < 10) {
+        if (stamp - lastMeterAt > 80 && meterValue !== lastMeterValue) {
+          lastMeterAt = stamp
+          lastMeterValue = meterValue
+          setLevel(meterValue)
+        }
+        if (stamp - openedAt > 2500) {
+          setMicSilent((current) => {
+            const silent = maxRms < 0.0015
+            return current === silent ? current : silent
+          })
+        }
+        if (!speechDetected && ambient.length < 8) {
           ambient.push(rms)
           const average = ambient.reduce((total, value) => total + value, 0) / ambient.length
-          threshold = Math.max(0.018, Math.min(0.055, average * 3.2))
+          threshold = Math.max(0.0035, Math.min(0.045, average * 2.2 + 0.003))
           return
         }
-        if (rms > threshold) {
+        if (!speechDetected && rms > 0.0012) {
+          setMicSilent(false)
+        }
+        const speaking = rms > threshold || (rms > threshold * 0.55 && peak > threshold * 3)
+        if (speaking) {
           if (!speechDetected) {
             speechDetected = true
             speechStartedAt = stamp
-            startRecorder()
+            speechChunks = [...preRollChunks]
+            setHearing(true)
           }
           silenceAt = 0
         } else if (speechDetected) {
           if (!silenceAt) silenceAt = stamp
-          if (stamp - silenceAt > 900) finishSpeech()
+          const silenceLimit = 850
+          if (stamp - silenceAt > silenceLimit) finishSpeech(true)
         }
-        if (speechDetected && stamp - speechStartedAt > 30_000) finishSpeech()
-      }, 70)
+        if (speechDetected && stamp - speechStartedAt > 30_000) finishSpeech(true)
+      }, 60)
     }
 
     void begin()
@@ -291,6 +357,8 @@ export function VoiceCall({
       cancelled = true
       finishing = true
       window.clearInterval(timer)
+      setHearing(false)
+      setLevel(0)
       if (recorder) {
         recorder.onstop = null
         if (recorder.state !== 'inactive') {
@@ -338,7 +406,9 @@ export function VoiceCall({
           ? { status: 'thinking' }
           : muted
             ? { status: 'idle' }
-            : { status: 'listening' }
+            : level > 0.2
+              ? { status: 'listening' }
+              : { status: 'idle' }
 
   const statusLabel = phase === 'waiting'
     ? AGENT_STATUS[callActivity.status].label
@@ -352,7 +422,9 @@ export function VoiceCall({
             ? 'Speaking…'
             : muted
               ? 'Microphone muted'
-              : 'Listening…'
+              : hearing
+                ? 'Hearing you…'
+                : 'Listening…'
 
   return (
     <div
@@ -361,7 +433,12 @@ export function VoiceCall({
       aria-modal="true"
       aria-label={`Voice call with ${agent.name}`}
       data-phase={phase}
-      style={{ '--call-agent-color': agent.mascot.color } as React.CSSProperties}
+      data-hearing={hearing || undefined}
+      style={{
+        '--call-agent-color': agent.mascot.color,
+        '--voice-level': level,
+      } as CSSProperties}
+      onPointerDown={() => resumeAudioRef.current?.()}
     >
       <div className="voice-call-top">
         <span className="voice-call-duration tnum">{formatCallDuration(now - startedAt)}</span>
@@ -369,12 +446,30 @@ export function VoiceCall({
       </div>
 
       <div className="voice-call-stage">
-        <div className={`voice-call-avatar is-${callActivity.status}`}>
+        <div className={`voice-call-avatar is-${callActivity.status}${hearing ? ' is-hearing' : ''}`}>
           <span className="voice-call-avatar-glow" aria-hidden="true" />
           <AgentAvatar agent={agent} activity={callActivity} size={224} />
         </div>
         <h1 className="voice-call-name">{agent.name}</h1>
         <p className="voice-call-status" role="status" aria-live="polite">{statusLabel}</p>
+
+        {phase === 'listening' && !muted ? (
+          <div className="voice-call-meter" aria-hidden="true">
+            {METER_WEIGHTS.map((weight, index) => (
+              <span
+                key={index}
+                style={{ transform: `scaleY(${Math.max(0.14, Math.min(1, level * weight * 1.9))})` }}
+              />
+            ))}
+          </div>
+        ) : null}
+
+        {phase === 'listening' && !muted && micSilent ? (
+          <p className="voice-call-hint">
+            No microphone signal detected. Check macOS microphone permission for Hermes, then tap here to retry.
+          </p>
+        ) : null}
+
         {error ? <p className="voice-call-error" role="alert">{error}</p> : null}
         {phase === 'error' ? (
           <button
