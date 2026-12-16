@@ -1191,26 +1191,117 @@ export function Workbench() {
     window.clearTimeout(turn.timer)
     const chatId = turn.chatId
     const key = turn.threadKey
-    const blocks: MessageBlock[] = []
-    if (turn.segments.length) {
+    const receivedAt = performance.now()
+    const replyTime = nowTime()
+    const run = { status, durationMs: receivedAt - turn.startedAt }
+    const errorOnly = Boolean(options.error && !turn.text && !turn.tools.length)
+    const replies: ChatMessage[] = []
+
+    const appendAssistant = (
+      id: string,
+      blocks: MessageBlock[],
+      error = false,
+    ) => {
+      const message: ChatMessage = {
+        id,
+        receivedAt,
+        role: 'assistant',
+        time: replyTime,
+        blocks,
+        ...(error ? { error: true } : {}),
+      }
+      replies.push(message)
+      return message
+    }
+
+    if (key.startsWith('agent:') && turn.segments.length) {
+      let index = 0
       for (const segment of turn.segments) {
+        if (segment.kind === 'user') {
+          replies.push(segment.message)
+          continue
+        }
+        if (segment.kind === 'activity') continue
+        if (segment.kind === 'text' && !segment.text.trim()) continue
+        appendAssistant(
+          `${turn.userMessage.id}-reply-${index++}`,
+          segment.kind === 'text'
+            ? [{ kind: 'text', text: segment.text }]
+            : [{ kind: 'code', language: segment.language, code: segment.code }],
+        )
+      }
+      if (options.error) {
+        appendAssistant(
+          `${turn.userMessage.id}-reply-error`,
+          [{ kind: 'text', text: options.error }],
+          errorOnly,
+        )
+      }
+      if (!replies.some((message) => message.role === 'assistant')) {
+        const toolBlocks = turn.segments.flatMap((segment) =>
+          segment.kind === 'activity' ? segment.tools : [],
+        )
+        if (toolBlocks.length) appendAssistant(`${turn.userMessage.id}-reply-0`, toolBlocks)
+      }
+    } else if (turn.segments.length) {
+      let blocks: MessageBlock[] = []
+      let index = 0
+      const flushAssistant = () => {
+        if (!blocks.length) return
+        const id = index === 0 ? turn.replyId : `${turn.replyId}-${index}`
+        index += 1
+        appendAssistant(id, blocks)
+        blocks = []
+      }
+      for (const segment of turn.segments) {
+        if (segment.kind === 'user') {
+          flushAssistant()
+          replies.push(segment.message)
+          continue
+        }
         if (segment.kind === 'activity') {
           blocks.push(...segment.tools)
         } else if (segment.kind === 'text') {
           if (segment.text.trim()) blocks.push({ kind: 'text', text: segment.text })
-        } else {
-          blocks.push({
-            kind: 'code',
-            language: segment.language,
-            code: segment.code,
-          })
+        } else if (segment.kind === 'code') {
+          blocks.push({ kind: 'code', language: segment.language, code: segment.code })
         }
       }
+      if (options.error) blocks.push({ kind: 'text', text: options.error })
+      flushAssistant()
     } else {
+      const blocks: MessageBlock[] = []
       if (turn.text.trim()) blocks.push({ kind: 'text', text: turn.text })
       blocks.push(...turn.tools)
+      if (options.error) blocks.push({ kind: 'text', text: options.error })
+      appendAssistant(turn.replyId, blocks, errorOnly)
     }
-    if (options.error) blocks.push({ kind: 'text', text: options.error })
+
+    if (errorOnly) {
+      for (let index = replies.length - 1; index >= 0; index -= 1) {
+        if (replies[index].role === 'assistant') {
+          replies[index] = { ...replies[index], error: true }
+          break
+        }
+      }
+    }
+    for (let index = replies.length - 1; index >= 0; index -= 1) {
+      if (replies[index].role === 'assistant') {
+        replies[index] = { ...replies[index], run }
+        break
+      }
+    }
+    if (!replies.length) {
+      replies.push({
+        id: turn.replyId,
+        receivedAt,
+        role: 'assistant',
+        time: replyTime,
+        blocks: options.error ? [{ kind: 'text', text: options.error }] : [],
+        error: errorOnly,
+        run,
+      })
+    }
 
     const { restoreDraft } = options
     if (restoreDraft) {
@@ -1229,49 +1320,6 @@ export function Workbench() {
       }
     }
 
-    const reply: ChatMessage = {
-      id: turn.replyId,
-      receivedAt: performance.now(),
-      role: 'assistant',
-      time: nowTime(),
-      blocks,
-      error: Boolean(options.error && !turn.text && !turn.tools.length),
-      run: { status, durationMs: performance.now() - turn.startedAt },
-    }
-    let replies: ChatMessage[] = [reply]
-    // Agent turns carry intentional messages, not one report: keep every text
-    // fragment as its own bubble so progress stays readable after a reload.
-    if (key.startsWith('agent:') && turn.segments.length) {
-      const split: ChatMessage[] = []
-      let index = 0
-      for (const segment of turn.segments) {
-        if (segment.kind === 'activity') continue
-        if (segment.kind === 'text' && !segment.text.trim()) continue
-        split.push({
-          id: `${turn.userMessage.id}-reply-${index++}`,
-          receivedAt: reply.receivedAt,
-          role: 'assistant',
-          time: nowTime(),
-          blocks: segment.kind === 'text'
-            ? [{ kind: 'text', text: segment.text }]
-            : [{ kind: 'code', language: segment.language, code: segment.code }],
-        })
-      }
-      if (split.length) {
-        if (options.error) {
-          split.push({
-            id: `${turn.userMessage.id}-reply-error`,
-            role: 'assistant',
-            time: nowTime(),
-            blocks: [{ kind: 'text', text: options.error }],
-            error: !turn.text && !turn.tools.length,
-          })
-        }
-        const last = split.length - 1
-        split[last] = { ...split[last], run: reply.run }
-        replies = split
-      }
-    }
     setThreads((current) => {
       const thread = current[key] ?? []
       const kept = restoreDraft ? thread.filter((message) => message.id !== turn.userMessage.id) : thread
@@ -3495,6 +3543,7 @@ export function Workbench() {
     const trimmed = text.trim()
     const turn = turnsRef.current.get(threadKey)
     if (!trimmed || !turn || turn.stage === 'Stopping') return false
+    if (live && (!turn.runtime || !turn.dispatched)) return false
     const messageId = `steer-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
     const userMessage: ChatMessage = {
       id: messageId,
@@ -3504,24 +3553,23 @@ export function Workbench() {
       blocks: [{ kind: 'text', text: trimmed }],
       ...(replyTo ? { replyTo } : {}),
     }
-    setThreads((current) => ({
-      ...current,
-      [threadKey]: [...(current[threadKey] ?? []), userMessage],
-    }))
+    turn.segments = [...turn.segments, { kind: 'user', message: userMessage }]
+    publishTurn(turn)
     if (!live) return true
-    if (!turn.runtime || !turn.dispatched) {
-      setThreads((current) => ({
-        ...current,
-        [threadKey]: (current[threadKey] ?? []).filter((message) => message.id !== messageId),
-      }))
-      return false
+    const rollback = () => {
+      if (turnIsCurrent(turn)) {
+        turn.segments = turn.segments.filter(
+          (segment) => !(segment.kind === 'user' && segment.message.id === messageId),
+        )
+        publishTurn(turn)
+      }
+      setThreads((current) => {
+        const thread = current[threadKey]
+        if (!thread) return current
+        const next = thread.filter((message) => message.id !== messageId)
+        return next.length === thread.length ? current : { ...current, [threadKey]: next }
+      })
     }
-    const rollback = () => setThreads((current) => {
-      const thread = current[threadKey]
-      if (!thread) return current
-      const next = thread.filter((message) => message.id !== messageId)
-      return next.length === thread.length ? current : { ...current, [threadKey]: next }
-    })
     try {
       const gateway = ensureGateway()
       const result = await gateway.request<{ status?: string; text?: string }>('session.steer', {
@@ -3608,39 +3656,6 @@ export function Workbench() {
       delete next[key]
       return next
     })
-  }
-
-  async function stopTurn(key: string) {
-    const turn = turnsRef.current.get(key)
-    if (!turn || turn.stage === 'Stopping') return
-    if (!live) {
-      finishTurn(turn, 'Stopped')
-      return
-    }
-    const stageBeforeStop = turn.stage
-    turn.stage = 'Stopping'
-    publishTurn(turn)
-    if (!turn.dispatched || !turn.runtime) return
-
-    try {
-      const profile = turn.sessionProfile || turn.profile
-      await ensureGateway().request('session.interrupt', {
-        session_id: turn.runtime,
-        ...(profile && profile !== 'default' ? { profile } : {}),
-      }, 12000)
-      if (!turnIsCurrent(turn)) return
-      turn.timer = window.setTimeout(() => {
-        if (!turnIsCurrent(turn)) return
-        turn.stage = turn.text ? 'Writing' : stageBeforeStop
-        publishTurn(turn)
-        setChatActionError('The gateway has not confirmed that the response stopped.')
-      }, 12000)
-    } catch (error) {
-      if (!turnIsCurrent(turn)) return
-      turn.stage = turn.text ? 'Writing' : stageBeforeStop
-      publishTurn(turn)
-      setChatActionError('Couldn’t stop the response. ' + describeHermesError(error))
-    }
   }
 
   function rememberAgentSession(sessionId: string, agentId: string) {
@@ -4122,7 +4137,6 @@ export function Workbench() {
             onRefreshModels={live ? () => void refreshModelCatalog() : undefined}
             onSend={(text, replyTo, files) => sendChat(text, files ?? chatFiles[activeChat.id] ?? [], replyTo)}
             onSteer={(text, replyTo) => steerTurn(threadKey, text, replyTo)}
-            onStop={() => void stopTurn(`chat:${activeChat.id}`)}
             onOpenAttachment={openAttachment}
           />
         ) : (
@@ -4169,7 +4183,6 @@ export function Workbench() {
                 }}
                 onSend={(text, replyTo, files) => sendAgent(text, replyTo, files)}
                 onSteer={(text, replyTo) => steerTurn(threadKey, text, replyTo)}
-                onStop={() => void stopTurn(threadKey)}
                 onOpenAttachment={openAttachment}
               />
             </div>

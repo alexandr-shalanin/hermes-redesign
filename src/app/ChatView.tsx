@@ -63,7 +63,6 @@ interface ChatViewProps {
   onModelChange?: (model: string) => void
   onSend: (text: string, replyTo?: MessageQuote, files?: File[]) => void
   onSteer?: (text: string, replyTo?: MessageQuote) => Promise<boolean>
-  onStop?: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
 
@@ -89,7 +88,6 @@ export function ChatView({
   onModelChange,
   onSend,
   onSteer,
-  onStop,
   onOpenAttachment,
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -218,6 +216,26 @@ export function ChatView({
   if (agentChat && liveSegments) {
     let segmentNumber = 0
     liveSegments.forEach((segment, index) => {
+      if (segment.kind === 'user') {
+        const user = segment.message
+        const userText = user.blocks
+          .map((block) => block.kind === 'text' ? block.text : '')
+          .filter(Boolean)
+          .join('\n\n')
+        threadItems.push(
+          <UserMessage
+            key={`live-user-${user.id}`}
+            id={`chat-prompt-${user.id}`}
+            replyTo={user.replyTo}
+          >
+            {user.attachments?.length ? (
+              <AttachmentChips items={user.attachments} onOpen={onOpenAttachment} />
+            ) : null}
+            {userText}
+          </UserMessage>,
+        )
+        return
+      }
       if (segment.kind === 'activity') return
       if (segment.kind === 'text' && !segment.text.trim()) return
       const itemNumber = segmentNumber
@@ -373,7 +391,6 @@ export function ChatView({
                   return accepted
                 }
               : undefined}
-            onStop={() => onStop?.()}
             onOpenAttachment={onOpenAttachment}
           />
         </div>

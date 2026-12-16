@@ -209,12 +209,64 @@ const ThreadMessage = memo(function ThreadMessage({
     )
   }
 
-  const segments = liveSegments ?? messageSegments(message?.blocks ?? [])
-  const isLive = Boolean(liveSegments)
-  const textIndexes = isLive ? [] : textSegmentIndexes(segments)
-  const visibleTexts = isLive
-    ? new Set<number>()
-    : visibleTextIndexes(segments, textIndexes)
+  if (liveSegments) {
+    const items: ReactNode[] = []
+    let pendingSegments: MessageSegment[] = []
+    let runIndex = 0
+    const flushAssistant = () => {
+      if (!pendingSegments.length) return
+      const segments = pendingSegments
+      pendingSegments = []
+      items.push(
+        <div className="chats-working-turn chats-assistant-in" key={`live-assistant-${runIndex++}`}>
+          <AssistantMessage name={null}>
+            {segments.map((segment, index) => {
+              if (segment.kind === 'activity') {
+                return (
+                  <div className="msg-activity" key={`activity-${index}`}>
+                    <ToolRun tools={segment.tools} activeTool={segment.activeTool} />
+                  </div>
+                )
+              }
+              if (segment.kind === 'text') {
+                return <ReplyText key={`text-${index}`} text={segment.text} streaming />
+              }
+              if (segment.kind === 'code') {
+                return <CodeBlock key={`code-${index}`} language={segment.language} code={segment.code} />
+              }
+              return null
+            })}
+          </AssistantMessage>
+        </div>,
+      )
+    }
+    for (const segment of liveSegments) {
+      if (segment.kind === 'user') {
+        flushAssistant()
+        const user = segment.message
+        const userText = user.blocks
+          .map((block) => block.kind === 'text' ? block.text : '')
+          .filter(Boolean)
+          .join('\n\n')
+        items.push(
+          <UserMessage key={`live-user-${user.id}`} id={`chat-prompt-${user.id}`} replyTo={user.replyTo}>
+            {user.attachments?.length ? (
+              <AttachmentChips items={user.attachments} onOpen={onOpenAttachment} />
+            ) : null}
+            {userText}
+          </UserMessage>,
+        )
+      } else {
+        pendingSegments.push(segment)
+      }
+    }
+    flushAssistant()
+    return <>{items}</>
+  }
+
+  const segments = messageSegments(message?.blocks ?? [])
+  const textIndexes = textSegmentIndexes(segments)
+  const visibleTexts = visibleTextIndexes(segments, textIndexes)
   const hiddenUpdates = textIndexes.filter(
     (index) => !visibleTexts.has(index),
   ).length
@@ -247,14 +299,13 @@ const ThreadMessage = memo(function ThreadMessage({
   ) : null
 
   return (
-    <div className={isLive ? 'chats-working-turn chats-assistant-in' : undefined}>
+    <div>
       <AssistantMessage name={null}>
         {message?.run ? <FinishedStatus run={message.run} /> : null}
         {segments.map((segment, index) => {
-          const toggleHere = !isLive && index === firstHidden ? progressToggle : null
+          const toggleHere = index === firstHidden ? progressToggle : null
           let content: ReactNode = null
           if (
-            !isLive &&
             segment.kind === 'text' &&
             !visibleTexts.has(index) &&
             !showProgress
@@ -263,10 +314,7 @@ const ThreadMessage = memo(function ThreadMessage({
           } else if (segment.kind === 'activity') {
             content = (
               <div className="msg-activity" key={`activity-${index}`}>
-                <ToolRun
-                  tools={segment.tools}
-                  activeTool={isLive ? segment.activeTool : undefined}
-                />
+                <ToolRun tools={segment.tools} />
               </div>
             )
           } else if (segment.kind === 'text') {
@@ -274,10 +322,9 @@ const ThreadMessage = memo(function ThreadMessage({
               <ReplyText
                 key={`text-${index}`}
                 text={segment.text}
-                streaming={isLive}
               />
             )
-          } else {
+          } else if (segment.kind === 'code') {
             content = (
               <CodeBlock
                 key={`code-${index}`}
@@ -344,7 +391,6 @@ interface ChatsViewProps {
   onRefreshModels?: () => void
   onSend: (text: string, replyTo?: MessageQuote, files?: File[]) => void
   onSteer?: (text: string, replyTo?: MessageQuote) => Promise<boolean>
-  onStop: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
 
@@ -389,7 +435,6 @@ export function ChatsView({
   onRefreshModels,
   onSend,
   onSteer,
-  onStop,
   onOpenAttachment,
 }: ChatsViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -576,7 +621,6 @@ export function ChatsView({
             onCancelReply={() => setReplyTo(undefined)}
             onModelChange={onModelChange}
             onRefreshModels={onRefreshModels}
-            onStop={onStop}
             onSend={(text) => {
               const payload = composerPayload(text, attachments)
               if (!payload) return

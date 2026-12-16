@@ -13,6 +13,7 @@ export type MessageSegment =
   | { kind: 'activity'; tools: ChatToolBlock[]; activeTool?: string }
   | { kind: 'text'; text: string }
   | { kind: 'code'; language: string; code: string }
+  | { kind: 'user'; message: ChatMessage }
 
 export function groupToolCalls(tools: ToolCallSummary[]): ToolGroup[] {
   const groups: ToolGroup[] = []

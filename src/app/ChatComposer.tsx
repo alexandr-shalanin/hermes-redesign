@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronDown, Loader2, Mic, Paperclip, Reply, Square, Workflow, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, Loader2, Mic, Paperclip, Reply, Workflow, X } from 'lucide-react'
 import { AttachmentChips } from './FileAttachment'
 import { useChatDictation } from './useChatDictation'
 import { ORCHESTRATOR_PROVIDER } from './data'
@@ -238,7 +238,6 @@ interface ChatComposerProps {
   onRefreshModels?: () => void
   onSend: (text: string) => void
   onSteer?: (text: string) => Promise<boolean>
-  onStop: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
 
@@ -266,7 +265,6 @@ export function ChatComposer({
   onRefreshModels,
   onSend,
   onSteer,
-  onStop,
   onOpenAttachment,
 }: ChatComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -500,40 +498,26 @@ export function ChatComposer({
         >
           <Mic size={17} strokeWidth={1.6} />
         </button>
-        {pending ? (
-          <>
-            <button
-              type="button"
-              className="send-btn send-btn-stop"
-              aria-label="Stop response"
-              title="Stop response"
-              disabled={stopping}
-              onClick={onStop}
-            >
-              <Square size={13} strokeWidth={1.7} fill="currentColor" />
-            </button>
-            {onSteer ? (
-              <button
-                type="button"
-                className="send-btn"
-                aria-label="Send follow-up to running agent"
-                title="Send to the running agent without stopping it"
-                disabled={!canSteer}
-                onClick={() => void send()}
-              >
-                {steering ? (
-                  <Loader2 size={16} strokeWidth={1.8} className="spin" aria-hidden="true" />
-                ) : (
-                  <ArrowUp size={18} strokeWidth={1.9} />
-                )}
-              </button>
-            ) : null}
-          </>
-        ) : (
-          <button type="button" className="send-btn" aria-label="Send message" title="Send message" disabled={!canSend} onClick={() => void send()}>
+        <button
+          type="button"
+          className="send-btn"
+          aria-label={pending ? 'Send follow-up to running agent' : 'Send message'}
+          title={
+            pending
+              ? attachments.length
+                ? 'Attachments can be sent after the current reply finishes'
+                : 'Send to the running agent without stopping it'
+              : 'Send message'
+          }
+          disabled={pending ? !canSteer : !canSend}
+          onClick={() => void send()}
+        >
+          {steering ? (
+            <Loader2 size={16} strokeWidth={1.8} className="spin" aria-hidden="true" />
+          ) : (
             <ArrowUp size={18} strokeWidth={1.9} />
-          </button>
-        )}
+          )}
+        </button>
       </div>
     </div>
   )
