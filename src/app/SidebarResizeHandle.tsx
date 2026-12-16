@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useEffect, useRef, useState } from 'react'
 import { getUiScale } from '../lib/useAppearance'
 
@@ -72,7 +73,7 @@ export function SidebarResizeHandle({ width, minWidth, maxWidth, onResize, contr
     <div
       className="sidebar-resize-handle"
       role="separator"
-      aria-label="Resize sidebar"
+      aria-label={uiText("Resize sidebar")}
       aria-controls={controls}
       aria-orientation="vertical"
       aria-valuemin={minWidth}

@@ -1,3 +1,4 @@
+import { displayTagline, uiText } from '../lib/language'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { getUiScale } from '../lib/useAppearance'
@@ -133,7 +134,7 @@ export function AgentInspector({
           <button
             type="button"
             className="head-circle"
-            aria-label="Open settings"
+            aria-label={uiText("Open settings")}
             onClick={onOpenSettings}
           >
             <Settings2 size={16} strokeWidth={1.5} />
@@ -141,7 +142,7 @@ export function AgentInspector({
           <button
             type="button"
             className="head-circle"
-            aria-label="Close agent details"
+            aria-label={uiText("Close agent details")}
             onClick={onClose}
           >
             <X size={16} strokeWidth={1.5} />
@@ -178,7 +179,7 @@ export function AgentInspector({
             />
             <RoleEditor key={agent.id} agent={agent} onSave={role => update({ role })} />
 
-            <div className="agent-tabs" role="tablist" aria-label="Agent details">
+            <div className="agent-tabs" role="tablist" aria-label={uiText("Agent details")}>
               <button
                 type="button"
                 role="tab"
@@ -186,7 +187,7 @@ export function AgentInspector({
                 className={`agent-tab${tab === 'activity' ? ' is-active' : ''}`}
                 onClick={() => setTab('activity')}
               >
-                Activity
+                {uiText("Activity")}
               </button>
               <button
                 type="button"
@@ -195,7 +196,7 @@ export function AgentInspector({
                 className={`agent-tab${tab === 'library' ? ' is-active' : ''}`}
                 onClick={() => setTab('library')}
               >
-                Library
+                {uiText("Library")}
               </button>
             </div>
           </div>
@@ -205,9 +206,9 @@ export function AgentInspector({
               <>
                 <div className="agent-panel-section">
                   <InlineField
-                    label="Description"
+                    label={uiText("Description")}
                     value={agent.tagline}
-                    placeholder="Add a description"
+                    placeholder={uiText("Add a description")}
                     onSave={(tagline) => update({ tagline })}
                   />
                 </div>
@@ -243,12 +244,12 @@ function RoleEditor({ agent, onSave }: { agent: Agent; onSave: (role: string) =>
       <button
         type="button"
         className="agent-edit-role"
-        aria-label="Edit agent role"
-        title={agent.role || 'Add role'}
+        aria-label={uiText("Edit agent role")}
+        title={agent.role || uiText('Add role')}
         style={agent.role ? style : undefined}
         onClick={() => setDraft(agent.role)}
       >
-        <span>{agent.role || 'Add role'}</span>
+        <span>{agent.role || uiText('Add role')}</span>
         <Pencil size={12} />
       </button>
     )
@@ -256,8 +257,8 @@ function RoleEditor({ agent, onSave }: { agent: Agent; onSave: (role: string) =>
   return (
     <AutoSizeInput
       className="agent-role-input"
-      aria-label="Agent role"
-      placeholder="Agent role"
+      aria-label={uiText("Agent role")}
+      placeholder={uiText("Agent role")}
       autoFocus
       value={draft}
       inputStyle={draft.trim() ? style : undefined}
@@ -304,7 +305,7 @@ function InlineName({
     return (
       <AutoSizeInput
         className="agent-name-input"
-        aria-label="Agent name"
+        aria-label={uiText("Agent name")}
         autoFocus
         padding={28}
         value={draft}
@@ -337,7 +338,7 @@ function InlineName({
     <button
       type="button"
       className="agent-inline-name"
-      title="Rename agent"
+      title={uiText("Rename agent")}
       onClick={() => {
         setDraft(name)
         cancelled.current = false
@@ -432,7 +433,7 @@ function InlineField({
           title={`Edit ${label.toLowerCase()}`}
           onClick={begin}
         >
-          <span>{value || placeholder || `Add ${label.toLowerCase()}`}</span>
+          <span>{displayTagline(value) || placeholder || `Add ${label.toLowerCase()}`}</span>
           <Pencil size={13} strokeWidth={1.6} className="agent-field-pencil" />
         </button>
       )}
@@ -479,7 +480,7 @@ function AvatarEditor({
       style={style}
     >
       <div className="avatar-editor-head">
-        <span className="avatar-editor-tab">Bot</span>
+        <span className="avatar-editor-tab">{uiText("Bot")}</span>
         <button
           type="button"
           className="avatar-editor-action"
@@ -490,14 +491,14 @@ function AvatarEditor({
             })
           }
         >
-          Generate
+          {uiText("Generate")}
         </button>
         <button
           type="button"
           className="avatar-editor-action"
           onClick={() => fileRef.current?.click()}
         >
-          Upload
+          {uiText("Upload")}
         </button>
         <button
           type="button"
@@ -506,7 +507,7 @@ function AvatarEditor({
             onUpdate({ avatar: undefined, mascot: defaultMascot() })
           }
         >
-          Reset
+          {uiText("Reset")}
         </button>
         <input
           ref={fileRef}
@@ -523,7 +524,7 @@ function AvatarEditor({
         <div
           className="avatar-shapes"
           role="group"
-          aria-label="Silhouette"
+          aria-label={uiText("Silhouette")}
         >
           {AGENT_SHAPES.map((shape) => {
             const selected = !agent.avatar && agent.mascot.shape === shape

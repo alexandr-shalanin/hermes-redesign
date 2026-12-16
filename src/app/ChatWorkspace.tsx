@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, ExternalLink, FileText, Files, Globe, RotateCw, SquareTerminal, X } from 'lucide-react'
 import { basename, describeHermesError, readWorkspaceFile } from '../lib/hermes'
@@ -68,12 +69,12 @@ function WorkspaceFiles({
     return () => controller.abort()
   }, [endpoint, file])
 
-  if (!files.length && !attachments?.length) return <p className="workspace-empty">Files edited by the agent in this chat will appear here.</p>
+  if (!files.length && !attachments?.length) return <p className="workspace-empty">{uiText("Files edited by the agent in this chat will appear here.")}</p>
 
   return (
     <>
       {files.length ? (
-      <ul className="workspace-file-list" aria-label="Edited files">
+      <ul className="workspace-file-list" aria-label={uiText("Edited files")}>
         {[...files].reverse().map(({ path, status }) => (
           <li key={path}>
             <button type="button" aria-pressed={path === selected} title={path} onClick={() => {
@@ -100,7 +101,7 @@ function WorkspaceFiles({
         <div className="workspace-file-preview">
           <div className="workspace-file-preview-head" title={file.path}>{file.path}</div>
           {file.diff ? <pre>{file.diff}</pre>
-            : file.status === 'Deleted' ? <p className="workspace-empty">This file was deleted.</p>
+            : file.status === 'Deleted' ? <p className="workspace-empty">{uiText("This file was deleted.")}</p>
               : content?.path === file.path ? (content.error
                 ? <p className="workspace-empty" role="status">{content.error}</p>
                 : <pre>{content.text || 'Empty file'}</pre>)
@@ -148,13 +149,13 @@ function WorkspaceBrowser({ agentUrl }: { agentUrl?: string }) {
         event.preventDefault()
         navigate(draft)
       }}>
-        <IconButton small label="Back" disabled={history.index < 1} onClick={() => move(-1)}><ArrowLeft size={15} /></IconButton>
-        <IconButton small label="Forward" disabled={history.index + 1 >= history.urls.length} onClick={() => move(1)}><ArrowRight size={15} /></IconButton>
-        <IconButton small label="Reload page" disabled={!address} onClick={() => setRevision((current) => current + 1)}><RotateCw size={14} /></IconButton>
-        <input aria-label="Browser address" className="field field-sm" placeholder="Enter a URL" inputMode="url" autoComplete="off" type="text" spellCheck={false} value={draft} onChange={(event) => setDraft(event.target.value)} />
-        <IconButton small type="submit" label="Open address" disabled={!draft.trim()}><ArrowRight size={16} /></IconButton>
+        <IconButton small label={uiText("Back")} disabled={history.index < 1} onClick={() => move(-1)}><ArrowLeft size={15} /></IconButton>
+        <IconButton small label={uiText("Forward")} disabled={history.index + 1 >= history.urls.length} onClick={() => move(1)}><ArrowRight size={15} /></IconButton>
+        <IconButton small label={uiText("Reload page")} disabled={!address} onClick={() => setRevision((current) => current + 1)}><RotateCw size={14} /></IconButton>
+        <input aria-label={uiText("Browser address")} className="field field-sm" placeholder={uiText("Enter a URL")} inputMode="url" autoComplete="off" type="text" spellCheck={false} value={draft} onChange={(event) => setDraft(event.target.value)} />
+        <IconButton small type="submit" label={uiText("Open address")} disabled={!draft.trim()}><ArrowRight size={16} /></IconButton>
         {address ? (
-          <a className="icon-btn icon-btn-sm" href={address} target="_blank" rel="noopener noreferrer" title="Open in a new tab" aria-label="Open in a new tab" onClick={(event) => openExternalLink(event, address)}>
+          <a className="icon-btn icon-btn-sm" href={address} target="_blank" rel="noopener noreferrer" title={uiText("Open in a new tab")} aria-label={uiText("Open in a new tab")} onClick={(event) => openExternalLink(event, address)}>
             <ExternalLink size={15} />
           </a>
         ) : null}
@@ -162,11 +163,11 @@ function WorkspaceBrowser({ agentUrl }: { agentUrl?: string }) {
       {error ? <p className="workspace-browser-error" role="alert">{error}</p> : null}
       {agentUrl && agentUrl !== address ? (
         <button type="button" className="workspace-agent-url" onClick={() => navigate(agentUrl)} title={agentUrl}>
-          <Globe size={15} /> <span>Open agent preview</span>
+          <Globe size={15} /> <span>{uiText("Open agent preview")}</span>
         </button>
       ) : null}
       {address ? (
-        <iframe key={`${address}:${revision}`} className="workspace-browser-frame" title="Workspace browser" src={address}
+        <iframe key={`${address}:${revision}`} className="workspace-browser-frame" title={uiText("Workspace browser")} src={address}
           sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer" />
       ) : null}
     </>
@@ -201,10 +202,10 @@ export function ChatWorkspace({ open, chatId, cwd, files, attachments, attachmen
   return (
     <>
       {open ? <div className="workspace-scrim" aria-hidden="true" onClick={onClose} /> : null}
-      <aside id="chat-workspace" aria-label="Chat workspace" className="chat-workspace" data-open={open} inert={!open}>
+      <aside id="chat-workspace" aria-label={uiText("Chat workspace")} className="chat-workspace" data-open={open} inert={!open}>
         <div className="workspace-inner">
           <header className="workspace-head">
-            <div className="workspace-tabs" role="group" aria-label="Workspace views">
+            <div className="workspace-tabs" role="group" aria-label={uiText("Workspace views")}>
               {tabs.map(({ id, label, icon: Icon }) => (
                 <button key={id} type="button" aria-pressed={tab === id} onClick={() => {
                   setTab(id)
@@ -215,17 +216,17 @@ export function ChatWorkspace({ open, chatId, cwd, files, attachments, attachmen
                 </button>
               ))}
             </div>
-            <IconButton small label="Close workspace" title="Close workspace" onClick={onClose}><X size={17} strokeWidth={1.6} /></IconButton>
+            <IconButton small label={uiText("Close workspace")} title={uiText("Close workspace")} onClick={onClose}><X size={17} strokeWidth={1.6} /></IconButton>
           </header>
-          <section className="workspace-section" aria-label="Files" hidden={tab !== 'files'}>
+          <section className="workspace-section" aria-label={uiText("Files")} hidden={tab !== 'files'}>
             <WorkspaceFiles key={chatId} files={files} endpoint={endpoint} attachments={attachments} attachmentIndex={attachmentIndex} onSelectAttachment={onSelectAttachment} onClearAttachment={onClearAttachment} keyboard={open && tab === 'files'} />
           </section>
-          <section className="workspace-section" aria-label="Browser" hidden={tab !== 'browser'}>
+          <section className="workspace-section" aria-label={uiText("Browser")} hidden={tab !== 'browser'}>
             <WorkspaceBrowser agentUrl={agentUrl} />
           </section>
-          <section className="workspace-section" aria-label="Terminal" hidden={tab !== 'terminal'}>
+          <section className="workspace-section" aria-label={uiText("Terminal")} hidden={tab !== 'terminal'}>
             {terminalVisited ? (
-              <Suspense fallback={<p className="workspace-empty" role="status">Loading terminal…</p>}>
+              <Suspense fallback={<p className="workspace-empty" role="status">{uiText("Loading terminal…")}</p>}>
                 <WorkspaceTerminal endpoint={endpoint} cwd={cwd} light={light} visible={open && tab === 'terminal'} />
               </Suspense>
             ) : null}

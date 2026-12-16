@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useState } from 'react'
 import type { PointerEvent } from 'react'
 import { Droplet, Sun } from 'lucide-react'
@@ -73,13 +74,13 @@ export function AgentColorPicker({ color, onChange }: AgentColorPickerProps) {
   }
 
   return (
-    <div className="agent-palette" role="group" aria-label="Color">
+    <div className="agent-palette" role="group" aria-label={uiText("Color")}>
       <div className="agent-tone">
         <div
           className="agent-wheel"
           role="slider"
           tabIndex={0}
-          aria-label="Hue"
+          aria-label={uiText("Hue")}
           aria-valuemin={0}
           aria-valuemax={360}
           aria-valuenow={Math.round(tone.hue)}
@@ -117,7 +118,7 @@ export function AgentColorPicker({ color, onChange }: AgentColorPickerProps) {
           <label className="agent-hex">
             <span style={{ background: color }} />
             <input
-              aria-label="Hex color"
+              aria-label={uiText("Hex color")}
               spellCheck={false}
               autoComplete="off"
               maxLength={7}

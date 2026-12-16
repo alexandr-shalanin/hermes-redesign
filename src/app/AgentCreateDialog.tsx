@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -88,12 +89,12 @@ export function AgentCreateDialog({
       >
         <div className="agent-create-head">
           <h2 className="t-h3" id="create-agent-title">
-            Create new agent
+            {uiText("Create new agent")}
           </h2>
           <button
             type="button"
             className="head-circle"
-            aria-label="Close"
+            aria-label={uiText("Close")}
             onClick={requestClose}
           >
             <X size={16} strokeWidth={1.5} />
@@ -102,22 +103,22 @@ export function AgentCreateDialog({
 
         <div className="agent-create-body">
           <div className="agent-create-preview">
-            <AgentPortrait look={look} size={132} followZone=".agent-create" label="New agent" />
+            <AgentPortrait look={look} size={132} followZone=".agent-create" label={uiText("New agent")} />
           </div>
 
           <div className="agent-create-name" onKeyDown={event => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) submit()
           }}>
             <input
-              placeholder="Agent name"
-              aria-label="Agent name"
+              placeholder={uiText("Agent name")}
+              aria-label={uiText("Agent name")}
               autoFocus
               value={name}
               onChange={event => setName(event.target.value)}
             />
             <input
-              placeholder="Role (optional)"
-              aria-label="Agent role"
+              placeholder={uiText("Role (optional)")}
+              aria-label={uiText("Agent role")}
               value={role}
               style={role.trim() ? agentRoleStyle(color) : undefined}
               onChange={event => setRole(event.target.value)}
@@ -127,7 +128,7 @@ export function AgentCreateDialog({
           <div
             className="agent-create-shapes"
             role="group"
-            aria-label="Silhouette"
+            aria-label={uiText("Silhouette")}
           >
             {AGENT_SHAPES.map((option) => (
               <button
@@ -154,7 +155,7 @@ export function AgentCreateDialog({
 
         <div className="agent-create-foot">
           <Button size="sm" variant="ghost" onClick={requestClose}>
-            Cancel
+            {uiText("Cancel")}
           </Button>
           <Button
             size="sm"
@@ -162,7 +163,7 @@ export function AgentCreateDialog({
             disabled={!canCreate}
             onClick={submit}
           >
-            Create
+            {uiText("Create")}
           </Button>
         </div>
       </div>

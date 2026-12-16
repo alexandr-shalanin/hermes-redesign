@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { Settings } from 'lucide-react'
 
 interface AccountRowProps {
@@ -13,7 +14,7 @@ export function AccountRow({ name = 'Alexandr Shalanin', onOpenSettings }: Accou
       <button
         type="button"
         className="head-circle"
-        aria-label="Settings"
+        aria-label={uiText("Settings")}
         onClick={onOpenSettings}
       >
         <Settings size={16} strokeWidth={1.5} />

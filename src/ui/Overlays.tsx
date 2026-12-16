@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import type { ReactNode } from 'react'
 import {
   Bot,
@@ -49,25 +50,25 @@ export function OverlayTile({
 
 export function DropdownMenu() {
   return (
-    <div className="glass menu pos-tr" role="menu" aria-label="Chat actions">
+    <div className="glass menu pos-tr" role="menu" aria-label={uiText("Chat actions")}>
       <button type="button" className="menu-item" role="menuitem">
         <Plus size={15} strokeWidth={1.5} />
-        New chat
+        {uiText("New chat")}
         <span className="kbd">⌘N</span>
       </button>
       <button type="button" className="menu-item" role="menuitem">
         <Search size={15} strokeWidth={1.5} />
-        Search
+        {uiText("Search")}
         <span className="kbd">⌘K</span>
       </button>
       <div className="menu-sep" />
       <button type="button" className="menu-item" role="menuitem">
         <Pencil size={15} strokeWidth={1.5} />
-        Rename
+        {uiText("Rename")}
       </button>
       <button type="button" className="menu-item" role="menuitem">
         <GitBranch size={15} strokeWidth={1.5} />
-        Fork chat
+        {uiText("Fork chat")}
       </button>
       <div className="menu-sep" />
       <button
@@ -76,7 +77,7 @@ export function DropdownMenu() {
         role="menuitem"
       >
         <Trash2 size={15} strokeWidth={1.5} />
-        Delete
+        {uiText("Delete")}
       </button>
     </div>
   )
@@ -84,21 +85,21 @@ export function DropdownMenu() {
 
 export function ContextMenu() {
   return (
-    <div className="glass menu pos-tl" role="menu" aria-label="Context actions">
+    <div className="glass menu pos-tl" role="menu" aria-label={uiText("Context actions")}>
       <button type="button" className="menu-item" role="menuitem">
         <Copy size={15} strokeWidth={1.5} />
-        Copy
+        {uiText("Copy")}
         <span className="kbd">⌘C</span>
       </button>
       <button type="button" className="menu-item" role="menuitem">
         <Scissors size={15} strokeWidth={1.5} />
-        Cut
+        {uiText("Cut")}
         <span className="kbd">⌘X</span>
       </button>
       <div className="menu-sep" />
       <button type="button" className="menu-item" role="menuitem">
         <Terminal size={15} strokeWidth={1.5} />
-        Inspect
+        {uiText("Inspect")}
         <span className="kbd">⌥⌘I</span>
       </button>
     </div>
@@ -108,7 +109,7 @@ export function ContextMenu() {
 export function TooltipBubble() {
   return (
     <div className="glass tooltip-bubble pos-bottom-center">
-      Runs on your server
+      {uiText("Runs on your server")}
     </div>
   )
 }
@@ -118,7 +119,7 @@ export function PopoverCard() {
     <div className="glass popover pos-br">
       <div className="t-h3">Model &amp; reasoning</div>
       <p className="t-caption" style={{ marginTop: 4 }}>
-        Scoped to this chat.
+        {uiText("Scoped to this chat.")}
       </p>
       <div
         className="flex items-center justify-between"
@@ -135,7 +136,7 @@ export function PopoverCard() {
         variant="secondary"
         style={{ marginTop: 12, width: '100%' }}
       >
-        Change model
+        {uiText("Change model")}
       </Button>
     </div>
   )
@@ -148,14 +149,14 @@ export function CommandPalette() {
         <Search size={16} strokeWidth={1.5} />
         <input
           className="palette-input"
-          placeholder="Search chats, agents, settings…"
-          aria-label="Search commands"
+          placeholder={uiText("Search chats, agents, settings…")}
+          aria-label={uiText("Search commands")}
         />
         <span className="kbd">Esc</span>
       </div>
       <div className="palette-body">
         <div className="palette-group">
-          <div className="t-eyebrow palette-group-label">Conversations</div>
+          <div className="t-eyebrow palette-group-label">{uiText("Conversations")}</div>
           <div className="palette-item is-active">
             <MessageSquare size={15} strokeWidth={1.5} />
             Weekly review
@@ -168,7 +169,7 @@ export function CommandPalette() {
           </div>
         </div>
         <div className="palette-group">
-          <div className="t-eyebrow palette-group-label">Agents</div>
+          <div className="t-eyebrow palette-group-label">{uiText("Agents")}</div>
           <div className="palette-item">
             <Bot size={15} strokeWidth={1.5} />
             chat
@@ -181,15 +182,15 @@ export function CommandPalette() {
           </div>
         </div>
         <div className="palette-group">
-          <div className="t-eyebrow palette-group-label">Navigate</div>
+          <div className="t-eyebrow palette-group-label">{uiText("Navigate")}</div>
           <div className="palette-item">
             <Folder size={15} strokeWidth={1.5} />
-            Workspace
+            {uiText("Workspace")}
             <span className="kbd">G then W</span>
           </div>
           <div className="palette-item">
             <Settings size={15} strokeWidth={1.5} />
-            Settings
+            {uiText("Settings")}
             <span className="kbd">⌘,</span>
           </div>
         </div>
@@ -203,23 +204,22 @@ export function ModalCard() {
     <div
       className="glass modal pos-center"
       role="dialog"
-      aria-label="Delete this chat"
+      aria-label={uiText("Delete this chat")}
     >
       <div className="modal-head">
-        <div className="t-h3">Delete this chat?</div>
+        <div className="t-h3">{uiText("Delete this chat?")}</div>
       </div>
       <div className="modal-body">
         <p className="t-body-2">
-          The transcript stays on the server until purged. This cannot be
-          undone from the app.
+          {uiText("The transcript stays on the server until purged. This cannot be\r\n          undone from the app.")}
         </p>
       </div>
       <div className="modal-foot">
         <Button size="sm" variant="ghost">
-          Cancel
+          {uiText("Cancel")}
         </Button>
         <Button size="sm" variant="danger" icon={Trash2}>
-          Delete
+          {uiText("Delete")}
         </Button>
       </div>
     </div>
@@ -236,7 +236,7 @@ export function ToastBar() {
       />
       <span>Job completed in 2m 14s</span>
       <button type="button" className="toast-action">
-        View run
+        {uiText("View run")}
       </button>
     </div>
   )

@@ -1,3 +1,4 @@
+import { uiText } from '../../lib/language'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AlertCircle, LoaderCircle, RefreshCw } from 'lucide-react'
@@ -89,7 +90,7 @@ export function SettingsError({ message, onRetry }: { message: string; onRetry?:
       <span>{message}</span>
       {onRetry ? (
         <Button size="sm" variant="ghost" icon={RefreshCw} onClick={onRetry}>
-          Retry
+          {uiText("Retry")}
         </Button>
       ) : null}
     </div>

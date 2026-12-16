@@ -1,3 +1,4 @@
+import { displayTagline, uiText } from '../lib/language'
 import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -19,24 +20,24 @@ export function AgentControls({ model, groups, disabled, instructions, onChange,
   const options = groups.flatMap(group => group.models.map(item => ({
     id: item.id, label: item.label, provider: group.providerId || group.provider,
   })))
-  const selected = options.findIndex(item => item.id === model?.id && (!model.provider || model.provider === item.provider))
+  const selected = options.findIndex(item => item.id === model?.id && (!model?.provider || model.provider === item.provider))
   return <div className="agent-controls">
     <label>
-      <span className="ac-line"><ModelMark model={model} />Model</span>
+      <span className="ac-line"><ModelMark model={model} />{uiText("Model")}</span>
       <select value={selected} disabled={disabled || !options.length}
         onChange={event => onPick(options[Number(event.target.value)])}>
-        <option value={-1} disabled>{model?.id || 'Profile default'}</option>
+        <option value={-1} disabled>{model?.id || uiText('Profile default')}</option>
         {options.map((option, i) => <option key={i} value={i}>
           {option.label || option.id} · {option.provider}
         </option>)}
       </select>
     </label>
-    <label>Instructions
+    <label>{uiText("Instructions")}
       <textarea rows={3} maxLength={4000} value={instructions}
-        placeholder="Write briefly. Ask before posting anything."
+        placeholder={uiText("Write briefly. Ask before posting anything.")}
         onChange={event => onChange(event.target.value)} />
     </label>
-    <small>Applied to new messages and new routines. Do not include passwords.</small>
+    <small>{uiText("Applied to new messages and new routines. Do not include passwords.")}</small>
     {error && <small role="alert">{error}</small>}
     {children}
   </div>
@@ -48,7 +49,7 @@ export function AgentDirectory({ agents, initial, renderControls }: {
   renderControls: (agent: Agent) => ReactNode
 }) {
   const [expanded, setExpanded] = useState(initial)
-  return <SettingsCard title="My agents" description="Models, instructions and routines for each agent.">
+  return <SettingsCard title={uiText("My agents")} description={uiText("Models, instructions and routines for each agent.")}>
     {agents.map(agent => {
       const open = expanded === agent.id
       return <div key={agent.id} className="agent-directory-row">
@@ -56,7 +57,7 @@ export function AgentDirectory({ agents, initial, renderControls }: {
           onClick={() => setExpanded(open ? undefined : agent.id)}>
           <AgentAvatar agent={agent} size={42} />
           <span><strong className="ac-line">{agent.name}<ModelMark model={agent.currentModel} /></strong>
-            <small>{[agent.role, agent.currentModel?.label || agent.currentModel?.id, agent.hidden && 'Hidden'].filter(Boolean).join(' · ') || agent.tagline}</small>
+            <small>{[agent.role, agent.currentModel?.label || agent.currentModel?.id, agent.hidden && uiText('Hidden')].filter(Boolean).join(' · ') || displayTagline(agent.tagline)}</small>
           </span>
           <ChevronRight size={17} />
         </button>

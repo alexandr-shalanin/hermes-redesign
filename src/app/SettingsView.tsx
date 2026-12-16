@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useState } from 'react'
 import {
   ArrowLeft,
@@ -156,7 +157,7 @@ export function SettingsView({
     ids
       .map((id) => SECTION_ITEMS.find((item) => item.id === id))
       .filter((item): item is (typeof SECTION_ITEMS)[number] => Boolean(item))
-      .filter((item) => !needle || `${item.label} ${SECTION_COPY[item.id]}`.toLowerCase().includes(needle)),
+      .filter((item) => !needle || `${item.label} ${uiText(item.label)} ${SECTION_COPY[item.id]}`.toLowerCase().includes(needle)),
   ).filter((items) => items.length > 0)
 
   function chooseSection(id: SettingsSection) {
@@ -171,7 +172,7 @@ export function SettingsView({
           <aside className="settings-rail">
             <button type="button" className="settings-back" onClick={onBackToApp}>
               <ArrowLeft size={15} strokeWidth={1.6} aria-hidden="true" />
-              Back to app
+              {uiText("Back to app")}
             </button>
 
             <label className="settings-search">
@@ -179,13 +180,13 @@ export function SettingsView({
               <input
                 type="search"
                 value={query}
-                placeholder="Search"
-                aria-label="Search settings"
+                placeholder={uiText("Search")}
+                aria-label={uiText("Search settings")}
                 onChange={(event) => setQuery(event.target.value)}
               />
             </label>
 
-            <nav className="settings-nav" aria-label="Settings sections">
+            <nav className="settings-nav" aria-label={uiText("Settings sections")}>
               {groups.map((items, index) => (
                 <div className="settings-nav-group" key={index}>
                   {items.map((item) => {
@@ -201,14 +202,14 @@ export function SettingsView({
                         onClick={() => chooseSection(item.id)}
                       >
                         <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
-                        <span>{item.label}</span>
-                        {disabled ? <span className="settings-nav-hint">offline</span> : null}
+                        <span>{uiText(item.label)}</span>
+                        {disabled ? <span className="settings-nav-hint">{uiText("offline")}</span> : null}
                       </button>
                     )
                   })}
                 </div>
               ))}
-              {groups.length === 0 ? <p className="settings-nav-empty">No settings found.</p> : null}
+              {groups.length === 0 ? <p className="settings-nav-empty">{uiText("No settings found.")}</p> : null}
             </nav>
 
             <div className="settings-rail-foot">
@@ -219,9 +220,9 @@ export function SettingsView({
           <main className="settings-content">
             <header className="settings-content-head">
               <div>
-                <h1 className="settings-title">Settings</h1>
+                <h1 className="settings-title">{uiText("Settings")}</h1>
                 <p className="t-caption">
-                  Customize the connection, models, agents and the desktop shell.
+                  {uiText("Customize the connection, models, agents and the desktop shell.")}
                 </p>
               </div>
             </header>
@@ -256,7 +257,7 @@ export function SettingsView({
                 liveEndpoint ? (
                   <ModelsSection endpoint={liveEndpoint} />
                 ) : (
-                  <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
+                  <OfflinePanel section={uiText(activeSection.label)} onConnect={() => chooseSection('connection')} />
                 )
               ) : null}
 
@@ -270,7 +271,7 @@ export function SettingsView({
                 liveEndpoint ? (
                   <CapabilitiesSection endpoint={liveEndpoint} />
                 ) : (
-                  <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
+                  <OfflinePanel section={uiText(activeSection.label)} onConnect={() => chooseSection('connection')} />
                 )
               ) : null}
 
@@ -278,7 +279,7 @@ export function SettingsView({
                 liveEndpoint ? (
                   <ServerSection endpoint={liveEndpoint} />
                 ) : (
-                  <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
+                  <OfflinePanel section={uiText(activeSection.label)} onConnect={() => chooseSection('connection')} />
                 )
               ) : null}
 
@@ -286,7 +287,7 @@ export function SettingsView({
                 liveEndpoint ? (
                   <AdvancedSection endpoint={liveEndpoint} />
                 ) : (
-                  <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
+                  <OfflinePanel section={uiText(activeSection.label)} onConnect={() => chooseSection('connection')} />
                 )
               ) : null}
 
@@ -315,14 +316,13 @@ function OfflinePanel({ section, onConnect }: { section: string; onConnect: () =
     <section className="settings-card settings-offline">
       <Plug size={22} strokeWidth={1.5} />
       <div>
-        <h2 className="t-h3">{section} needs a server</h2>
+        <h2 className="t-h3">{section} {uiText("needs a server")}</h2>
         <p className="t-caption">
-          Connect to your Hermes backend first. These settings are read from the server,
-          not from the local demo data.
+          {uiText("Connect to your Hermes backend first. These settings are read from the server,\n          not from the local demo data.")}
         </p>
       </div>
       <Button size="sm" variant="secondary" onClick={onConnect}>
-        Open connection settings
+        {uiText("Open connection settings")}
       </Button>
     </section>
   )
@@ -334,13 +334,13 @@ function AboutPanel() {
       <div className="settings-card-head">
         <h2 className="t-h3">Hermes Desktop</h2>
         <p className="t-caption">
-          v{__APP_VERSION__} · build {BUILD_STAMP} · Tauri 2 · React 19
+          v{__APP_VERSION__} {uiText("· build")} {BUILD_STAMP} · Tauri 2 · React 19
         </p>
       </div>
       <div className="settings-row-list">
         <SettingsRow
-          title="Documentation"
-          description="Install, connect a backend and develop locally."
+          title={uiText("Documentation")}
+          description={uiText("Install, connect a backend and develop locally.")}
           action={
             <a className="settings-link" href={`${REPO_URL}#readme`} target="_blank" rel="noreferrer" onClick={(event) => openExternalLink(event, `${REPO_URL}#readme`)}>
               README <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
@@ -348,30 +348,30 @@ function AboutPanel() {
           }
         />
         <SettingsRow
-          title="Releases"
-          description="macOS, Windows and Linux builds."
+          title={uiText("Releases")}
+          description={uiText("macOS, Windows and Linux builds.")}
           action={
             <a className="settings-link" href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer" onClick={(event) => openExternalLink(event, `${REPO_URL}/releases`)}>
-              GitHub releases <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
+              {uiText("GitHub releases")} <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
             </a>
           }
         />
         <SettingsRow
-          title="Report an issue"
-          description="Bugs and feature requests."
+          title={uiText("Report an issue")}
+          description={uiText("Bugs and feature requests.")}
           action={
             <a className="settings-link" href={`${REPO_URL}/issues`} target="_blank" rel="noreferrer" onClick={(event) => openExternalLink(event, `${REPO_URL}/issues`)}>
-              Open an issue <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
+              {uiText("Open an issue")} <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
             </a>
           }
         />
         <SettingsRow
-          title="Design system"
-          description="Tokens, components and mascot status previews."
+          title={uiText("Design system")}
+          description={uiText("Tokens, components and mascot status previews.")}
           action={
             <span className="settings-inline-links">
-              <a className="settings-link" href="/styleguide">Style guide</a>
-              <a className="settings-link" href="/statuses">Statuses</a>
+              <a className="settings-link" href="/styleguide">{uiText("Style guide")}</a>
+              <a className="settings-link" href="/statuses">{uiText("Statuses")}</a>
             </span>
           }
         />
@@ -430,26 +430,24 @@ function ConnectionPanel({
     <>
       <section className="settings-card settings-connection">
         <div className="settings-card-head">
-          <h2 className="t-h3">Gateway</h2>
+          <h2 className="t-h3">{uiText("Gateway")}</h2>
           <p className="t-caption">
-            The desktop app talks to the Hermes backend over REST and WebSocket.
-            The token is attached to every request and stays on this machine.
+            {uiText("The desktop app talks to the Hermes backend over REST and WebSocket.\n            The token is attached to every request and stays on this machine.")}
           </p>
         </div>
 
         <div className="settings-row-list">
           <SettingsRow
-            title="Server address"
+            title={uiText("Server address")}
             description={
               <>
-                The backend started by <code>hermes serve</code> on 9119 or 9120.
-                A Tailscale address works too.
+                {uiText("The backend started by")} <code>hermes serve</code> {uiText("on 9119 or 9120.\n                A Tailscale address works too.")}
               </>
             }
             action={
               <TextField
                 value={serverUrl}
-                aria-label="Server address"
+                aria-label={uiText("Server address")}
                 inputMode="url"
                 spellCheck={false}
                 autoComplete="off"
@@ -460,11 +458,10 @@ function ConnectionPanel({
           />
 
           <SettingsRow
-            title="Access token"
+            title={uiText("Access token")}
             description={
               <>
-                <code>HERMES_DASHBOARD_SESSION_TOKEN</code>. On a loopback backend you
-                can leave it empty and let the app read the token from the server page.
+                <code>HERMES_DASHBOARD_SESSION_TOKEN</code>{uiText(". On a loopback backend you\n                can leave it empty and let the app read the token from the server page.")}
               </>
             }
             action={
@@ -473,16 +470,16 @@ function ConnectionPanel({
                   className="field"
                   type={showToken ? 'text' : 'password'}
                   value={token}
-                  aria-label="Access token"
+                  aria-label={uiText("Access token")}
                   autoComplete="off"
                   spellCheck={false}
-                  placeholder="Paste a session token"
+                  placeholder={uiText("Paste a session token")}
                   onChange={(event) => onTokenChange(event.target.value)}
                 />
                 <button
                   type="button"
                   className="field-reveal"
-                  aria-label={showToken ? 'Hide token' : 'Show token'}
+                  aria-label={showToken ? uiText('Hide token') : uiText('Show token')}
                   aria-pressed={showToken}
                   onClick={onShowToken}
                 >
@@ -498,11 +495,10 @@ function ConnectionPanel({
 
           {proxyTarget ? (
             <SettingsRow
-              title="Dev proxy"
+              title={uiText("Dev proxy")}
               description={
                 <>
-                  Vite forwards <code>/hermes</code> to <code>{proxyTarget}</code>, so the
-                  browser preview never makes a cross-origin call.
+                  {uiText("Vite forwards")} <code>/hermes</code> {uiText("to")} <code>{proxyTarget}</code>{uiText(", so the\n                  browser preview never makes a cross-origin call.")}
                 </>
               }
               action={
@@ -513,7 +509,7 @@ function ConnectionPanel({
                   disabled={usingProxy}
                   onClick={onUseProxy}
                 >
-                  {usingProxy ? 'Using proxy' : 'Use proxy address'}
+                  {usingProxy ? uiText('Using proxy') : uiText('Use proxy address')}
                 </Button>
               }
             />
@@ -525,7 +521,7 @@ function ConnectionPanel({
             {checking ? (
               <span className="status">
                 <LoaderCircle size={13} strokeWidth={1.5} className="spin" />
-                Checking…
+                {uiText("Checking…")}
               </span>
             ) : (
               <StatusDot
@@ -538,14 +534,14 @@ function ConnectionPanel({
                 }
               >
                 {connection.kind === 'ok'
-                  ? 'Connected'
+                  ? uiText('Connected')
                   : connection.kind === 'error'
-                    ? 'Connection failed'
-                    : 'Not connected'}
+                    ? uiText('Connection failed')
+                    : uiText('Not connected')}
               </StatusDot>
             )}
             <span className="t-caption">{statusDetail}</span>
-            {savedAt ? <span className="settings-saved t-caption">Saved · {savedAt}</span> : null}
+            {savedAt ? <span className="settings-saved t-caption">{uiText("Saved ·")} {savedAt}</span> : null}
           </div>
           <div className="settings-actions">
             <Button
@@ -556,15 +552,15 @@ function ConnectionPanel({
               disabled={checking}
               onClick={onTest}
             >
-              {checking ? 'Testing…' : 'Test connection'}
+              {checking ? uiText('Testing…') : uiText('Test connection')}
             </Button>
             {live ? (
               <Button size="sm" variant="secondary" disabled={checking} onClick={onDisconnect}>
-                Disconnect
+                {uiText("Disconnect")}
               </Button>
             ) : null}
             <Button size="sm" variant="primary" disabled={!canSave} onClick={onSave}>
-              Save
+              {uiText("Save")}
             </Button>
           </div>
         </div>

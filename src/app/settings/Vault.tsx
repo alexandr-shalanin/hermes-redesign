@@ -1,3 +1,4 @@
+import { uiText } from '../../lib/language'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronRight, Eye, EyeOff, KeyRound, LockKeyhole, NotebookText, Plus, Search, User, X } from 'lucide-react'
@@ -56,7 +57,7 @@ export function Vault({ incoming, onSaved }: { incoming?: string; onSaved?: () =
   async function open(form: HTMLFormElement) {
     const pass = password.current!.value
     if (creating && pass !== new FormData(form).get('repeat')) {
-      setError('Passwords do not match.')
+      setError(uiText('Passwords do not match.'))
       return
     }
     const version = epoch.current
@@ -70,7 +71,7 @@ export function Vault({ incoming, onSaved }: { incoming?: string; onSaved?: () =
       form.reset()
       setVault(next)
       if (incoming) setEditor(credential(incoming))
-    } catch { setError(creating ? 'Unable to create the vault.' : 'Wrong password or damaged vault.') }
+    } catch { setError(creating ? uiText('Unable to create the vault.') : uiText('Wrong password or damaged vault.')) }
     finally { setBusy(false) }
   }
 
@@ -86,7 +87,7 @@ export function Vault({ incoming, onSaved }: { incoming?: string; onSaved?: () =
       setReveal(false)
       setError('')
       onSaved?.()
-    } catch { setError('Could not save. Check browser storage and unlock again.') }
+    } catch { setError(uiText('Could not save. Check browser storage and unlock again.')) }
     finally { setBusy(false) }
   }
 
@@ -94,60 +95,60 @@ export function Vault({ incoming, onSaved }: { incoming?: string; onSaved?: () =
   const visible = items.filter(item => (filter === 'all' || filter === item.kind) &&
     (item.name + ' ' + item.account).toLowerCase().includes(search.trim().toLowerCase()))
   const existing = items.some(item => item.id === editor?.id)
-  return <SettingsCard title="Vault" actions={vault &&
-    <button className="ac-line" onClick={lock}><LockKeyhole size={15} />Lock</button>}>
+  return <SettingsCard title={uiText("Vault")} actions={vault &&
+    <button className="ac-line" onClick={lock}><LockKeyhole size={15} />{uiText("Lock")}</button>}>
     <div className="agent-controls vault">
-      {incoming && <small>Review the detected login. Saving removes the draft without sending it to Hermes.</small>}
-      {!available ? <small role="alert">Use HTTPS or localhost with browser storage enabled.</small> :
+      {incoming && <small>{uiText("Review the detected login. Saving removes the draft without sending it to Hermes.")}</small>}
+      {!available ? <small role="alert">{uiText("Use HTTPS or localhost with browser storage enabled.")}</small> :
       !vault ? <form className="ac-stack" onSubmit={event => { event.preventDefault(); void open(event.currentTarget) }}>
-        <small>Encrypted in this browser only. Clearing site data or losing your password makes the contents unrecoverable.</small>
-        <label>Vault password<input type="password" autoComplete={creating ? 'new-password' : 'current-password'}
-          ref={password} required minLength={12} placeholder="At least 12 characters" /></label>
-        {creating && <label>Confirm password<input type="password" name="repeat" autoComplete="new-password" required /></label>}
-        <button type="submit" disabled={busy}>{creating ? 'Create vault' : 'Unlock'}</button>
+        <small>{uiText("Encrypted in this browser only. Clearing site data or losing your password makes the contents unrecoverable.")}</small>
+        <label>{uiText("Vault password")}<input type="password" autoComplete={creating ? 'new-password' : 'current-password'}
+          ref={password} required minLength={12} placeholder={uiText("At least 12 characters")} /></label>
+        {creating && <label>{uiText("Confirm password")}<input type="password" name="repeat" autoComplete="new-password" required /></label>}
+        <button type="submit" disabled={busy}>{creating ? uiText('Create vault') : uiText('Unlock')}</button>
       </form> : editor ? <form className="ac-stack" autoComplete="off" onSubmit={event => {
         event.preventDefault()
         if (!editor.name.trim()) return
         void save([editor, ...items.filter(item => item.id !== editor.id)])
       }}>
-        <label>Category<select value={editor.kind} disabled={Boolean(incoming)}
+        <label>{uiText("Category")}<select value={editor.kind} disabled={Boolean(incoming)}
           onChange={event => setEditor({ ...editor, kind: event.target.value as ItemKind })}>
-          {Object.entries(kinds).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          {Object.entries(kinds).map(([id, label]) => <option key={id} value={id}>{uiText(label)}</option>)}
         </select></label>
-        <label>Name<input value={editor.name} required maxLength={150} placeholder="example.com"
+        <label>{uiText("Name")}<input value={editor.name} required maxLength={150} placeholder="example.com"
           onChange={event => setEditor({ ...editor, name: event.target.value })} /></label>
-        <label>Login or contact<input value={editor.account} autoComplete="off" maxLength={300}
+        <label>{uiText("Login or contact")}<input value={editor.account} autoComplete="off" maxLength={300}
           onChange={event => setEditor({ ...editor, account: event.target.value })} /></label>
-        <label>{editor.kind === 'login' ? 'Password' : 'Private details'}
+        <label>{editor.kind === 'login' ? uiText('Password') : uiText('Private details')}
           <span className="ac-line"><input autoComplete="new-password" type={reveal ? 'text' : 'password'}
             required={editor.kind !== 'contact'} value={editor.secret} maxLength={8000}
             onChange={event => setEditor({ ...editor, secret: event.target.value })} />
-            <button type="button" aria-label="Show password" aria-pressed={reveal} onClick={() => setReveal(!reveal)}>
+            <button type="button" aria-label={uiText("Show password")} aria-pressed={reveal} onClick={() => setReveal(!reveal)}>
               {reveal ? <EyeOff size={16}/> : <Eye size={16}/>}
             </button>
           </span>
         </label>
         <div className="ac-actions ac-line">
-          <button type="submit" disabled={busy}>Save</button>
-          {!incoming && <button type="button" onClick={() => { setEditor(undefined); setReveal(false) }}>Cancel</button>}
+          <button type="submit" disabled={busy}>{uiText("Save")}</button>
+          {!incoming && <button type="button" onClick={() => { setEditor(undefined); setReveal(false) }}>{uiText("Cancel")}</button>}
           {existing && <button type="button" disabled={busy} onClick={() => {
-            if (window.confirm('Delete item? ' + editor.name)) void save(items.filter(item => item.id !== editor.id))
-          }}>Delete</button>}
+            if (window.confirm(uiText('Delete item?') + ' ' + editor.name)) void save(items.filter(item => item.id !== editor.id))
+          }}>{uiText("Delete")}</button>}
         </div>
       </form> : <>
         <div className="ac-actions ac-line">
           {(['all','login','contact','note'] as const).map(kind =>
             <button key={kind} aria-pressed={filter === kind} onClick={() => setFilter(kind)}>
-              {kind === 'all' ? 'All' : kinds[kind]} {items.filter(item => kind === 'all' || item.kind === kind).length}
+              {kind === 'all' ? uiText('All') : uiText(kinds[kind])} {items.filter(item => kind === 'all' || item.kind === kind).length}
             </button>)}
           <button onClick={() => setEditor({ id: crypto.randomUUID(), name: '', kind: filter === 'all' ? 'login' : filter, account: '', secret: '' })}>
-            <Plus size={14} />Add item
+            <Plus size={14} />{uiText("Add item")}
           </button>
         </div>
-        <div className="ac-line"><Search size={16} /><input placeholder="Search vault" value={search}
+        <div className="ac-line"><Search size={16} /><input placeholder={uiText("Search vault")} value={search}
           onChange={event => setSearch(event.target.value)} /></div>
         <div className="vault-list">
-          {!visible.length && <small>Nothing found</small>}
+          {!visible.length && <small>{uiText("Nothing found")}</small>}
           {visible.map(item => {
             const Icon = icons[item.kind]
             return <button key={item.id} onClick={() => setEditor(item)}>
@@ -170,9 +171,9 @@ export function VaultOffer({ text, onCancel, onSaved, onSend }: {
     dialog.showModal()
     return () => dialog.close()
   }, [])
-  return createPortal(<dialog className="vault-offer" ref={ref} onCancel={onCancel} aria-label="Vault">
-    <button aria-label="Close" onClick={onCancel}><X size={18} /></button>
+  return createPortal(<dialog className="vault-offer" ref={ref} onCancel={onCancel} aria-label={uiText("Vault")}>
+    <button aria-label={uiText("Close")} onClick={onCancel}><X size={18} /></button>
     <Vault incoming={text} onSaved={onSaved} />
-    <button onClick={onSend}>Send to Hermes without saving</button>
+    <button onClick={onSend}>{uiText("Send to Hermes without saving")}</button>
   </dialog>, document.body)
 }

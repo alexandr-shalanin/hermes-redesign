@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CalendarClock, Plus, RefreshCw, Square, Trash2 } from 'lucide-react'
 import { describeHermesError, request } from '../lib/hermes'
@@ -114,29 +115,29 @@ export function AgentRoutines({ agentId, profile, endpoint, model, instructions,
     const own = job.name.startsWith(tag)
     const action = (verb: string) => perform(async () => {
       const result = await api<{ cancelled?: boolean }>(jobPath(job, verb), 'POST')
-      if (verb === 'cancel' && result.cancelled === false) setNotice('No active run found.')
+      if (verb === 'cancel' && result.cancelled === false) setNotice(uiText('No active run found.'))
     })
     return <article className="ac-item ac-stack" key={job.id}>
       <strong>{name}</strong>
-      <small>{running ? '● Running · ' : ''}{complete ? 'Completed' : paused ? 'Paused' : 'Scheduled'} · {job.schedule_display}</small>
-      {!paused && !complete && job.next_run_at && <small>Next run · {new Date(job.next_run_at).toLocaleString()}</small>}
+      <small>{running ? uiText('● Running ·') + ' ' : ''}{complete ? uiText('Completed') : paused ? uiText('Paused') : uiText('Scheduled')} · {job.schedule_display}</small>
+      {!paused && !complete && job.next_run_at && <small>{uiText("Next run ·")} {new Date(job.next_run_at).toLocaleString()}</small>}
       {job.last_error && <small role="alert">{job.last_error}</small>}
       <details>
-        <summary>Task and recent runs</summary>
+        <summary>{uiText("Task and recent runs")}</summary>
         <p>{visiblePrompt(job.prompt || '')}</p>
         {runs[job.id]?.slice(0, 3).map(run => <small key={run.id}>{run.title} {run.preview}</small>)}
-        {!runs[job.id]?.length && <small>{job.last_status || 'No recent runs available'}</small>}
+        {!runs[job.id]?.length && <small>{job.last_status || uiText('No recent runs available')}</small>}
       </details>
       <div className="ac-line ac-actions">
-        {!complete && <button onClick={() => action(paused ? 'resume' : 'pause')}>{paused ? 'Resume' : 'Pause'}</button>}
-        {running && <button onClick={() => action('cancel')}>Stop run</button>}
-        {own && !complete && <button onClick={() => edit(job)}>Edit</button>}
-        <button aria-label="Delete routine" title="Delete routine" onClick={() => {
-          if (!window.confirm('Delete routine? ' + name + ' · ' + profile)) return
+        {!complete && <button onClick={() => action(paused ? 'resume' : 'pause')}>{paused ? uiText('Resume') : uiText('Pause')}</button>}
+        {running && <button onClick={() => action('cancel')}>{uiText("Stop run")}</button>}
+        {own && !complete && <button onClick={() => edit(job)}>{uiText("Edit")}</button>}
+        <button aria-label={uiText("Delete routine")} title={uiText("Delete routine")} onClick={() => {
+          if (!window.confirm(uiText('Delete routine?') + ' ' + name + ' · ' + profile)) return
           void perform(async () => {
             if (running) await api(jobPath(job, 'cancel'), 'POST')
             await api(jobPath(job), 'DELETE')
-            if (editing === job) setEditing(undefined)
+            if (existing?.id === job.id) setEditing(undefined)
           })
         }}><Trash2 size={14} /></button>
       </div>
@@ -148,18 +149,18 @@ export function AgentRoutines({ agentId, profile, endpoint, model, instructions,
   const existing = editing === 'new' ? undefined : editing
   return <section className="ac-stack ac-routines">
     {active && <article className="ac-item ac-stack">
-      <strong className="ac-line"><i />{active.stage}</strong>
+      <strong className="ac-line"><i />{uiText(active.stage)}</strong>
       <p>{active.prompt}</p>
       {active.stop && <button disabled={busy} onClick={() => perform(active.stop!)}>
-        <Square size={12} /> Stop task
+        <Square size={12} /> {uiText("Stop task")}
       </button>}
     </article>}
     <div className="ac-line">
-      <CalendarClock size={16} /><strong>Routines</strong>
-      {endpoint && <button aria-label="Refresh" onClick={() => void refresh()}><RefreshCw size={14} /></button>}
-      <button onClick={() => edit('new')}><Plus size={14} /> New</button>
+      <CalendarClock size={16} /><strong>{uiText("Routines")}</strong>
+      {endpoint && <button aria-label={uiText("Refresh")} onClick={() => void refresh()}><RefreshCw size={14} /></button>}
+      <button onClick={() => edit('new')}><Plus size={14} /> {uiText("New")}</button>
     </div>
-    {!endpoint && <small>Connect a server to schedule routines.</small>}
+    {!endpoint && <small>{uiText("Connect a server to schedule routines.")}</small>}
     {error && <small role="alert">{error}</small>}
     {loadError && <small role="alert">{loadError}</small>}
     {notice && <small role="status">{notice}</small>}
@@ -169,7 +170,7 @@ export function AgentRoutines({ agentId, profile, endpoint, model, instructions,
       const name = String(fields.get('name')).trim()
       const text = String(fields.get('prompt')).trim()
       const schedule = preset || String(fields.get('schedule') || '').trim()
-      if (!name || !text || (!schedule && !existing)) { setError('Complete the required fields.'); return }
+      if (!name || !text || (!schedule && !existing)) { setError(uiText('Complete the required fields.')); return }
       const prompt = instructions?.trim()
         ? '[Hermes Desktop preferences] ' + JSON.stringify(instructions.trim()) + '\n\n' + text : text
       const data = { name: tag + ' ' + name, prompt, ...(schedule ? { schedule } : {}),
@@ -180,26 +181,26 @@ export function AgentRoutines({ agentId, profile, endpoint, model, instructions,
         setEditing(undefined)
       })
     }}>
-      <label>Name<input name="name" required maxLength={70} placeholder="Kufar" defaultValue={existing?.name.replace(marker, '')} /></label>
-      <label>Task<textarea rows={3} name="prompt" required placeholder="Check for new listings under 500 BYN."
+      <label>{uiText("Name")}<input name="name" required maxLength={70} placeholder="Kufar" defaultValue={existing?.name.replace(marker, '')} /></label>
+      <label>{uiText("Task")}<textarea rows={3} name="prompt" required placeholder={uiText("Check for new listings under 500 BYN.")}
         defaultValue={visiblePrompt(existing?.prompt || '')} /></label>
-      <label>Schedule<select value={preset} onChange={event => setPreset(event.target.value)}>
-        {schedules.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      <label>{uiText("Schedule")}<select value={preset} onChange={event => setPreset(event.target.value)}>
+        {schedules.map(([value, label]) => <option key={value} value={value}>{uiText(label)}</option>)}
       </select></label>
-      {!preset && <input name="schedule" aria-label="Custom schedule" placeholder={existing?.schedule_display || 'every 30m · 0 9 * * *'} required={!existing} />}
-      <small>{existing ? 'Leave the schedule blank to keep it.' : 'Results are saved on the server.'} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</small>
+      {!preset && <input name="schedule" aria-label={uiText("Custom schedule")} placeholder={existing?.schedule_display || 'every 30m · 0 9 * * *'} required={!existing} />}
+      <small>{existing ? uiText('Leave the schedule blank to keep it.') : uiText('Results are saved on the server.')} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</small>
       <div className="ac-actions ac-line">
-        <button type="submit" disabled={!endpoint || busy}>Save</button>
-        <button type="button" onClick={() => setEditing(undefined)}>Cancel</button>
+        <button type="submit" disabled={!endpoint || busy}>{uiText("Save")}</button>
+        <button type="button" onClick={() => setEditing(undefined)}>{uiText("Cancel")}</button>
       </div>
     </form>}
     <fieldset className="ac-stack" disabled={busy || Boolean(loadError)}>
-      {!jobs && endpoint && !loadError && <small>Loading…</small>}
-      {jobs && !owned.length && <small>No routines for this agent yet.</small>}
+      {!jobs && endpoint && !loadError && <small>{uiText("Loading…")}</small>}
+      {jobs && !owned.length && <small>{uiText("No routines for this agent yet.")}</small>}
       {owned.map(renderJob)}
       {shared.length > 0 && <details open>
-        <summary>Profile tasks · {profile} ({shared.length})</summary>
-        <small>These tasks have no agent tag. Changes affect the entire profile.</small>
+        <summary>{uiText("Profile tasks ·")} {profile} ({shared.length})</summary>
+        <small>{uiText("These tasks have no agent tag. Changes affect the entire profile.")}</small>
         {shared.map(renderJob)}
       </details>}
     </fieldset>

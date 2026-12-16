@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { CommandIntro, previousRequest } from './CommandIntro'
 import { CustomThemeContext } from '../lib/customThemes'
 import { useContext, Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -83,8 +84,8 @@ function ReplyActions({
       {text ? (
         <IconButton
           small
-          label={copied ? 'Copied' : failed ? 'Copy unavailable' : 'Copy reply'}
-          title="Copy reply"
+          label={copied ? uiText('Copied') : failed ? uiText('Copy unavailable') : uiText('Copy reply')}
+          title={uiText("Copy reply")}
           onClick={() => void copy()}
         >
           <CopySwapIcon copied={copied} />
@@ -154,12 +155,12 @@ function WorkingStatus({ run }: { run: ChatRun }) {
       <span className="chats-live-label" role="status">
         <span key={run.stage === 'Using tool' ? run.tool : run.stage} className="chats-live-reveal">
           <span className="chats-live-text">
-            {run.stage === 'Using tool' && run.tool ? `Using ${run.tool}` : `${run.stage}…`}
+            {run.stage === 'Using tool' && run.tool ? `${uiText('Using')} ${run.tool}` : `${uiText(run.stage)}…`}
             {run.stage === 'Consulting models' && run.references ? ` ${run.references.done}/${run.references.total}` : null}
           </span>
         </span>
       </span>
-      <span className="chats-run-time" aria-label="Elapsed time">{formatDuration(now - run.startedAt)}</span>
+      <span className="chats-run-time" aria-label={uiText("Elapsed time")}>{formatDuration(now - run.startedAt)}</span>
     </div>
   )
 }
@@ -169,7 +170,7 @@ function FinishedStatus({ run }: { run: ChatRunResult }) {
   return (
     <div className="chats-run-status">
       <Icon size={13} strokeWidth={1.6} />
-      <span>{run.status}</span>
+      <span>{uiText(run.status)}</span>
       <span className="chats-run-time">{formatDuration(run.durationMs)}</span>
     </div>
   )
@@ -515,7 +516,7 @@ export function ChatsView({
           {project ? <p className="chat-head-project" title={project}>{project}</p> : null}
         </div>
         {!sidebarOpen && !isNew ? (
-          <IconButton small className="chats-header-new" label="New chat" title="New chat" onClick={onNewChat}>
+          <IconButton small className="chats-header-new" label={uiText("New chat")} title={uiText("New chat")} onClick={onNewChat}>
             <Plus size={18} strokeWidth={1.6} />
           </IconButton>
         ) : null}
@@ -525,8 +526,8 @@ export function ChatsView({
         <IconButton
           small
           id="chat-workspace-toggle"
-          label={workspaceOpen ? 'Hide workspace' : 'Show workspace'}
-          title={workspaceOpen ? 'Hide workspace' : 'Show workspace'}
+          label={workspaceOpen ? uiText('Hide workspace') : uiText('Show workspace')}
+          title={workspaceOpen ? uiText('Hide workspace') : uiText('Show workspace')}
           aria-expanded={workspaceOpen}
           aria-controls="chat-workspace"
           onClick={onToggleWorkspace}
@@ -540,7 +541,7 @@ export function ChatsView({
         <div
           className="chat-scroll"
           ref={scrollRef}
-          aria-label="Conversation"
+          aria-label={uiText("Conversation")}
           aria-busy={loadingHistory}
           onScroll={(event) => {
             const { scrollHeight, scrollTop, clientHeight } = event.currentTarget
@@ -552,9 +553,9 @@ export function ChatsView({
             {historyError ? (
               <div className="chats-empty">
                 <CircleAlert size={23} strokeWidth={1.5} />
-                <h2>Couldn’t load chat</h2>
+                <h2>{uiText("Couldn’t load chat")}</h2>
                 <p role="alert">{historyError}</p>
-                <button type="button" className="chats-retry" onClick={onRetryHistory}>Try again</button>
+                <button type="button" className="chats-retry" onClick={onRetryHistory}>{uiText("Try again")}</button>
               </div>
             ) : loadingHistory ? (
               <ChatLoadingSkeleton />
@@ -565,7 +566,7 @@ export function ChatsView({
                 <span className="chats-empty-mark">
                   <img src={appIconSrc(appIcon)} alt="" draggable={false} />
                 </span>
-                <h2>{isNew ? 'Start a conversation' : 'No messages yet'}</h2>
+                <h2>{isNew ? uiText('Start a conversation') : uiText('No messages yet')}</h2>
               </div>
             ) : null}
 
@@ -593,7 +594,7 @@ export function ChatsView({
         {awayFromLatest && hasMessages ? (
           <button type="button" className="chats-jump" onClick={jumpToLatest}>
             <ArrowDown size={15} strokeWidth={1.6} />
-            Jump to latest
+            {uiText("Jump to latest")}
           </button>
         ) : null}
       </div>
@@ -604,7 +605,7 @@ export function ChatsView({
             <div className="chats-error chats-action-error" role="alert">
               <CircleAlert size={16} />
               <p>{actionError}</p>
-              <IconButton small label="Dismiss error" onClick={onDismissError}><X size={15} /></IconButton>
+              <IconButton small label={uiText("Dismiss error")} onClick={onDismissError}><X size={15} /></IconButton>
             </div>
           ) : null}
           <ChatComposer

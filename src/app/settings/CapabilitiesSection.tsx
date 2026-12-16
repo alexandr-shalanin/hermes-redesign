@@ -1,3 +1,4 @@
+import { uiText } from '../../lib/language'
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { RefreshCw } from 'lucide-react'
@@ -66,7 +67,7 @@ function SkillsCard({ endpoint }: { endpoint: HermesEndpoint }) {
 
   return (
     <SettingsCard
-      title="Skills"
+      title={uiText("Skills")}
       description={
         skills.data
           ? `${enabled} of ${skills.data.length} skills enabled. Changes apply to new sessions.`
@@ -80,7 +81,7 @@ function SkillsCard({ endpoint }: { endpoint: HermesEndpoint }) {
           loading={skills.loading}
           onClick={skills.reload}
         >
-          Refresh
+          {uiText("Refresh")}
         </Button>
       }
     >
@@ -92,14 +93,14 @@ function SkillsCard({ endpoint }: { endpoint: HermesEndpoint }) {
           <div className="settings-filter-row">
             <SearchField
               value={query}
-              placeholder="Search skills"
-              aria-label="Search skills"
+              placeholder={uiText("Search skills")}
+              aria-label={uiText("Search skills")}
               onChange={(event) => setQuery(event.target.value)}
             />
-            <Switch label="Enabled only" checked={onlyEnabled} onChange={setOnlyEnabled} />
+            <Switch label={uiText("Enabled only")} checked={onlyEnabled} onChange={setOnlyEnabled} />
           </div>
           <div className="settings-row-list is-scrollable">
-            {list.length === 0 ? <div className="settings-empty">No skills match that filter.</div> : null}
+            {list.length === 0 ? <div className="settings-empty">{uiText("No skills match that filter.")}</div> : null}
             {list.map((skill) => (
               <ToggleRow
                 key={skill.name}
@@ -108,7 +109,7 @@ function SkillsCard({ endpoint }: { endpoint: HermesEndpoint }) {
                   <span className="settings-row-key">
                     {skill.name}
                     <MonoTag>{skill.category}</MonoTag>
-                    {skill.provenance === 'bundled' ? <MonoTag>bundled</MonoTag> : null}
+                    {skill.provenance === 'bundled' ? <MonoTag>{uiText("bundled")}</MonoTag> : null}
                   </span>
                 }
                 description={skill.description}
@@ -137,8 +138,8 @@ function ToolsetsCard({ endpoint }: { endpoint: HermesEndpoint }) {
 
   return (
     <SettingsCard
-      title="Tools"
-      description="Tool groups available in chat. Disable a group to keep its tools out of the prompt."
+      title={uiText("Tools")}
+      description={uiText("Tool groups available in chat. Disable a group to keep its tools out of the prompt.")}
       actions={
         <Button
           size="sm"
@@ -147,7 +148,7 @@ function ToolsetsCard({ endpoint }: { endpoint: HermesEndpoint }) {
           loading={toolsets.loading}
           onClick={toolsets.reload}
         >
-          Refresh
+          {uiText("Refresh")}
         </Button>
       }
     >
@@ -195,8 +196,8 @@ function McpCard({ endpoint }: { endpoint: HermesEndpoint }) {
 
   return (
     <SettingsCard
-      title="MCP servers"
-      description="Model Context Protocol connections. Toggling takes effect on the next session."
+      title={uiText("MCP servers")}
+      description={uiText("Model Context Protocol connections. Toggling takes effect on the next session.")}
       actions={
         <Button
           size="sm"
@@ -205,7 +206,7 @@ function McpCard({ endpoint }: { endpoint: HermesEndpoint }) {
           loading={mcp.loading}
           onClick={mcp.reload}
         >
-          Refresh
+          {uiText("Refresh")}
         </Button>
       }
     >
@@ -213,7 +214,7 @@ function McpCard({ endpoint }: { endpoint: HermesEndpoint }) {
       {mcp.error ? <SettingsError message={mcp.error} onRetry={mcp.reload} /> : null}
       <div className="settings-row-list">
         {list.length === 0 && !mcp.loading ? (
-          <div className="settings-empty">No MCP servers are configured on this server.</div>
+          <div className="settings-empty">{uiText("No MCP servers are configured on this server.")}</div>
         ) : null}
         {list.map((server) => (
           <ToggleRow
@@ -229,7 +230,7 @@ function McpCard({ endpoint }: { endpoint: HermesEndpoint }) {
             description={server.url || server.command || undefined}
             meta={
               server.tools && server.tools.length ? (
-                <span className="t-caption">{server.tools.length} tools</span>
+                <span className="t-caption">{server.tools.length} {uiText("tools")}</span>
               ) : server.plugin ? (
                 <span className="t-caption">plugin: {server.plugin}</span>
               ) : undefined
@@ -257,8 +258,8 @@ function MemoryCard({ endpoint }: { endpoint: HermesEndpoint }) {
 
   return (
     <SettingsCard
-      title="Memory"
-      description="What Hermes remembers between sessions."
+      title={uiText("Memory")}
+      description={uiText("What Hermes remembers between sessions.")}
       actions={
         <Button
           size="sm"
@@ -267,7 +268,7 @@ function MemoryCard({ endpoint }: { endpoint: HermesEndpoint }) {
           loading={memory.loading}
           onClick={memory.reload}
         >
-          Refresh
+          {uiText("Refresh")}
         </Button>
       }
     >
@@ -276,7 +277,7 @@ function MemoryCard({ endpoint }: { endpoint: HermesEndpoint }) {
       {memory.data ? (
         <div className="settings-fields">
           <SettingsRow
-            title="Provider"
+            title={uiText("Provider")}
             description={
               memory.data.active
                 ? `Using ${memory.data.active}`
@@ -289,8 +290,8 @@ function MemoryCard({ endpoint }: { endpoint: HermesEndpoint }) {
             }
           />
           <SettingsRow
-            title="Built-in memory files"
-            description="Size of MEMORY.md and USER.md on the server."
+            title={uiText("Built-in memory files")}
+            description={uiText("Size of MEMORY.md and USER.md on the server.")}
             meta={
               <span className="settings-inline-metrics tnum">
                 <span>{(memory.data.builtin_files?.memory ?? 0).toLocaleString()} B memory</span>
@@ -300,7 +301,7 @@ function MemoryCard({ endpoint }: { endpoint: HermesEndpoint }) {
           />
           {memory.data.providers.length ? (
             <SettingsRow
-              title="Available providers"
+              title={uiText("Available providers")}
               meta={
                 <span className="settings-tool-list">
                   {memory.data.providers.map((provider) => (

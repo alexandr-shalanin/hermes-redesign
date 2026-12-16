@@ -1,3 +1,4 @@
+import { uiText } from '../../lib/language'
 import { useMemo, useState } from 'react'
 import { Check, KeyRound, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Button } from '../../ui/Button'
@@ -92,8 +93,8 @@ export function ModelsSection({ endpoint }: ModelsSectionProps) {
   return (
     <>
       <SettingsCard
-        title="Default model"
-        description="The model new Hermes sessions start with. Existing chats keep their own model."
+        title={uiText("Default model")}
+        description={uiText("The model new Hermes sessions start with. Existing chats keep their own model.")}
         actions={
           <Button
             size="sm"
@@ -105,7 +106,7 @@ export function ModelsSection({ endpoint }: ModelsSectionProps) {
               models.reload()
             }}
           >
-            Refresh
+            {uiText("Refresh")}
           </Button>
         }
       >
@@ -121,7 +122,7 @@ export function ModelsSection({ endpoint }: ModelsSectionProps) {
           <div className="settings-fields">
             <div className="settings-field">
               <label className="settings-label" htmlFor="default-model">
-                Main model
+                {uiText("Main model")}
               </label>
               <SelectField
                 id="default-model"
@@ -150,7 +151,7 @@ export function ModelsSection({ endpoint }: ModelsSectionProps) {
               <p className="field-hint">
                 {currentModel ? (
                   <>
-                    Current: <code>{displayModelName(currentModel)}</code>
+                    {uiText("Current:")} <code>{displayModelName(currentModel)}</code>
                   </>
                 ) : (
                   'No default model is set on the server.'
@@ -163,7 +164,7 @@ export function ModelsSection({ endpoint }: ModelsSectionProps) {
                 <p className="t-body-2">{confirm.message}</p>
                 <div className="settings-actions">
                   <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>
-                    Cancel
+                    {uiText("Cancel")}
                   </Button>
                   <Button
                     size="sm"
@@ -171,7 +172,7 @@ export function ModelsSection({ endpoint }: ModelsSectionProps) {
                     disabled={savingMain}
                     onClick={() => void saveMain(confirm.provider, confirm.model, true)}
                   >
-                    Use this model
+                    {uiText("Use this model")}
                   </Button>
                 </div>
               </div>
@@ -184,8 +185,8 @@ export function ModelsSection({ endpoint }: ModelsSectionProps) {
       </SettingsCard>
 
       <SettingsCard
-        title="Auxiliary models"
-        description="Small helper tasks. Auto follows the main model."
+        title={uiText("Auxiliary models")}
+        description={uiText("Small helper tasks. Auto follows the main model.")}
         actions={
           <Button
             size="sm"
@@ -194,7 +195,7 @@ export function ModelsSection({ endpoint }: ModelsSectionProps) {
             loading={aux.loading}
             onClick={aux.reload}
           >
-            Refresh
+            {uiText("Refresh")}
           </Button>
         }
       >
@@ -269,7 +270,7 @@ function AuxTaskRow({
           aria-label={`${titleCaseTask(task.task)} model`}
           onChange={(event) => void change(event.target.value)}
         >
-          <option value="auto">Auto</option>
+          <option value="auto">{uiText("Auto")}</option>
           {models.map((provider) => (
             <optgroup key={provider.slug} label={provider.name || provider.slug}>
               {provider.models.map((model) => (
@@ -349,11 +350,11 @@ function ProviderKeysCard({
 
   return (
     <SettingsCard
-      title="Provider keys"
-      description="Credentials in the server's .env. Values are write-only; only a redacted preview is shown."
+      title={uiText("Provider keys")}
+      description={uiText("Credentials in the server's .env. Values are write-only; only a redacted preview is shown.")}
       actions={
         <Button size="sm" variant="secondary" icon={Plus} onClick={() => setAdding((open) => !open)}>
-          Add key
+          {uiText("Add key")}
         </Button>
       }
     >
@@ -363,11 +364,11 @@ function ProviderKeysCard({
       {adding ? (
         <div className="settings-inline-form">
           <SelectField
-            aria-label="Key to add"
+            aria-label={uiText("Key to add")}
             value={editing ?? ''}
             onChange={(event) => setEditing(event.target.value)}
           >
-            <option value="">Choose a key…</option>
+            <option value="">{uiText("Choose a key…")}</option>
             {available.map(([key, item]) => (
               <option key={key} value={key}>
                 {item.provider_label || key}
@@ -375,10 +376,10 @@ function ProviderKeysCard({
             ))}
           </SelectField>
           <TextField
-            aria-label="Key value"
+            aria-label={uiText("Key value")}
             type="password"
             value={value}
-            placeholder="Paste the key"
+            placeholder={uiText("Paste the key")}
             autoComplete="off"
             onChange={(event) => setValue(event.target.value)}
           />
@@ -388,7 +389,7 @@ function ProviderKeysCard({
             disabled={!editing || !value.trim() || busy}
             onClick={() => editing && void save(editing, value)}
           >
-            Save
+            {uiText("Save")}
           </Button>
         </div>
       ) : null}
@@ -399,8 +400,7 @@ function ProviderKeysCard({
       <div className="settings-row-list">
         {shownKeys.length === 0 && !env.loading ? (
           <div className="settings-empty">
-            No provider keys are stored in .env yet. Providers that authenticate through
-            a command or OAuth do not need one here.
+            {uiText("No provider keys are stored in .env yet. Providers that authenticate through\r\n            a command or OAuth do not need one here.")}
           </div>
         ) : null}
         {shownKeys.map(([key, item]) => (
@@ -426,7 +426,7 @@ function ProviderKeysCard({
                       setValue('')
                     }}
                   >
-                    Replace
+                    {uiText("Replace")}
                   </Button>
                   <Button
                     size="sm"
@@ -461,10 +461,10 @@ function ProviderKeysCard({
             disabled={!value.trim() || busy}
             onClick={() => void save(editing, value)}
           >
-            Save
+            {uiText("Save")}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
-            Cancel
+            {uiText("Cancel")}
           </Button>
         </div>
       ) : null}
@@ -476,13 +476,12 @@ function ProviderKeysCard({
           aria-expanded={showOther}
           onClick={() => setShowOther((value) => !value)}
         >
-          {showOther ? 'Hide' : 'Show'} other .env keys ({otherKeys.length})
+          {showOther ? uiText('Hide') : uiText('Show')} {uiText("other .env keys (")}{otherKeys.length})
         </button>
       ) : null}
 
       <p className="settings-note">
-        <KeyRound size={13} strokeWidth={1.5} /> Keys live on the server, not in this
-        browser. This client only sends the new value to the gateway.
+        <KeyRound size={13} strokeWidth={1.5} /> {uiText("Keys live on the server, not in this\r\n        browser. This client only sends the new value to the gateway.")}
       </p>
     </SettingsCard>
   )

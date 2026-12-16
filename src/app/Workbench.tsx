@@ -1,3 +1,4 @@
+import { displayTagline, uiText, useLanguage } from '../lib/language'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { PanelLeft, Search } from 'lucide-react'
@@ -887,6 +888,7 @@ async function mapWithLimit<T>(
 }
 
 export function Workbench() {
+  const language = useLanguage()
   const { pref, resolved, setPref } = useTheme()
   const { appearance, updateAppearance } = useAppearance(resolved)
   usePearlLight(appearance.customTheme === 'nacre')
@@ -1178,10 +1180,10 @@ export function Workbench() {
       Object.fromEntries(
         agents.map((agent) => [
           agent.id,
-          previewOf(threads[`agent:${agent.id}`], agent.tagline),
+          previewOf(threads[`agent:${agent.id}`], displayTagline(agent.tagline)),
         ]),
       ) as Record<string, string>,
-    [threads, agents],
+    [threads, agents, language],
   )
   const threadKey =
     tab === 'agents'
@@ -1213,7 +1215,7 @@ export function Workbench() {
     try {
       localStorage.setItem(key, JSON.stringify(next))
       setAgentSettingsError('')
-    } catch { setAgentSettingsError('Browser storage unavailable. Changes apply until reload.') }
+    } catch { setAgentSettingsError(uiText('Browser storage unavailable. Changes apply until reload.')) }
   }
 
   function currentModel(agent: Agent): ChatModel | undefined {
@@ -4403,8 +4405,8 @@ export function Workbench() {
   const hasSidebar = tab !== 'settings'
   const sidebarVisible = hasSidebar && sidebarOpen
   const toggleSidebarLabel = tab === 'agents'
-    ? sidebarVisible ? 'Hide sidebar' : 'Show sidebar'
-    : sidebarVisible ? 'Hide chat list' : 'Show chat list'
+    ? sidebarVisible ? uiText('Hide sidebar') : uiText('Show sidebar')
+    : sidebarVisible ? uiText('Hide chat list') : uiText('Show chat list')
   const sidebarId = tab === 'agents' ? 'agents-sidebar' : 'chats-sidebar'
 
   if (!bootReady) {
@@ -4412,15 +4414,15 @@ export function Workbench() {
       return (
         <div className="command-boot" role="status">
           Hermes Desktop [Version {__APP_VERSION__}]<br />
-          {bootPhase}... {bootDetail}
+          {uiText(bootPhase)}... {uiText(bootDetail)}
         </div>
       )
     }
     return (
       <BootScreen
         wallpaper={wallpaper}
-        status={bootPhase}
-        detail={bootDetail}
+        status={uiText(bootPhase)}
+        detail={uiText(bootDetail)}
         progress={bootProgress}
         appIcon={appearance.appIcon}
       />
@@ -4458,8 +4460,8 @@ export function Workbench() {
             {tab === 'chats' ? (
               <IconButton
                 small
-                label="Search chats"
-                title="Search chats (Ctrl / ⌘ K)"
+                label={uiText("Search chats")}
+                title={uiText("Search chats (Ctrl / ⌘ K)")}
                 aria-haspopup="dialog"
                 aria-expanded={searchOpen}
                 aria-controls="chat-search-dialog"
@@ -4634,7 +4636,7 @@ export function Workbench() {
                 modelNote={
                   live && liveModels?.model && model !== liveModels.model ? (
                     <>
-                      This conversation uses <code>{displayModelName(model)}</code>. Server default:{' '}
+                      {uiText("This conversation uses")} <code>{displayModelName(model)}</code>{uiText(". Server default:")}{' '}
                       <code>{displayModelName(liveModels.model)}</code>.
                     </>
                   ) : undefined
@@ -4718,21 +4720,21 @@ export function Workbench() {
 
       {deleteTarget ? (
         <ConfirmDialog
-          title="Delete this chat?"
-          confirmLabel="Delete"
+          title={uiText("Delete this chat?")}
+          confirmLabel={uiText("Delete")}
           onConfirm={() => deleteChat(deleteTarget.id)}
           onCancel={() => setDeleteTarget(null)}
         >
-          {live
-            ? `“${deleteTarget.title}” and its history will be deleted from the gateway.`
-            : `“${deleteTarget.title}” will be removed from this preview.`}
+          “{deleteTarget.title}” · {uiText(live
+            ? 'The chat and its history will be deleted from the gateway.'
+            : 'The chat will be removed from this preview.')}
         </ConfirmDialog>
       ) : null}
 
       {deleteProjectTarget ? (
         <ConfirmDialog
-          title="Delete this project?"
-          confirmLabel="Delete project"
+          title={uiText("Delete this project?")}
+          confirmLabel={uiText("Delete project")}
           onConfirm={() => {
             const project = deleteProjectTarget
             setDeleteProjectTarget(null)
@@ -4740,16 +4742,16 @@ export function Workbench() {
           }}
           onCancel={() => setDeleteProjectTarget(null)}
         >
-          {deleteProjectTarget.location === 'cloud'
-            ? `“${deleteProjectTarget.name}”, all of its chats, project memory and the server folder “${deleteProjectTarget.path ?? `~/User_Projects/${deleteProjectTarget.name}`}” with all files will be deleted. This cannot be undone.`
-            : `“${deleteProjectTarget.name}” and all of its chats and project memory will be deleted. Files in “${deleteProjectTarget.path ?? 'the device folder'}” stay on your device.`}
+          “{deleteProjectTarget.name}” · {deleteProjectTarget.location === 'cloud'
+            ? <>{deleteProjectTarget.path ?? `~/User_Projects/${deleteProjectTarget.name}`} · {uiText('All chats, memory and files in this server folder will be permanently deleted.')}</>
+            : <>{deleteProjectTarget.path} · {uiText('All chats and project memory will be deleted. Local files will stay on this device.')}</>}
         </ConfirmDialog>
       ) : null}
 
       {modelConfirmation ? (
         <ConfirmDialog
-          title="Switch model?"
-          confirmLabel="Switch model"
+          title={uiText("Switch model?")}
+          confirmLabel={uiText("Switch model")}
           confirmVariant="primary"
           onCancel={() => setModelConfirmation(null)}
           onConfirm={() => {
@@ -4778,13 +4780,13 @@ export function Workbench() {
 
       {deleteAgentTarget ? (
         <ConfirmDialog
-          title="Delete this agent?"
-          confirmLabel="Delete"
+          title={uiText("Delete this agent?")}
+          confirmLabel={uiText("Delete")}
           onConfirm={() => deleteAgent(deleteAgentTarget.id)}
           onCancel={() => setDeleteAgentTarget(null)}
         >
-          “{deleteAgentTarget.name}” and this preview's local conversation will
-          be removed. Hide the agent instead to keep it around.
+          {live && <p>{uiText('Routines stay on the server. Pause or delete them before removing this agent.')}</p>}
+          “{deleteAgentTarget.name}{uiText("” and this preview's local conversation will\n          be removed. Hide the agent instead to keep it around.")}
         </ConfirmDialog>
       ) : null}
     </div>

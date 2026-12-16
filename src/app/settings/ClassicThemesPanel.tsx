@@ -1,3 +1,4 @@
+import { uiText } from '../../lib/language'
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
@@ -61,14 +62,14 @@ export function ClassicThemesPanel({ appearance, resolved, onChange }: ClassicTh
     <section className="settings-card">
       <div className="appearance-heading">
         <div className="settings-card-head">
-          <h3 className="t-h3">Classic themes</h3>
-          <p className="t-caption">Pick a base color to generate a light and dark palette.</p>
+          <h3 className="t-h3">{uiText("Classic themes")}</h3>
+          <p className="t-caption">{uiText("Pick a base color to generate a light and dark palette.")}</p>
         </div>
-        <Button size="sm" variant="primary" icon={Plus} onClick={startTheme}>Create theme</Button>
+        <Button size="sm" variant="primary" icon={Plus} onClick={startTheme}>{uiText("Create theme")}</Button>
       </div>
-      <div className="appearance-theme-grid" role="group" aria-label="Classic theme">
+      <div className="appearance-theme-grid" role="group" aria-label={uiText("Classic theme")}>
         <ThemeChoice
-          label="Default"
+          label={uiText("Default")}
           theme="default"
           selected={activeTheme === 'default'}
           onSelect={() => selectTheme('default')}
@@ -94,12 +95,12 @@ export function ClassicThemesPanel({ appearance, resolved, onChange }: ClassicTh
               />
               <div className="appearance-gallery-actions">
                 <IconButton
-                  small label={`Edit ${theme.name}`} title="Edit theme"
+                  small label={`Edit ${theme.name}`} title={uiText("Edit theme")}
                   onClick={() => setEditor({ theme, isNew: false })}
                 >
                   <Pencil size={14} aria-hidden="true" />
                 </IconButton>
-                <IconButton small label={`Remove ${theme.name}`} title="Remove theme" onClick={() => deleteTheme(theme.id)}>
+                <IconButton small label={`Remove ${theme.name}`} title={uiText("Remove theme")} onClick={() => deleteTheme(theme.id)}>
                   <Trash2 size={14} aria-hidden="true" />
                 </IconButton>
               </div>

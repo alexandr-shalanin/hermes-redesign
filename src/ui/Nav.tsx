@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useState } from 'react'
 import {
   Bot,
@@ -33,7 +34,7 @@ export function Rail({ showMark }: { showMark?: boolean }) {
   const [active, setActive] = useState(0)
 
   return (
-    <nav className="rail" aria-label="Primary">
+    <nav className="rail" aria-label={uiText("Primary")}>
       {showMark ? (
         <span className="text-t1" style={{ marginBottom: 6 }}>
           <BrandMark size={24} />
@@ -55,7 +56,7 @@ export function Rail({ showMark }: { showMark?: boolean }) {
         )
       })}
       <span style={{ flex: 1 }} />
-      <button type="button" className="rail-btn" aria-label="Settings">
+      <button type="button" className="rail-btn" aria-label={uiText("Settings")}>
         <Settings size={20} strokeWidth={1.5} />
       </button>
     </nav>
@@ -174,10 +175,10 @@ export function Sidebar({
       <div className="sidebar-head">
         <span className="t-h3">{title}</span>
         <div className="sidebar-actions">
-          <IconButton small label="New item">
+          <IconButton small label={uiText("New item")}>
             <Plus size={16} strokeWidth={1.5} />
           </IconButton>
-          <IconButton small label="Collapse sidebar">
+          <IconButton small label={uiText("Collapse sidebar")}>
             <PanelLeft size={16} strokeWidth={1.5} />
           </IconButton>
         </div>
@@ -187,13 +188,13 @@ export function Sidebar({
           <Search size={15} strokeWidth={1.5} />
           <input
             className="field field-sm"
-            placeholder="Search"
-            aria-label="Search workspace"
+            placeholder={uiText("Search")}
+            aria-label={uiText("Search workspace")}
           />
         </div>
         <Segmented
           full
-          label="Group by"
+          label={uiText("Group by")}
           value={group}
           onChange={setGroup}
           options={[
@@ -240,7 +241,7 @@ export function CombinationDemo() {
             </p>
           </div>
           <Button size="sm" variant="secondary" icon={Plus}>
-            New
+            {uiText("New")}
           </Button>
         </div>
 
@@ -263,15 +264,15 @@ export function CombinationDemo() {
           style={{ marginTop: 20, marginBottom: 8 }}
         >
           <h4 className="t-h3">Recent uploads</h4>
-          <span className="t-caption">View all</span>
+          <span className="t-caption">{uiText("View all")}</span>
         </div>
 
         <Table className="demo-table">
           <thead>
             <tr>
-              <th>File</th>
-              <th>User</th>
-              <th>Updated</th>
+              <th>{uiText("File")}</th>
+              <th>{uiText("User")}</th>
+              <th>{uiText("Updated")}</th>
             </tr>
           </thead>
           <tbody>
@@ -303,7 +304,7 @@ export function CombinationDemo() {
                   lekomtsev@yandex.ru
                 </span>
               </td>
-              <td className="t-caption">Yesterday</td>
+              <td className="t-caption">{uiText("Yesterday")}</td>
             </tr>
             <tr>
               <td>

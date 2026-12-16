@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useState } from 'react'
 import { Brain, CheckCircle2, ChevronRight, Images, Pencil, SquareTerminal, Wrench } from 'lucide-react'
 import { isMemoryTool, MemoryActivity, MemoryLine } from '../ui/Chat'
@@ -90,7 +91,7 @@ export function ToolRun({
               <div className="tool-run-item is-active">
                 <Icon size={14} strokeWidth={1.6} aria-hidden="true" />
                 <span className="tool-run-item-name">{toolLabel(activeTool)}</span>
-                <span className="tool-run-item-meta">running…</span>
+                <span className="tool-run-item-meta">{uiText("running…")}</span>
               </div>
             )
           ) : null}

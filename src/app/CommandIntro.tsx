@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import type { ChatMessage } from './data'
 
 // Keep line breaks and omit filenames when recalling the last typed prompt.
@@ -24,8 +25,8 @@ export function CommandIntro({ agent }: { agent?: string }) {
       <div>Hermes Desktop [Version {__APP_VERSION__}]</div>
       <div>{'C:\\>hermes.exe'}{agent ? ' /agent "' + agent + '"' : ''}</div>
       <pre aria-hidden="true">{banner}</pre>
-      <div>{agent || 'Hermes'} ready. Type a message and press ENTER.</div>
-      <div>Press F1 for help.</div>
+      <div>{agent || 'Hermes'} {uiText("ready. Type a message and press ENTER.")}</div>
+      <div>{uiText("Press F1 for help.")}</div>
     </div>
   )
 }

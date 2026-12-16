@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useEffect, useState } from 'react'
 import { FileText, MessageSquare, Search } from 'lucide-react'
 import type { ChatMessage } from './data'
@@ -71,22 +72,22 @@ export function AgentLibrary({ endpoint, profile, sessions, messages, onOpen }: 
     if (!text && !files.length) return []
     if (![text, ...files.map(item => item.name)].some(value => value.toLowerCase().includes(needle))) return []
     return [<article key={message.id} className="ac-item ac-stack">
-      <small>{file ? <FileText size={14} /> : <MessageSquare size={14} />} {file ? 'Files' : 'Message'}</small>
+      <small>{file ? <FileText size={14} /> : <MessageSquare size={14} />} {file ? uiText('Files') : uiText('Message')}</small>
       {text && <p>{text}</p>}
       <AttachmentChips items={files} onOpen={onOpen} />
     </article>]
   })
   return <section className="agent-controls">
-    <label className="ac-line"><Search size={16} /><input type="search" placeholder="Search library"
+    <label className="ac-line"><Search size={16} /><input type="search" placeholder={uiText("Search library")}
       value={query} onChange={event => setQuery(event.target.value)} /></label>
     <div className="ac-actions ac-line">
-      <button aria-pressed={!filesOnly} onClick={() => setFilesOnly(false)}>All</button>
-      <button aria-pressed={filesOnly} onClick={() => setFilesOnly(true)}>Files</button>
+      <button aria-pressed={!filesOnly} onClick={() => setFilesOnly(false)}>{uiText("All")}</button>
+      <button aria-pressed={filesOnly} onClick={() => setFilesOnly(true)}>{uiText("Files")}</button>
       <small>{items.length}</small>
     </div>
     {items}
-    {loading && <small>Loading…</small>}
-    {failed && <small role="alert">Some history could not be loaded.</small>}
-    {!items.length && !loading && <small>{needle ? 'Nothing found' : 'No library items yet'}</small>}
+    {loading && <small>{uiText("Loading…")}</small>}
+    {failed && <small role="alert">{uiText("Some history could not be loaded.")}</small>}
+    {!items.length && !loading && <small>{needle ? uiText('Nothing found') : 'No library items yet'}</small>}
   </section>
 }

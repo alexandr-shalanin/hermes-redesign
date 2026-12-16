@@ -1,3 +1,4 @@
+import { uiText } from '../lib/language'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { getUiScale } from '../lib/useAppearance'
@@ -466,7 +467,7 @@ export function AgentsSidebar({
                 className="agent-unread-dot"
                 role="status"
                 aria-label={`Unread message from ${agent.name}`}
-                title="Unread message"
+                title={uiText("Unread message")}
               />
             ) : null}
           </span>
@@ -487,9 +488,9 @@ export function AgentsSidebar({
                 className="agent-line-text"
                 key={working ? status : `${agent.id}:${preview}`}
               >
-                {working ? AGENT_STATUS[status].label : preview}
+                {working ? uiText(AGENT_STATUS[status].label) : preview}
               </span>
-              {agent.pinned && <Pin className="agent-pin" size={12} aria-label="Pinned" />}
+              {agent.pinned && <Pin className="agent-pin" size={12} aria-label={uiText("Pinned")} />}
             </span>
           </span>
         </button>
@@ -501,7 +502,7 @@ export function AgentsSidebar({
     <aside
       id="agents-sidebar"
       className={`sidebar app-sidebar${open ? ' is-open' : ' is-collapsed'}`}
-      aria-label="Agents"
+      aria-label={uiText("Agents")}
       inert={!open}
     >
       <div className="sidebar-head" aria-hidden="true" />
@@ -510,8 +511,8 @@ export function AgentsSidebar({
           <Search size={15} strokeWidth={1.5} />
           <input
             className="field field-sm"
-            placeholder="Search agents"
-            aria-label="Search agents"
+            placeholder={uiText("Search agents")}
+            aria-label={uiText("Search agents")}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -519,7 +520,7 @@ export function AgentsSidebar({
         <button
           type="button"
           className="head-plus"
-          aria-label="New conversation"
+          aria-label={uiText("New conversation")}
           onClick={onCreateAgent}
         >
           <Plus size={18} strokeWidth={1.6} />
@@ -544,7 +545,7 @@ export function AgentsSidebar({
                 strokeWidth={1.75}
                 className="tree-chevron hidden-chevron"
               />
-              <span>Hidden agents</span>
+              <span>{uiText("Hidden agents")}</span>
               <span className="hidden-count tnum">
                 {q ? hidden.length : hiddenCount}
               </span>
@@ -559,7 +560,7 @@ export function AgentsSidebar({
 
         {visible.length === 0 && hidden.length === 0 ? (
           <p className="t-caption side-empty">
-            Nothing matches “{query.trim()}”.
+            {uiText("Nothing matches “")}{query.trim()}”.
           </p>
         ) : null}
       </div>
@@ -585,7 +586,7 @@ export function AgentsSidebar({
             }}
           >
             <Pencil size={15} strokeWidth={1.5} />
-            Edit agent
+            {uiText("Edit agent")}
           </button>
           <button
             type="button"
@@ -597,7 +598,7 @@ export function AgentsSidebar({
             }}
           >
             {menu.agent.pinned ? <PinOff size={15} /> : <Pin size={15} />}
-            {menu.agent.pinned ? 'Unpin agent' : 'Pin agent'}
+            {menu.agent.pinned ? uiText('Unpin agent') : uiText('Pin agent')}
           </button>
           <button
             type="button"
@@ -619,7 +620,7 @@ export function AgentsSidebar({
             ) : (
               <EyeOff size={15} strokeWidth={1.5} />
             )}
-            {menu.agent.hidden ? 'Show agent' : 'Hide agent'}
+            {menu.agent.hidden ? uiText('Show agent') : uiText('Hide agent')}
           </button>
           <div className="menu-sep" />
           <button
@@ -640,7 +641,7 @@ export function AgentsSidebar({
             }}
           >
             <Trash2 size={15} strokeWidth={1.5} />
-            Delete agent
+            {uiText("Delete agent")}
           </button>
         </div>,
         document.body,
