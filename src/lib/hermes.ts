@@ -481,14 +481,36 @@ async function transcribeLocally(
   }
 }
 
+export async function warmLocalStt(): Promise<void> {
+  if (typeof window === 'undefined') return
+  try {
+    const tauri = await import('@tauri-apps/api/core')
+    if (tauri.isTauri()) await tauri.invoke('warm_local_stt')
+  } catch {
+    /* local transcription stays lazy */
+  }
+}
+
+export async function stopLocalStt(): Promise<void> {
+  if (typeof window === 'undefined') return
+  try {
+    const tauri = await import('@tauri-apps/api/core')
+    if (tauri.isTauri()) await tauri.invoke('stop_local_stt')
+  } catch {
+    /* ignore */
+  }
+}
+
 export async function transcribeAudio(
   endpoint: HermesEndpoint,
   recording: Blob,
   signal: AbortSignal,
   profile?: string,
+  options?: { partial?: boolean },
 ): Promise<string> {
   const local = await transcribeLocally(recording, signal)
   if (local !== null) return local
+  if (options?.partial) return ''
 
   const dataUrl = await readDataUrl(recording)
   const query = profile && profile !== 'default'

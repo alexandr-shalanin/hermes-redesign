@@ -10,6 +10,7 @@ import { appIconSrc, DEFAULT_APP_ICON } from '../lib/appIcons'
 import type { AppIconId } from '../lib/appIcons'
 import { AssistantMessage, ChatLoadingSkeleton, CodeBlock, CopySwapIcon, UserMessage } from '../ui/Chat'
 import { AttachmentChips } from './FileAttachment'
+import { CallSummary } from './CallSummary'
 import { IconButton } from '../ui/IconButton'
 import { ChatActions } from './ChatActions'
 import { ChatComposer } from './ChatComposer'
@@ -188,6 +189,9 @@ const ThreadMessage = memo(function ThreadMessage({
     .filter(Boolean)
     .join('\n\n') ?? ''
 
+  if (message?.call) {
+    return <CallSummary durationMs={message.call.durationMs} />
+  }
   if (message?.role === 'user') {
     return (
       <UserMessage

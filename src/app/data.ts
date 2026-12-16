@@ -166,6 +166,9 @@ export interface ChatMessage {
   error?: boolean
   attachments?: ChatAttachment[]
   replyTo?: MessageQuote
+  call?: { durationMs: number }
+  /** Epoch seconds, used to interleave locally stored call summaries. */
+  timestamp?: number
   run?: ChatRunResult
   blocks: MessageBlock[]
 }

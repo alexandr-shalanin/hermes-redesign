@@ -1,5 +1,6 @@
+use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -12,7 +13,56 @@ struct AppIconState(Mutex<Option<String>>);
 #[derive(Default)]
 struct SpeechState(Mutex<Option<Arc<Mutex<Option<Child>>>>>);
 
-static LOCAL_TRANSCRIBE_LOCK: Mutex<()> = Mutex::new(());
+const LOCAL_STT_WORKER_SCRIPT: &str = r#"
+import json, sys
+import whisper
+try:
+    model = whisper.load_model("base")
+    print(json.dumps({"ready": True}), flush=True)
+except Exception as exc:
+    print(json.dumps({"ready": False, "error": "Could not load local Whisper: %s" % exc}), flush=True)
+    sys.exit(0)
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    try:
+        req = json.loads(line)
+        result = model.transcribe(
+            req["path"],
+            fp16=False,
+            verbose=False,
+            task="transcribe",
+            condition_on_previous_text=False,
+        )
+        text = " ".join(
+            seg.get("text", "").strip()
+            for seg in result.get("segments", [])
+            if seg.get("text")
+        )
+        print(json.dumps({"ok": True, "text": text.strip()}, ensure_ascii=False), flush=True)
+    except Exception as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), flush=True)
+"#;
+
+struct LocalSttWorker {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+}
+
+struct LocalSttState(Arc<Mutex<Option<LocalSttWorker>>>);
+
+impl Drop for LocalSttState {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.0.lock() {
+            if let Some(mut worker) = guard.take() {
+                let _ = worker.child.kill();
+                let _ = worker.child.wait();
+            }
+        }
+    }
+}
 
 fn local_whisper_binary() -> Option<PathBuf> {
     for candidate in ["/opt/homebrew/bin/whisper", "/usr/local/bin/whisper"] {
@@ -24,7 +74,104 @@ fn local_whisper_binary() -> Option<PathBuf> {
     None
 }
 
-fn transcribe_local_blocking(data_url: &str) -> Result<String, String> {
+fn local_whisper_python() -> Option<PathBuf> {
+    let whisper = local_whisper_binary()?;
+    let source = std::fs::read_to_string(&whisper).ok()?;
+    let first_line = source.lines().next()?.trim();
+    let shebang = first_line.strip_prefix("#!")?.trim();
+    let mut parts = shebang.split_whitespace();
+    let interpreter = parts.next()?;
+    let path = PathBuf::from(interpreter);
+    if path.is_file() {
+        return Some(path);
+    }
+    None
+}
+
+fn local_tool_path_env() -> String {
+    let current_path = std::env::var("PATH").unwrap_or_default();
+    if current_path.split(':').any(|part| part == "/opt/homebrew/bin") {
+        current_path
+    } else {
+        format!("/opt/homebrew/bin:/usr/local/bin:{current_path}")
+    }
+}
+
+fn spawn_local_stt_worker() -> Result<LocalSttWorker, String> {
+    let python = local_whisper_python().ok_or_else(|| {
+        "Local transcription requires the Whisper CLI. Install it with: brew install openai-whisper"
+            .to_string()
+    })?;
+    let mut command = Command::new(&python);
+    command
+        .arg("-u")
+        .arg("-c")
+        .arg(LOCAL_STT_WORKER_SCRIPT)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .env("PATH", local_tool_path_env());
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("Could not start local transcription: {error}"))?;
+    let stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| "Could not open local transcription input.".to_string())?;
+    let stdout_child = child
+        .stdout
+        .take()
+        .ok_or_else(|| "Could not open local transcription output.".to_string())?;
+    let mut stdout = BufReader::new(stdout_child);
+    let mut ready_line = String::new();
+    let read = stdout.read_line(&mut ready_line);
+    let ready = match read {
+        Ok(count) if count > 0 => serde_json::from_str::<serde_json::Value>(ready_line.trim())
+            .ok()
+            .and_then(|value| value.get("ready").and_then(|flag| flag.as_bool()))
+            .unwrap_or(false),
+        _ => false,
+    };
+    if !ready {
+        let message = serde_json::from_str::<serde_json::Value>(ready_line.trim())
+            .ok()
+            .and_then(|value| value.get("error").and_then(|error| error.as_str()).map(str::to_string))
+            .unwrap_or_else(|| "Local Whisper could not start.".to_string());
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(message);
+    }
+    Ok(LocalSttWorker {
+        child,
+        stdin,
+        stdout,
+    })
+}
+
+fn stop_local_stt_worker(shared: &Arc<Mutex<Option<LocalSttWorker>>>) {
+    if let Ok(mut guard) = shared.lock() {
+        if let Some(mut worker) = guard.take() {
+            let _ = worker.child.kill();
+            let _ = worker.child.wait();
+        }
+    }
+}
+
+fn ensure_local_stt_worker(shared: &Arc<Mutex<Option<LocalSttWorker>>>) -> Result<(), String> {
+    let mut guard = shared
+        .lock()
+        .map_err(|_| "Local transcription is unavailable.".to_string())?;
+    if guard.is_some() {
+        return Ok(());
+    }
+    *guard = Some(spawn_local_stt_worker()?);
+    Ok(())
+}
+
+fn transcribe_local_blocking(
+    shared: &Arc<Mutex<Option<LocalSttWorker>>>,
+    data_url: &str,
+) -> Result<String, String> {
     let encoded = data_url
         .split_once(";base64,")
         .map(|(_, payload)| payload.trim())
@@ -39,7 +186,7 @@ fn transcribe_local_blocking(data_url: &str) -> Result<String, String> {
         .strip_prefix("data:")
         .and_then(|rest| rest.split_once(';'))
         .map(|(kind, _)| kind)
-        .unwrap_or("audio/webm");
+        .unwrap_or("audio/wav");
     let extension = if mime.contains("wav") {
         "wav"
     } else if mime.contains("ogg") {
@@ -52,74 +199,98 @@ fn transcribe_local_blocking(data_url: &str) -> Result<String, String> {
         "webm"
     };
 
-    let whisper = local_whisper_binary().ok_or_else(|| {
-        "Local transcription requires the Whisper CLI. Install it with: brew install openai-whisper"
-            .to_string()
-    })?;
-    let _guard = LOCAL_TRANSCRIBE_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|elapsed| elapsed.as_nanos())
         .unwrap_or(0);
     let work_dir = std::env::temp_dir().join(format!("hermes-voice-{}-{stamp}", std::process::id()));
-    let audio_path = work_dir.join(format!("audio.{extension}"));
-    let output_dir = work_dir.join("output");
-    std::fs::create_dir_all(&output_dir)
+    let audio_path: PathBuf = work_dir.join(format!("audio.{extension}"));
+    std::fs::create_dir_all(&work_dir)
         .map_err(|error| format!("Could not prepare local transcription: {error}"))?;
     std::fs::write(&audio_path, &bytes)
         .map_err(|error| format!("Could not save the recording: {error}"))?;
 
-    let current_path = std::env::var("PATH").unwrap_or_default();
-    let path_env = if current_path.split(':').any(|part| part == "/opt/homebrew/bin") {
-        current_path
-    } else {
-        format!("/opt/homebrew/bin:/usr/local/bin:{current_path}")
-    };
-    let output = Command::new(&whisper)
-        .arg(&audio_path)
-        .arg("--model")
-        .arg("base")
-        .arg("--output_format")
-        .arg("txt")
-        .arg("--output_dir")
-        .arg(&output_dir)
-        .arg("--task")
-        .arg("transcribe")
-        .arg("--verbose")
-        .arg("False")
-        .arg("--fp16")
-        .arg("False")
-        .env("PATH", path_env)
-        .output();
-    let result = match output {
-        Ok(output) if output.status.success() => {
-            std::fs::read_to_string(output_dir.join("audio.txt"))
-                .map(|text| text.trim().to_string())
-                .map_err(|error| format!("Local transcription produced no transcript: {error}"))
+    let result = (|| -> Result<String, String> {
+        let mut guard = shared
+            .lock()
+            .map_err(|_| "Local transcription is unavailable.".to_string())?;
+        if guard.is_none() {
+            *guard = Some(spawn_local_stt_worker()?);
         }
-        Ok(output) => {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let tail = stderr
-                .lines()
-                .rev()
-                .find(|line| !line.trim().is_empty())
-                .unwrap_or("Whisper exited with an error.");
-            Err(format!("Local transcription failed: {tail}"))
+        let worker = guard
+            .as_mut()
+            .ok_or_else(|| "Local transcription is unavailable.".to_string())?;
+        let request = serde_json::json!({ "path": audio_path.to_string_lossy() }).to_string();
+        let request_result = (|| -> Result<String, String> {
+            worker
+                .stdin
+                .write_all(request.as_bytes())
+                .and_then(|_| worker.stdin.write_all(b"\n"))
+                .and_then(|_| worker.stdin.flush())
+                .map_err(|error| format!("Could not send audio to local Whisper: {error}"))?;
+            let mut line = String::new();
+            let count = worker
+                .stdout
+                .read_line(&mut line)
+                .map_err(|error| format!("Could not read local Whisper response: {error}"))?;
+            if count == 0 {
+                return Err("Local Whisper stopped unexpectedly.".to_string());
+            }
+            let value: serde_json::Value = serde_json::from_str(line.trim())
+                .map_err(|error| format!("Local Whisper returned an invalid response: {error}"))?;
+            if value.get("ok").and_then(|flag| flag.as_bool()) == Some(true) {
+                Ok(value
+                    .get("text")
+                    .and_then(|text| text.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string())
+            } else {
+                Err(value
+                    .get("error")
+                    .and_then(|error| error.as_str())
+                    .unwrap_or("Local transcription failed.")
+                    .to_string())
+            }
+        })();
+        if request_result.is_err() {
+            if let Some(mut worker) = guard.take() {
+                let _ = worker.child.kill();
+                let _ = worker.child.wait();
+            }
         }
-        Err(error) => Err(format!("Could not start local transcription: {error}")),
-    };
+        request_result
+    })();
     let _ = std::fs::remove_dir_all(&work_dir);
     result
+}
+
+/// Start the local Whisper worker early so its model is ready while the user speaks.
+#[tauri::command]
+async fn warm_local_stt(state: tauri::State<'_, LocalSttState>) -> Result<(), String> {
+    let shared = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || ensure_local_stt_worker(&shared))
+        .await
+        .map_err(|error| format!("Local transcription task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn stop_local_stt(state: tauri::State<'_, LocalSttState>) -> Result<(), String> {
+    let shared = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || stop_local_stt_worker(&shared))
+        .await
+        .map_err(|error| format!("Local transcription task failed: {error}"))
 }
 
 /// Transcribe the voice recording on this Mac with local Whisper and return text.
 /// Only the resulting transcript is ever sent to the Hermes gateway.
 #[tauri::command]
-async fn transcribe_local(data_url: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || transcribe_local_blocking(&data_url))
+async fn transcribe_local(
+    state: tauri::State<'_, LocalSttState>,
+    data_url: String,
+) -> Result<String, String> {
+    let shared = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || transcribe_local_blocking(&shared, &data_url))
         .await
         .map_err(|error| format!("Local transcription task failed: {error}"))?
 }
@@ -458,7 +629,9 @@ pub fn run() {
             set_app_icon,
             speak_text,
             stop_speech,
-            transcribe_local
+            transcribe_local,
+            warm_local_stt,
+            stop_local_stt
         ])
         .setup(|app| {
             #[cfg(target_os = "windows")]
@@ -476,6 +649,7 @@ pub fn run() {
             #[cfg(not(target_os = "macos"))]
             app.manage(AppIconState(Mutex::new(None::<String>)));
             app.manage(SpeechState::default());
+            app.manage(LocalSttState(Arc::new(Mutex::new(None))));
             Ok(())
         });
 

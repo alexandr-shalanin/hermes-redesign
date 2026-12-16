@@ -15,6 +15,7 @@ import { ChatComposer } from './ChatComposer'
 import { AttachmentChips } from './FileAttachment'
 import { composerPayload } from './attachments'
 import { AgentAvatar } from './AgentAvatar'
+import { CallSummary } from './CallSummary'
 import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentActivity } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
@@ -155,6 +156,7 @@ export function ChatView({
   const shownMessages = useMemo(
     () =>
       messages.flatMap((message) => {
+        if (message.call) return [message]
         if (message.role !== 'assistant') return [message]
         const blocks = message.blocks.filter((block) => block.kind !== 'tool')
         return blocks.length ? [{ ...message, blocks }] : []
@@ -164,6 +166,10 @@ export function ChatView({
 
   const threadItems: ReactNode[] = []
   shownMessages.forEach((message) => {
+    if (message.call) {
+      threadItems.push(<CallSummary key={message.id} durationMs={message.call.durationMs} />)
+      return
+    }
     const reaction = reactions?.[message.id]
     const removeReaction = reaction
       ? () => onReactMessage?.(message.id, reaction.emoji)
