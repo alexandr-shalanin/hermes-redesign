@@ -377,8 +377,6 @@ interface ChatsViewProps {
   appIcon?: AppIconId
   onDraftChange: (value: string) => void
   onFilesChange: (files: File[]) => void
-  onDictation: (text: string) => void
-  transcribe?: (recording: Blob, signal: AbortSignal) => Promise<string>
   onCloseSearch: () => void
   onToggleWorkspace: () => void
   onSelectChat: (id: string) => void
@@ -393,6 +391,7 @@ interface ChatsViewProps {
   onRefreshModels?: () => void
   onSend: (text: string, replyTo?: MessageQuote, files?: File[]) => void
   onSteer?: (text: string, replyTo?: MessageQuote) => Promise<boolean>
+  onStartCall?: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
 
@@ -422,8 +421,6 @@ export function ChatsView({
   appIcon = DEFAULT_APP_ICON,
   onDraftChange,
   onFilesChange,
-  onDictation,
-  transcribe,
   onCloseSearch,
   onToggleWorkspace,
   onSelectChat,
@@ -437,6 +434,7 @@ export function ChatsView({
   onRefreshModels,
   onSend,
   onSteer,
+  onStartCall,
   onOpenAttachment,
 }: ChatsViewProps) {
   const commandMode = useContext(CustomThemeContext) === 'command-98'
@@ -614,8 +612,6 @@ export function ChatsView({
             onChange={onDraftChange}
             attachments={attachments}
             onFilesChange={onFilesChange}
-            onDictation={onDictation}
-            transcribe={transcribe}
             model={model}
             modelGroups={modelGroups}
             changingModel={changingModel}
@@ -645,6 +641,7 @@ export function ChatsView({
                   return accepted
                 }
               : undefined}
+            onStartCall={onStartCall}
             onOpenAttachment={onOpenAttachment}
           />
         </div>

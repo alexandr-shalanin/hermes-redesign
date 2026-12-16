@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronDown, Loader2, Mic, Paperclip, Reply, Workflow, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, Loader2, Paperclip, Phone, Reply, Workflow, X } from 'lucide-react'
 import { AttachmentChips } from './FileAttachment'
-import { useChatDictation } from './useChatDictation'
 import { ORCHESTRATOR_PROVIDER } from './data'
 import type { ChatAttachment, ChatModel, MessageQuote, ModelGroup, ModelOption } from './data'
 import { displayModelName } from '../lib/models'
@@ -220,8 +219,6 @@ interface ChatComposerProps {
   onChange: (value: string) => void
   attachments: File[]
   onFilesChange: (files: File[]) => void
-  onDictation: (text: string) => void
-  transcribe?: (recording: Blob, signal: AbortSignal) => Promise<string>
   model: ChatModel
   modelGroups: ModelGroup[]
   showOrchestrator?: boolean
@@ -239,6 +236,7 @@ interface ChatComposerProps {
   onRefreshModels?: () => void
   onSend: (text: string) => void
   onSteer?: (text: string) => Promise<boolean>
+  onStartCall?: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
 
@@ -248,8 +246,6 @@ export function ChatComposer({
   onChange,
   attachments,
   onFilesChange,
-  onDictation,
-  transcribe,
   model,
   modelGroups,
   showOrchestrator = true,
@@ -267,6 +263,7 @@ export function ChatComposer({
   onRefreshModels,
   onSend,
   onSteer,
+  onStartCall,
   onOpenAttachment,
 }: ChatComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -289,10 +286,6 @@ export function ChatComposer({
   const [fileError, setFileError] = useState('')
   const [dragging, setDragging] = useState(false)
   const [steering, setSteering] = useState(false)
-  const voice = useChatDictation(transcribe, (text) => {
-    onDictation(text)
-    inputRef.current?.focus()
-  })
 
   useLayoutEffect(() => {
     const textarea = inputRef.current
@@ -360,11 +353,10 @@ export function ChatComposer({
     [attachments],
   )
 
-  const canSend = !blocked && !pending && !changingModel && voice.state === 'idle'
+  const canSend = !blocked && !pending && !changingModel
     && Boolean(value.trim() || attachments.length)
   const canSteer = pending && !blocked && !stopping && Boolean(onSteer) && !changingModel
-    && voice.state === 'idle' && !steering && Boolean(value.trim()) && attachments.length === 0
-  const voiceLabel = voice.state === 'listening' ? 'Finish dictation' : 'Dictate message'
+    && !steering && Boolean(value.trim()) && attachments.length === 0
 
   async function send() {
     if (pending) {
@@ -485,7 +477,7 @@ export function ChatComposer({
           }
         }}
       />
-      {fileError || voice.error ? <p className="chats-composer-error" role="alert">{fileError || voice.error}</p> : null}
+      {fileError ? <p className="chats-composer-error" role="alert">{fileError}</p> : null}
       <div className="composer-bar">
         <input ref={fileRef} type="file" multiple hidden onChange={(event) => {
           if (event.currentTarget.files) addFiles(event.currentTarget.files)
@@ -525,21 +517,15 @@ export function ChatComposer({
             </button>
           </>
         )}
-        {voice.state !== 'idle' ? (
-          <span className="chats-voice-state" role="status">
-            {voice.state === 'listening' ? 'Listening…' : voice.state === 'starting' ? 'Opening mic…' : 'Transcribing…'}
-          </span>
-        ) : null}
         <button
           type="button"
-          className="chats-compose-icon"
-          aria-pressed={voice.state === 'listening'}
-          aria-label={voiceLabel}
-          title={voiceLabel}
-          disabled={voice.state === 'starting' || voice.state === 'transcribing'}
-          onClick={() => void voice.toggle()}
+          className="chats-compose-icon chats-phone-btn"
+          aria-label="Start voice call"
+          title="Start voice call"
+          disabled={!onStartCall}
+          onClick={onStartCall}
         >
-          <Mic size={17} strokeWidth={1.6} />
+          <Phone size={17} strokeWidth={1.7} />
         </button>
         <button
           type="button"

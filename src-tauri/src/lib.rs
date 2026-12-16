@@ -1,9 +1,209 @@
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
 
 use tauri::Manager;
 
 struct AppIconState(Mutex<Option<String>>);
+
+#[derive(Default)]
+struct SpeechState(Mutex<Option<Arc<Mutex<Option<Child>>>>>);
+
+impl Drop for SpeechState {
+    fn drop(&mut self) {
+        if let Ok(current) = self.0.lock() {
+            if let Some(slot) = current.as_ref() {
+                if let Ok(mut guard) = slot.lock() {
+                    if let Some(mut child) = guard.take() {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn macos_voice_for(language: &str) -> Option<String> {
+    let output = Command::new("/usr/bin/say")
+        .arg("-v")
+        .arg("?")
+        .output()
+        .ok()?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let russian = language.to_lowercase().starts_with("ru");
+    let preferred: &[&str] = if russian {
+        &["Milena", "Yuri", "Katya"]
+    } else {
+        &[
+            "Samantha (English (US))",
+            "Daniel (English (UK))",
+            "Karen",
+            "Moira",
+            "Tessa",
+            "Eddy (English (US))",
+            "Flo (English (US))",
+            "Samantha",
+            "Alex",
+        ]
+    };
+    let novelty: &[&str] = &[
+        "Albert",
+        "Bad News",
+        "Bahh",
+        "Bells",
+        "Boing",
+        "Bubbles",
+        "Cellos",
+        "Fred",
+        "Good News",
+        "Jester",
+        "Organ",
+        "Superstar",
+        "Trinoids",
+        "Whisper",
+        "Wobble",
+        "Zarvox",
+    ];
+    let mut first_match: Option<String> = None;
+    for line in stdout.lines() {
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        let locale_index = tokens.iter().position(|token| {
+            let bytes = token.as_bytes();
+            bytes.len() == 5
+                && bytes[0..2].iter().all(u8::is_ascii_lowercase)
+                && bytes[2] == b'_'
+                && bytes[3..5].iter().all(u8::is_ascii_uppercase)
+        });
+        let Some(index) = locale_index else {
+            continue;
+        };
+        let locale = tokens[index];
+        if russian != locale.starts_with("ru") {
+            continue;
+        }
+        if !russian && !locale.starts_with("en") {
+            continue;
+        }
+        let name = tokens[..index].join(" ");
+        if preferred.iter().any(|candidate| *candidate == name) {
+            return Some(name);
+        }
+        if first_match.is_none() && !novelty.iter().any(|candidate| *candidate == name) {
+            first_match = Some(name);
+        }
+    }
+    first_match
+}
+
+#[cfg(target_os = "macos")]
+fn spawn_say(text: &str, language: &str) -> Result<Child, String> {
+    let mut command = Command::new("/usr/bin/say");
+    if let Some(voice) = macos_voice_for(language) {
+        command.arg("-v").arg(voice);
+    }
+    command.arg("-r").arg("190");
+    let text = if text.starts_with('-') {
+        format!(" {text}")
+    } else {
+        text.to_string()
+    };
+    command
+        .arg(text)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| format!("Could not start system speech: {error}"))
+}
+
+#[tauri::command]
+async fn speak_text(
+    state: tauri::State<'_, SpeechState>,
+    text: String,
+    language: Option<String>,
+) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let text = text.trim().to_string();
+        if text.is_empty() {
+            return Ok(());
+        }
+        let language = language.unwrap_or_else(|| "en".to_string());
+        let slot = Arc::new(Mutex::new(None));
+        {
+            let mut current = state
+                .0
+                .lock()
+                .map_err(|_| "Speech state unavailable.".to_string())?;
+            if let Some(previous) = current.take() {
+                if let Ok(mut guard) = previous.lock() {
+                    if let Some(mut child) = guard.take() {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                    }
+                }
+            }
+            *current = Some(slot.clone());
+        }
+        let child = spawn_say(&text, &language)?;
+        if let Ok(mut guard) = slot.lock() {
+            *guard = Some(child);
+        }
+        let wait_slot = slot.clone();
+        tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+            loop {
+                {
+                    let mut guard = wait_slot
+                        .lock()
+                        .map_err(|_| "Speech state unavailable.".to_string())?;
+                    match guard.as_mut() {
+                        Some(child) => match child.try_wait() {
+                            Ok(Some(_)) => {
+                                *guard = None;
+                                return Ok(());
+                            }
+                            Ok(None) => {}
+                            Err(error) => {
+                                *guard = None;
+                                return Err(error.to_string());
+                            }
+                        },
+                        None => return Ok(()),
+                    }
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (state, text, language);
+        Err("System speech is only available on macOS.".to_string())
+    }
+}
+
+#[tauri::command]
+fn stop_speech(state: tauri::State<'_, SpeechState>) -> Result<(), String> {
+    let mut current = state
+        .0
+        .lock()
+        .map_err(|_| "Speech state unavailable.".to_string())?;
+    if let Some(slot) = current.take() {
+        if let Ok(mut guard) = slot.lock() {
+            if let Some(mut child) = guard.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+    Ok(())
+}
 
 #[tauri::command]
 async fn system_font_families() -> Result<Vec<String>, String> {
@@ -140,7 +340,7 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_websocket::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![system_font_families, set_app_icon])
+        .invoke_handler(tauri::generate_handler![system_font_families, set_app_icon, speak_text, stop_speech])
         .setup(|app| {
             #[cfg(target_os = "windows")]
             if let Some(window) = app.get_webview_window("main") {
@@ -156,6 +356,7 @@ pub fn run() {
             app.manage(AppIconState(Mutex::new(saved)));
             #[cfg(not(target_os = "macos"))]
             app.manage(AppIconState(Mutex::new(None::<String>)));
+            app.manage(SpeechState::default());
             Ok(())
         });
 

@@ -23,6 +23,7 @@ import type { CreateAgentInput } from './AgentCreateDialog'
 import { ProjectCreateDialog } from './ProjectCreateDialog'
 import type { CreateProjectInput } from './ProjectCreateDialog'
 import { ChatView } from './ChatView'
+import { VoiceCall } from './VoiceCall'
 import { ChatsView } from './ChatsView'
 import {
   approvalKey,
@@ -976,6 +977,7 @@ export function Workbench() {
   const [chatTurns, setChatTurns] = useState<Record<string, ChatTurn>>({})
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([])
   const [liveSessions, setLiveSessions] = useState<Record<string, LiveSessionInfo>>({})
+  const [callOpen, setCallOpen] = useState(false)
   const [historyLoading, setHistoryLoading] = useState<Record<string, boolean>>({})
   const [historyError, setHistoryError] = useState<{ id: string; message: string } | null>(null)
   const [historyAttempt, setHistoryAttempt] = useState(0)
@@ -1009,6 +1011,13 @@ export function Workbench() {
   const serverRequestHandlerRef = useRef<(request: HermesServerRequest) => void>(() => {})
   const liveSessionRefreshTimer = useRef(0)
   const activeViewRef = useRef<{ tab: AppTab; agentId: string | null }>({ tab: 'chats', agentId: null })
+  const callOpenRef = useRef(false)
+  const voiceCallThreadKeyRef = useRef<string | null>(null)
+  const voiceReplyRef = useRef<{
+    threadKey: string
+    resolve: (text: string) => void
+    reject: (error: Error) => void
+  } | null>(null)
   const bootedRef = useRef(false)
 
   useEffect(() => {
@@ -1155,6 +1164,7 @@ export function Workbench() {
   const activeAgent =
     agents.find((agent) => agent.id === selectedAgentId) ?? agents[0]
   activeViewRef.current = { tab, agentId: activeAgent?.id ?? null }
+  callOpenRef.current = callOpen
   const inspectedAgent =
     (inspectorAgentId &&
       agents.find((agent) => agent.id === inspectorAgentId)) ||
@@ -1393,8 +1403,26 @@ export function Workbench() {
       })
     }
 
+    const pendingVoice = voiceReplyRef.current
+    if (pendingVoice && pendingVoice.threadKey === key) {
+      voiceReplyRef.current = null
+      if (status === 'Failed') {
+        pendingVoice.reject(new Error(options.error || 'The response failed.'))
+      } else {
+        const spoken = replies
+          .filter((message) => message.role === 'assistant')
+          .flatMap((message) => message.blocks)
+          .map((block) => block.kind === 'text' ? block.text : block.kind === 'code' ? block.code : '')
+          .filter(Boolean)
+          .join('\n\n')
+          .trim()
+        if (spoken) pendingVoice.resolve(spoken)
+        else pendingVoice.reject(new Error('The agent returned an empty reply.'))
+      }
+    }
+
     if (live) {
-      if (status === 'Completed') playAgentReplySound()
+      if (status === 'Completed' && !callOpenRef.current) playAgentReplySound()
       const finishedAgentId = key.startsWith('agent:') ? key.slice('agent:'.length) : null
       if (
         finishedAgentId &&
@@ -1406,9 +1434,10 @@ export function Workbench() {
         )
       ) {
         const view = activeViewRef.current
-        const viewing = view.tab === 'agents'
+        const inCall = callOpenRef.current && voiceCallThreadKeyRef.current === key
+        const viewing = (view.tab === 'agents'
           && view.agentId === finishedAgentId
-          && !document.hidden
+          && !document.hidden) || inCall
         if (!viewing) {
           setUnreadAgents((current) =>
             current[finishedAgentId] ? current : { ...current, [finishedAgentId]: true },
@@ -3104,14 +3133,6 @@ export function Workbench() {
     })
   }
 
-  function appendDictation(id: string, text: string) {
-    setChatDrafts((current) => {
-      const draft = current[id] ?? ''
-      const joiner = draft && !/\s$/.test(draft) ? ' ' : ''
-      return { ...current, [id]: draft + joiner + text }
-    })
-  }
-
   async function getChatRuntime(
     gateway: HermesGateway,
     chatId: string,
@@ -3692,6 +3713,8 @@ export function Workbench() {
     const nextKey = `chat:${chatId}`
     turn.chatId = chatId
     turn.threadKey = nextKey
+    if (voiceCallThreadKeyRef.current === draftKey) voiceCallThreadKeyRef.current = nextKey
+    if (voiceReplyRef.current?.threadKey === draftKey) voiceReplyRef.current.threadKey = nextKey
     if (turnsRef.current.get(draftKey) === turn) {
       turnsRef.current.delete(draftKey)
       turnsRef.current.set(nextKey, turn)
@@ -3922,6 +3945,43 @@ export function Workbench() {
     }
   }
 
+  function openVoiceCall() {
+    if (callOpen) return
+    voiceCallThreadKeyRef.current = threadKey
+    setCallOpen(true)
+  }
+
+  function closeVoiceCall() {
+    const pending = voiceReplyRef.current
+    voiceReplyRef.current = null
+    voiceCallThreadKeyRef.current = null
+    setCallOpen(false)
+    pending?.reject(new Error('Call ended.'))
+  }
+
+  function submitVoiceUtterance(text: string): Promise<string> {
+    const key = threadKey
+    if (!live) return Promise.reject(new Error('Connect to a Hermes gateway to use voice calls.'))
+    if (turnsRef.current.has(key) || pendingKeys[key]) {
+      return Promise.reject(new Error('The agent is still working on the previous reply.'))
+    }
+    return new Promise<string>((resolve, reject) => {
+      voiceReplyRef.current = {
+        threadKey: key,
+        resolve,
+        reject,
+      }
+      try {
+        if (tab === 'agents') sendAgent(text)
+        else sendChat(text, [])
+      } catch (error) {
+        const current = voiceReplyRef.current
+        if (current && current.resolve === resolve) voiceReplyRef.current = null
+        reject(error instanceof Error ? error : new Error(String(error)))
+      }
+    })
+  }
+
   function sendChat(text: string, files: File[], replyTo?: MessageQuote) {
     if (
       turnsRef.current.has(`chat:${activeChat.id}`) ||
@@ -4043,7 +4103,13 @@ export function Workbench() {
       if (gatewayRef.current !== gateway) return
       markPending(key, false)
       updateAgentStatus(agent.id, 'error')
-      setChatActionError(describeHermesError(error))
+      const message = describeHermesError(error)
+      setChatActionError(message)
+      const pendingVoice = voiceReplyRef.current
+      if (pendingVoice && pendingVoice.threadKey === key) {
+        voiceReplyRef.current = null
+        pendingVoice.reject(new Error(message))
+      }
     }
   }
 
@@ -4478,8 +4544,6 @@ export function Workbench() {
             appIcon={appearance.appIcon}
             onDraftChange={(value) => setChatDraft(activeChat.id, value)}
             onFilesChange={(files) => setChatAttachments(activeChat.id, files)}
-            onDictation={(text) => appendDictation(activeChat.id, text)}
-            transcribe={live && endpoint ? (recording, signal) => transcribeAudio(endpoint, recording, signal) : undefined}
             onCloseSearch={() => setSearchOpen(false)}
             onToggleWorkspace={() => setWorkspaceOpen((current) => !current)}
             onSelectChat={selectChat}
@@ -4497,6 +4561,7 @@ export function Workbench() {
             onRefreshModels={live ? () => void refreshModelCatalog() : undefined}
             onSend={(text, replyTo, files) => sendChat(text, files ?? chatFiles[activeChat.id] ?? [], replyTo)}
             onSteer={(text, replyTo) => steerTurn(threadKey, text, replyTo)}
+            onStartCall={openVoiceCall}
             onOpenAttachment={openAttachment}
           />
         ) : (
@@ -4545,6 +4610,7 @@ export function Workbench() {
                 }}
                 onSend={(text, replyTo, files) => sendAgent(text, replyTo, files)}
                 onSteer={(text, replyTo) => steerTurn(threadKey, text, replyTo)}
+                onStartCall={openVoiceCall}
                 onOpenAttachment={openAttachment}
               />
             </div>
@@ -4669,6 +4735,22 @@ export function Workbench() {
         <ProjectCreateDialog
           onClose={() => setCreatingProject(false)}
           onCreate={createProject}
+        />
+      ) : null}
+
+      {callOpen ? (
+        <VoiceCall
+          agent={(tab === 'agents' ? activeAgent : chatAgent) ?? AGENTS[0]}
+          activity={tab === 'agents' ? agentActivityView[activeAgent.id] : undefined}
+          busy={
+            Boolean(activeChatTurn) ||
+            (tab === 'agents' && (Boolean(activeAgentTurn) || Boolean(pendingKeys[threadKey])))
+          }
+          transcribe={live && endpoint
+            ? (recording, signal) => transcribeAudio(endpoint, recording, signal)
+            : undefined}
+          onSubmitUtterance={submitVoiceUtterance}
+          onClose={closeVoiceCall}
         />
       ) : null}
 

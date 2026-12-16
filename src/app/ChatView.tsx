@@ -66,6 +66,7 @@ interface ChatViewProps {
   onModelChange?: (model: string) => void
   onSend: (text: string, replyTo?: MessageQuote, files?: File[]) => void
   onSteer?: (text: string, replyTo?: MessageQuote) => Promise<boolean>
+  onStartCall?: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
 
@@ -93,6 +94,7 @@ export function ChatView({
   onModelChange,
   onSend,
   onSteer,
+  onStartCall,
   onOpenAttachment,
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -362,9 +364,6 @@ export function ChatView({
             onChange={onDraftChange}
             attachments={attachments}
             onFilesChange={setAttachments}
-            onDictation={(text) =>
-              onDraftChange(draft ? `${draft} ${text}` : text)
-            }
             model={chatModel}
             modelGroups={modelGroups ?? []}
             showOrchestrator={false}
@@ -398,6 +397,7 @@ export function ChatView({
                   return accepted
                 }
               : undefined}
+            onStartCall={onStartCall}
             onOpenAttachment={onOpenAttachment}
           />
         </div>
