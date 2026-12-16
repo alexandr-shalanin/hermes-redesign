@@ -343,6 +343,7 @@ interface ChatsViewProps {
   onModelChange: (model: ChatModel) => void
   onRefreshModels?: () => void
   onSend: (text: string, replyTo?: MessageQuote, files?: File[]) => void
+  onSteer?: (text: string, replyTo?: MessageQuote) => Promise<boolean>
   onStop: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
@@ -387,6 +388,7 @@ export function ChatsView({
   onModelChange,
   onRefreshModels,
   onSend,
+  onSteer,
   onStop,
   onOpenAttachment,
 }: ChatsViewProps) {
@@ -582,6 +584,17 @@ export function ChatsView({
               onSend(payload.text, replyTo, payload.files)
               setReplyTo(undefined)
             }}
+            onSteer={onSteer
+              ? async (text) => {
+                  const accepted = await onSteer(text, replyTo)
+                  if (accepted) {
+                    jumpToLatest()
+                    onDraftChange('')
+                    setReplyTo(undefined)
+                  }
+                  return accepted
+                }
+              : undefined}
             onOpenAttachment={onOpenAttachment}
           />
         </div>

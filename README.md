@@ -319,9 +319,11 @@ scripts/                   connect and asset export helpers
 ## What is still missing
 
 - **Approvals** are wired: commands, folder and site requests show an inline
-  card and answer the gateway's `approval` server request. **Clarify, sudo and
-  steer** cards are not wired yet; their server requests are declined quickly
-  so a tool fails instead of waiting.
+  card and answer the gateway's `approval` server request. **Steering** a live
+  turn works from the composer (`session.steer`): text can be sent while the
+  agent works without stopping it. **Clarify and sudo** cards are not wired
+  yet; their server requests are declined quickly so a tool fails instead of
+  waiting.
 - **Reconnect replay** (`session.events.since`) is not implemented. A dropped
   socket surfaces an error in the thread.
 - **Slash commands and message-history search** are not implemented. The

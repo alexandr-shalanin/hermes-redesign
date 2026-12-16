@@ -62,6 +62,7 @@ interface ChatViewProps {
   onOpenAgent?: () => void
   onModelChange?: (model: string) => void
   onSend: (text: string, replyTo?: MessageQuote, files?: File[]) => void
+  onSteer?: (text: string, replyTo?: MessageQuote) => Promise<boolean>
   onStop?: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
@@ -87,6 +88,7 @@ export function ChatView({
   onOpenAgent,
   onModelChange,
   onSend,
+  onSteer,
   onStop,
   onOpenAttachment,
 }: ChatViewProps) {
@@ -344,7 +346,7 @@ export function ChatView({
             showModel={false}
             changingModel={false}
             refreshingModels={false}
-            blocked={pending || busyElsewhere}
+            blocked={busyElsewhere}
             autoFocus={false}
             pending={pending}
             stopping={false}
@@ -360,6 +362,17 @@ export function ChatView({
               setAttachments([])
               setReplyTo(undefined)
             }}
+            onSteer={onSteer
+              ? async (text) => {
+                  const accepted = await onSteer(text, replyTo)
+                  if (accepted) {
+                    setDraft('')
+                    setAttachments([])
+                    setReplyTo(undefined)
+                  }
+                  return accepted
+                }
+              : undefined}
             onStop={() => onStop?.()}
             onOpenAttachment={onOpenAttachment}
           />

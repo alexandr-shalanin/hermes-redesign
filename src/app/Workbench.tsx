@@ -3491,6 +3491,62 @@ export function Workbench() {
     }
   }
 
+  async function steerTurn(threadKey: string, text: string, replyTo?: MessageQuote) {
+    const trimmed = text.trim()
+    const turn = turnsRef.current.get(threadKey)
+    if (!trimmed || !turn || turn.stage === 'Stopping') return false
+    const messageId = `steer-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    const userMessage: ChatMessage = {
+      id: messageId,
+      receivedAt: performance.now(),
+      role: 'user',
+      time: nowTime(),
+      blocks: [{ kind: 'text', text: trimmed }],
+      ...(replyTo ? { replyTo } : {}),
+    }
+    setThreads((current) => ({
+      ...current,
+      [threadKey]: [...(current[threadKey] ?? []), userMessage],
+    }))
+    if (!live) return true
+    if (!turn.runtime || !turn.dispatched) {
+      setThreads((current) => ({
+        ...current,
+        [threadKey]: (current[threadKey] ?? []).filter((message) => message.id !== messageId),
+      }))
+      return false
+    }
+    const rollback = () => setThreads((current) => {
+      const thread = current[threadKey]
+      if (!thread) return current
+      const next = thread.filter((message) => message.id !== messageId)
+      return next.length === thread.length ? current : { ...current, [threadKey]: next }
+    })
+    try {
+      const gateway = ensureGateway()
+      const result = await gateway.request<{ status?: string; text?: string }>('session.steer', {
+        session_id: turn.runtime,
+        text: trimmed,
+        ...(turn.sessionProfile && turn.sessionProfile !== 'default'
+          ? { profile: turn.sessionProfile }
+          : {}),
+      }, 60_000)
+      if (result?.status === 'queued' || result?.status === 'redirected') return true
+      rollback()
+      if (result?.status === 'rejected') {
+        throw new Error('Hermes declined the follow-up. Try again when the agent is ready.')
+      }
+      throw new Error('Hermes did not accept the follow-up.')
+    } catch (error) {
+      rollback()
+      const message = describeHermesError(error)
+      if (/does not support steer/i.test(message)) {
+        throw new Error('This Hermes gateway does not support steering a running turn.')
+      }
+      throw error instanceof Error ? error : new Error(message)
+    }
+  }
+
   function sendChat(text: string, files: File[], replyTo?: MessageQuote) {
     if (
       turnsRef.current.has(`chat:${activeChat.id}`) ||
@@ -4065,6 +4121,7 @@ export function Workbench() {
             onModelChange={(choice) => void pickChatModel(activeChat.id, choice)}
             onRefreshModels={live ? () => void refreshModelCatalog() : undefined}
             onSend={(text, replyTo, files) => sendChat(text, files ?? chatFiles[activeChat.id] ?? [], replyTo)}
+            onSteer={(text, replyTo) => steerTurn(threadKey, text, replyTo)}
             onStop={() => void stopTurn(`chat:${activeChat.id}`)}
             onOpenAttachment={openAttachment}
           />
@@ -4111,6 +4168,7 @@ export function Workbench() {
                   setChatModels((current) => ({ ...current, [threadKey]: id }))
                 }}
                 onSend={(text, replyTo, files) => sendAgent(text, replyTo, files)}
+                onSteer={(text, replyTo) => steerTurn(threadKey, text, replyTo)}
                 onStop={() => void stopTurn(threadKey)}
                 onOpenAttachment={openAttachment}
               />

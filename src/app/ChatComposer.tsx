@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronDown, Mic, Paperclip, Reply, Square, Workflow, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, Loader2, Mic, Paperclip, Reply, Square, Workflow, X } from 'lucide-react'
 import { AttachmentChips } from './FileAttachment'
 import { useChatDictation } from './useChatDictation'
 import { ORCHESTRATOR_PROVIDER } from './data'
@@ -237,6 +237,7 @@ interface ChatComposerProps {
   onModelChange: (choice: ChatModel) => void
   onRefreshModels?: () => void
   onSend: (text: string) => void
+  onSteer?: (text: string) => Promise<boolean>
   onStop: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
@@ -264,6 +265,7 @@ export function ChatComposer({
   onModelChange,
   onRefreshModels,
   onSend,
+  onSteer,
   onStop,
   onOpenAttachment,
 }: ChatComposerProps) {
@@ -273,6 +275,7 @@ export function ChatComposer({
   const [inputActive, setInputActive] = useState(false)
   const [fileError, setFileError] = useState('')
   const [dragging, setDragging] = useState(false)
+  const [steering, setSteering] = useState(false)
   const voice = useChatDictation(transcribe, (text) => {
     onDictation(text)
     inputRef.current?.focus()
@@ -293,6 +296,10 @@ export function ChatComposer({
 
   useEffect(() => () => window.clearTimeout(inputActivityTimer.current), [])
 
+  useEffect(() => {
+    if (!pending) setSteering(false)
+  }, [pending])
+
   function stopInputActivity() {
     window.clearTimeout(inputActivityTimer.current)
     setInputActive(false)
@@ -306,6 +313,10 @@ export function ChatComposer({
   }
 
   function addFiles(files: FileList | File[]) {
+    if (pending) {
+      setFileError('Attachments can be sent after the current reply finishes.')
+      return
+    }
     let error = ''
     const next = [...attachments]
     for (const file of Array.from(files)) {
@@ -338,9 +349,32 @@ export function ChatComposer({
 
   const canSend = !blocked && !pending && !changingModel && voice.state === 'idle'
     && Boolean(value.trim() || attachments.length)
+  const canSteer = pending && !blocked && !stopping && Boolean(onSteer) && !changingModel
+    && voice.state === 'idle' && !steering && Boolean(value.trim()) && attachments.length === 0
   const voiceLabel = voice.state === 'listening' ? 'Finish dictation' : 'Dictate message'
 
-  function send() {
+  async function send() {
+    if (pending) {
+      if (!canSteer || !onSteer) return
+      const text = value.trim()
+      stopInputActivity()
+      setFileError('')
+      setSteering(true)
+      try {
+        const accepted = await onSteer(text)
+        if (!accepted) setFileError('The running turn is no longer active. Send the message again.')
+      } catch (error) {
+        setFileError(
+          error instanceof Error && error.message
+            ? error.message
+            : 'Could not send the follow-up to the running agent.',
+        )
+      } finally {
+        setSteering(false)
+        inputRef.current?.focus()
+      }
+      return
+    }
     if (!canSend) return
     stopInputActivity()
     setFileError('')
@@ -410,13 +444,13 @@ export function ChatComposer({
         value={value}
         autoFocus={autoFocus}
         aria-label="Message"
-        placeholder={replyTo ? 'Reply…' : 'Ask anything…'}
+        placeholder={replyTo ? 'Reply…' : pending ? 'Message the agent mid-task…' : 'Ask anything…'}
         onChange={(event) => changeInput(event.target.value)}
         onBlur={stopInputActivity}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault()
-            send()
+            void send()
           }
         }}
       />
@@ -427,7 +461,14 @@ export function ChatComposer({
           event.currentTarget.value = ''
         }} />
         {showAttachments ? (
-          <button type="button" className="chats-compose-icon" aria-label="Attach files" title="Attach files" onClick={() => fileRef.current?.click()}>
+          <button
+            type="button"
+            className="chats-compose-icon"
+            aria-label="Attach files"
+            title={pending ? 'Attachments can be sent after the current reply finishes' : 'Attach files'}
+            disabled={pending}
+            onClick={() => fileRef.current?.click()}
+          >
             <Paperclip size={17} strokeWidth={1.6} />
           </button>
         ) : null}
@@ -460,11 +501,36 @@ export function ChatComposer({
           <Mic size={17} strokeWidth={1.6} />
         </button>
         {pending ? (
-          <button type="button" className="send-btn" aria-label="Stop response" title="Stop response" disabled={stopping} onClick={onStop}>
-            <Square size={13} strokeWidth={1.7} fill="currentColor" />
-          </button>
+          <>
+            <button
+              type="button"
+              className="send-btn send-btn-stop"
+              aria-label="Stop response"
+              title="Stop response"
+              disabled={stopping}
+              onClick={onStop}
+            >
+              <Square size={13} strokeWidth={1.7} fill="currentColor" />
+            </button>
+            {onSteer ? (
+              <button
+                type="button"
+                className="send-btn"
+                aria-label="Send follow-up to running agent"
+                title="Send to the running agent without stopping it"
+                disabled={!canSteer}
+                onClick={() => void send()}
+              >
+                {steering ? (
+                  <Loader2 size={16} strokeWidth={1.8} className="spin" aria-hidden="true" />
+                ) : (
+                  <ArrowUp size={18} strokeWidth={1.9} />
+                )}
+              </button>
+            ) : null}
+          </>
         ) : (
-          <button type="button" className="send-btn" aria-label="Send message" title="Send message" disabled={!canSend} onClick={send}>
+          <button type="button" className="send-btn" aria-label="Send message" title="Send message" disabled={!canSend} onClick={() => void send()}>
             <ArrowUp size={18} strokeWidth={1.9} />
           </button>
         )}

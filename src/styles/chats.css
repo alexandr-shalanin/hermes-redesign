@@ -1124,6 +1124,25 @@
   height: 36px;
 }
 
+.send-btn.send-btn-stop {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+
+.send-btn.send-btn-stop:hover {
+  background: var(--surface-2);
+}
+
+.agent-screen-chat .send-btn.send-btn-stop {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+
+.agent-screen-chat .send-btn.send-btn-stop:hover {
+  background: var(--surface-2);
+}
+
 .chats-compose-icon {
   display: grid;
   flex: none;
