@@ -46,6 +46,18 @@
   --cmd-sunken: inset 1px 1px #444, inset -1px -1px #fff, inset 2px 2px #808080;
 }
 
+.command-98-beta {
+  position: absolute;
+  top: calc(16% + 7px);
+  right: 8px;
+  padding: 1px 6px;
+  background: #b9ddff;
+  color: #000040;
+  border: 1px outset #fff;
+  font: 16px/1.1 var(--font-message);
+  letter-spacing: 1px;
+}
+
 .appearance-theme-sample[data-preview-theme="command-98"] {
   aspect-ratio: 16 / 9;
   background: var(--cmd-blue) top / 100% 16% no-repeat, #000;
