@@ -5,7 +5,7 @@ import { AgentAvatar } from './AgentAvatar'
 import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentActivity } from './agentStatus'
 import type { Agent } from './data'
-import { describeHermesError } from '../lib/hermes'
+import { describeHermesError, stopLocalStt, warmLocalStt } from '../lib/hermes'
 import { speakText, stopSpeaking } from '../lib/speech'
 
 type CallPhase = 'waiting' | 'listening' | 'transcribing' | 'thinking' | 'speaking' | 'error'
@@ -14,12 +14,20 @@ interface VoiceCallProps {
   agent: Agent
   activity?: AgentActivity
   busy: boolean
-  transcribe?: (recording: Blob, signal: AbortSignal) => Promise<string>
+  streamingTranscription?: boolean
+  transcribe?: (
+    recording: Blob,
+    signal: AbortSignal,
+    options?: { partial?: boolean },
+  ) => Promise<string>
   onSubmitUtterance: (text: string) => Promise<string>
   onClose: () => void
 }
 
 const METER_WEIGHTS = [0.35, 0.62, 0.9, 0.55, 0.78, 1, 0.7, 0.48, 0.82, 0.6, 0.4, 0.28]
+const TARGET_SAMPLE_RATE = 16_000
+const PREROLL_SECONDS = 0.8
+const PARTIAL_WINDOW_SECONDS = 4
 
 function formatCallDuration(ms: number) {
   const seconds = Math.max(0, Math.floor(ms / 1000))
@@ -35,11 +43,77 @@ function audioContextConstructor() {
   return window.AudioContext ?? audioWindow.webkitAudioContext
 }
 
+function tailAudioBlocks(blocks: Float32Array[], sampleRate: number, seconds: number) {
+  let total = 0
+  for (const block of blocks) total += block.length
+  const keep = Math.max(1, Math.round(seconds * sampleRate))
+  if (total <= keep) return blocks
+  let skip = total - keep
+  const out: Float32Array[] = []
+  for (const block of blocks) {
+    if (skip >= block.length) {
+      skip -= block.length
+      continue
+    }
+    out.push(skip > 0 ? block.slice(skip) : block)
+    skip = 0
+  }
+  return out
+}
+
+/** Encode mono float PCM as a 16 kHz 16-bit WAV that local Whisper can read directly. */
+function encodeWavBlob(blocks: Float32Array[], sourceRate: number): Blob {
+  let total = 0
+  for (const block of blocks) total += block.length
+  if (!total || !sourceRate) return new Blob([], { type: 'audio/wav' })
+  const flat = new Float32Array(total)
+  let offset = 0
+  for (const block of blocks) {
+    flat.set(block, offset)
+    offset += block.length
+  }
+  const ratio = sourceRate / TARGET_SAMPLE_RATE
+  const outLength = Math.max(1, Math.floor(total / ratio))
+  const buffer = new ArrayBuffer(44 + outLength * 2)
+  const view = new DataView(buffer)
+  const writeString = (at: number, text: string) => {
+    for (let index = 0; index < text.length; index += 1) {
+      view.setUint8(at + index, text.charCodeAt(index))
+    }
+  }
+  writeString(0, 'RIFF')
+  view.setUint32(4, 36 + outLength * 2, true)
+  writeString(8, 'WAVE')
+  writeString(12, 'fmt ')
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, TARGET_SAMPLE_RATE, true)
+  view.setUint32(28, TARGET_SAMPLE_RATE * 2, true)
+  view.setUint16(32, 2, true)
+  view.setUint16(34, 16, true)
+  writeString(36, 'data')
+  view.setUint32(40, outLength * 2, true)
+  for (let index = 0; index < outLength; index += 1) {
+    const start = Math.floor(index * ratio)
+    const end = Math.max(start + 1, Math.min(total, Math.floor((index + 1) * ratio)))
+    let sum = 0
+    for (let sampleIndex = start; sampleIndex < end; sampleIndex += 1) {
+      sum += flat[sampleIndex]
+    }
+    let value = sum / (end - start)
+    value = Math.max(-1, Math.min(1, value))
+    view.setInt16(44 + index * 2, value < 0 ? value * 0x8000 : value * 0x7fff, true)
+  }
+  return new Blob([buffer], { type: 'audio/wav' })
+}
+
 /** Full-window hands-free voice call with the active agent. */
 export function VoiceCall({
   agent,
   activity,
   busy,
+  streamingTranscription = false,
   transcribe,
   onSubmitUtterance,
   onClose,
@@ -47,8 +121,6 @@ export function VoiceCall({
   const [phase, setPhase] = useState<CallPhase>(busy ? 'waiting' : 'listening')
   const [muted, setMuted] = useState(false)
   const [error, setError] = useState('')
-  const [userText, setUserText] = useState('')
-  const [agentText, setAgentText] = useState('')
   const [level, setLevel] = useState(0)
   const [hearing, setHearing] = useState(false)
   const [micSilent, setMicSilent] = useState(false)
@@ -60,12 +132,21 @@ export function VoiceCall({
   const resumeAudioRef = useRef<(() => void) | null>(null)
   const transcribeRef = useRef(transcribe)
   const submitRef = useRef(onSubmitUtterance)
+  const streamingRef = useRef(streamingTranscription)
   transcribeRef.current = transcribe
   submitRef.current = onSubmitUtterance
+  streamingRef.current = streamingTranscription
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
+    void warmLocalStt()
+    return () => {
+      void stopLocalStt()
+    }
   }, [])
 
   useEffect(() => () => {
@@ -107,7 +188,6 @@ export function VoiceCall({
       setPhase('listening')
       return
     }
-    setUserText(text)
     setPhase('thinking')
     let reply = ''
     try {
@@ -119,7 +199,6 @@ export function VoiceCall({
       return
     }
     if (generation !== generationRef.current) return
-    setAgentText(reply)
     if (!reply.trim()) {
       setPhase('listening')
       return
@@ -144,7 +223,7 @@ export function VoiceCall({
       setPhase('error')
       return
     }
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    if (!navigator.mediaDevices?.getUserMedia) {
       setError('Microphone recording is not available in this window.')
       setPhase('error')
       return
@@ -154,13 +233,17 @@ export function VoiceCall({
     let stream: MediaStream | null = null
     let audioContext: AudioContext | null = null
     let source: MediaStreamAudioSourceNode | null = null
-    let recorder: MediaRecorder | null = null
+    let processor: ScriptProcessorNode | null = null
+    let zeroGain: GainNode | null = null
     let timer = 0
     let finishing = false
     let speechDetected = false
-    let preRollChunks: Blob[] = []
-    let speechChunks: Blob[] = []
-    let recorderType = 'audio/webm'
+    let recentBlocks: Float32Array[] = []
+    let recentSamples = 0
+    let speechBlocks: Float32Array[] = []
+    let partialController: AbortController | null = null
+    let partialInFlight = false
+    let lastPartialAt = 0
 
     setLevel(0)
     setHearing(false)
@@ -168,11 +251,22 @@ export function VoiceCall({
 
     const release = () => {
       window.clearInterval(timer)
+      partialController?.abort()
+      partialController = null
+      partialInFlight = false
       if (stream) {
         stream.getTracks().forEach((track) => track.stop())
         stream = null
       }
-      source?.disconnect()
+      try {
+        processor?.disconnect()
+        zeroGain?.disconnect()
+        source?.disconnect()
+      } catch {
+        /* ignore */
+      }
+      processor = null
+      zeroGain = null
       source = null
       resumeAudioRef.current = null
       if (audioContext) {
@@ -227,11 +321,36 @@ export function VoiceCall({
         release()
         return
       }
-      source = audioContext.createMediaStreamSource(stream)
-      const analyser = audioContext.createAnalyser()
+      const context = audioContext
+      source = context.createMediaStreamSource(stream)
+      const analyser = context.createAnalyser()
       analyser.fftSize = 2048
       analyser.smoothingTimeConstant = 0.2
       source.connect(analyser)
+      processor = context.createScriptProcessor(4096, 1, 1)
+      zeroGain = context.createGain()
+      zeroGain.gain.value = 0
+      processor.onaudioprocess = (event: AudioProcessingEvent) => {
+        if (cancelled || finishing || !audioContext) return
+        const input = event.inputBuffer.getChannelData(0)
+        const copy = new Float32Array(input.length)
+        copy.set(input)
+        if (speechDetected) {
+          speechBlocks.push(copy)
+          return
+        }
+        recentBlocks.push(copy)
+        recentSamples += copy.length
+        const maxSamples = Math.round(context.sampleRate * PREROLL_SECONDS)
+        while (recentSamples > maxSamples && recentBlocks.length > 1) {
+          const removed = recentBlocks.shift()
+          if (removed) recentSamples -= removed.length
+        }
+      }
+      source.connect(processor)
+      processor.connect(zeroGain)
+      zeroGain.connect(context.destination)
+
       const samples = new Float32Array(analyser.fftSize)
       const ambient: number[] = []
       let threshold = 0.006
@@ -240,84 +359,41 @@ export function VoiceCall({
       let speechStartedAt = 0
       let silenceAt = 0
       let lastMeterAt = 0
-      let openedAt = performance.now()
+      const openedAt = performance.now()
       let lastMeterValue = -1
-
-      const startRecorder = () => {
-        if (!stream || recorder) return
-        let next: MediaRecorder
-        try {
-          next = new MediaRecorder(stream, { audioBitsPerSecond: 24_000 })
-        } catch {
-          try {
-            next = new MediaRecorder(stream)
-          } catch {
-            release()
-            setError('Could not start recording audio.')
-            setPhase('error')
-            return
-          }
-        }
-        recorder = next
-        recorderType = next.mimeType || 'audio/webm'
-        next.ondataavailable = ({ data }) => {
-          if (!data.size) return
-          if (speechDetected) {
-            speechChunks.push(data)
-          } else {
-            preRollChunks.push(data)
-            if (preRollChunks.length > 5) preRollChunks.shift()
-          }
-        }
-        next.onstop = () => {
-          if (cancelled) return
-          release()
-          setHearing(false)
-          const blob = new Blob(speechChunks, {
-            type: recorderType || speechChunks[0]?.type || 'audio/webm',
-          })
-          speechChunks = []
-          preRollChunks = []
-          if (!speechDetected || blob.size < 256) {
-            setPhase('listening')
-            return
-          }
-          void processBlob(blob)
-        }
-        try {
-          next.start(200)
-        } catch {
-          release()
-          setError('Could not start recording audio.')
-          setPhase('error')
-        }
-      }
 
       const finishSpeech = (submit: boolean) => {
         if (finishing) return
         finishing = true
         window.clearInterval(timer)
+        partialController?.abort()
+        partialController = null
+        partialInFlight = false
         setHearing(false)
-        if (!submit) speechDetected = false
-        if (recorder && recorder.state !== 'inactive') {
-          try {
-            recorder.stop()
-          } catch {
-            release()
-            setPhase('listening')
-          }
-        } else {
+        if (submit && speechDetected && speechBlocks.length && audioContext) {
+          const blob = encodeWavBlob(speechBlocks, audioContext.sampleRate)
+          speechDetected = false
+          speechBlocks = []
+          recentBlocks = []
+          recentSamples = 0
           release()
-          setPhase('listening')
+          if (blob.size < 512) {
+            setPhase('listening')
+            return
+          }
+          void processBlob(blob)
+          return
         }
+        speechDetected = false
+        speechBlocks = []
+        recentBlocks = []
+        recentSamples = 0
+        release()
+        if (!cancelled) setPhase('listening')
       }
 
-      startRecorder()
-      if (!recorder) return
-
-      openedAt = performance.now()
       timer = window.setInterval(() => {
-        if (cancelled || finishing) return
+        if (cancelled || finishing || !audioContext) return
         analyser.getFloatTimeDomainData(samples)
         let sum = 0
         let peak = 0
@@ -357,16 +433,50 @@ export function VoiceCall({
           if (!speechDetected) {
             speechDetected = true
             speechStartedAt = stamp
-            speechChunks = [...preRollChunks]
+            lastPartialAt = stamp
+            speechBlocks = [...recentBlocks]
+            recentBlocks = []
+            recentSamples = 0
             setHearing(true)
           }
           silenceAt = 0
         } else if (speechDetected) {
           if (!silenceAt) silenceAt = stamp
-          const silenceLimit = 850
-          if (stamp - silenceAt > silenceLimit) finishSpeech(true)
+          if (stamp - silenceAt > 700) finishSpeech(true)
         }
         if (speechDetected && stamp - speechStartedAt > 15_000) finishSpeech(true)
+        if (
+          speechDetected &&
+          streamingRef.current &&
+          !finishing &&
+          !silenceAt &&
+          !partialInFlight &&
+          audioContext &&
+          stamp - lastPartialAt >= 900
+        ) {
+          const blocks = tailAudioBlocks(
+            speechBlocks.slice(),
+            audioContext.sampleRate,
+            PARTIAL_WINDOW_SECONDS,
+          )
+          if (blocks.length) {
+            const partialBlob = encodeWavBlob(blocks, audioContext.sampleRate)
+            if (partialBlob.size >= 512) {
+              partialInFlight = true
+              lastPartialAt = stamp
+              const controller = new AbortController()
+              partialController = controller
+              void requestTranscription(partialBlob, controller.signal, { partial: true })
+                .catch(() => undefined)
+                .finally(() => {
+                  if (partialController === controller) {
+                    partialController = null
+                    partialInFlight = false
+                  }
+                })
+            }
+          }
+        }
       }, 60)
     }
 
@@ -378,17 +488,6 @@ export function VoiceCall({
       window.clearInterval(timer)
       setHearing(false)
       setLevel(0)
-      if (recorder) {
-        recorder.onstop = null
-        if (recorder.state !== 'inactive') {
-          try {
-            recorder.stop()
-          } catch {
-            /* ignore */
-          }
-        }
-        recorder = null
-      }
       release()
     }
   }, [phase, muted])
@@ -504,21 +603,6 @@ export function VoiceCall({
             Try again
           </button>
         ) : null}
-
-        <div className="voice-call-captions" aria-live="polite">
-          {userText ? (
-            <p className="voice-call-caption">
-              <span>You</span>
-              {userText}
-            </p>
-          ) : null}
-          {agentText ? (
-            <p className="voice-call-caption voice-call-caption-agent">
-              <span>{agent.name}</span>
-              {agentText}
-            </p>
-          ) : null}
-        </div>
       </div>
 
       <div className="voice-call-controls">

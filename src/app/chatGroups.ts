@@ -99,7 +99,7 @@ export function mergeAssistantMessages(messages: ChatMessage[]): ChatMessage[] {
       : { ...message, blocks: activityFirst(message.blocks) }
     const previous = merged.at(-1)
 
-    if (previous?.role === 'assistant' && !previous.error && !next.error) {
+    if (previous?.role === 'assistant' && !previous.error && !next.error && !previous.call && !next.call) {
       merged[merged.length - 1] = {
         ...previous,
         blocks: [...previous.blocks, ...next.blocks],

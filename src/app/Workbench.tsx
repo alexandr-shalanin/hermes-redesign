@@ -104,6 +104,7 @@ const AGENT_ORDER_KEY = 'hermes-agent-order'
 const LAST_TAB_KEY = 'hermes-last-tab'
 const CHAT_DRAFTS_KEY = 'hermes-chat-drafts'
 const UNREAD_AGENTS_KEY = 'hermes-unread-agents'
+const CALL_SUMMARIES_KEY = 'hermes-call-summaries'
 const DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 const DEFAULT_SERVER = 'http://127.0.0.1:9119'
 const PROXY_TARGET = typeof __HERMES_PROXY_TARGET__ === 'string' ? __HERMES_PROXY_TARGET__ : ''
@@ -490,6 +491,75 @@ function previewOf(
   return fallback
 }
 
+interface StoredCallSummary {
+  id: string
+  durationMs: number
+  endedAt: number
+}
+
+function readCallSummaries(): Record<string, StoredCallSummary[]> {
+  try {
+    const raw = localStorage.getItem(CALL_SUMMARIES_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const result: Record<string, StoredCallSummary[]> = {}
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!Array.isArray(value)) continue
+      const entries = value.flatMap((item) => {
+        if (!item || typeof item !== 'object') return []
+        const record = item as Record<string, unknown>
+        if (
+          typeof record.id !== 'string'
+          || typeof record.durationMs !== 'number'
+          || typeof record.endedAt !== 'number'
+        ) return []
+        return [{ id: record.id, durationMs: record.durationMs, endedAt: record.endedAt }]
+      })
+      if (entries.length) result[key] = entries
+    }
+    return result
+  } catch {
+    return {}
+  }
+}
+
+function writeCallSummaries(value: Record<string, StoredCallSummary[]>) {
+  try {
+    localStorage.setItem(CALL_SUMMARIES_KEY, JSON.stringify(value))
+  } catch {
+    /* storage may be unavailable */
+  }
+}
+
+function callSummaryMessage(record: StoredCallSummary): ChatMessage {
+  return {
+    id: record.id,
+    role: 'assistant',
+    time: formatClock(record.endedAt / 1000),
+    blocks: [],
+    call: { durationMs: record.durationMs },
+    timestamp: record.endedAt / 1000,
+  }
+}
+
+function withCallSummaries(threadKey: string, messages: ChatMessage[]): ChatMessage[] {
+  const records = readCallSummaries()[threadKey]
+  if (!records?.length) return messages
+  const combined = [...messages, ...records.map(callSummaryMessage)]
+  return combined.sort((a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0))
+}
+
+function moveStoredCallSummaries(fromKey: string, toKey: string) {
+  if (fromKey === toKey) return
+  const map = readCallSummaries()
+  const entries = map[fromKey]
+  if (!entries?.length) return
+  map[toKey] = [...(map[toKey] ?? []), ...entries]
+  delete map[fromKey]
+  writeCallSummaries(map)
+}
+
 function opensDemo() {
   return new URLSearchParams(window.location.search).get('demo') === '1'
 }
@@ -823,6 +893,7 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
       result.push({
         id: `u-${message.id}`,
         role: 'user',
+        timestamp: message.timestamp,
         blocks: [{ kind: 'text', text }],
       })
       continue
@@ -835,6 +906,7 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
         id: `a-${message.id}`,
         role: 'assistant',
         time: formatClock(message.timestamp),
+        timestamp: message.timestamp,
         blocks: [{ kind: 'text', text }],
       })
       continue
@@ -855,6 +927,7 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
           id: `t-${message.id}`,
           role: 'assistant',
           time: formatClock(message.timestamp),
+          timestamp: message.timestamp,
           blocks: [block],
         })
       }
@@ -1016,8 +1089,13 @@ export function Workbench() {
   const activeViewRef = useRef<{ tab: AppTab; agentId: string | null }>({ tab: 'chats', agentId: null })
   const callOpenRef = useRef(false)
   const voiceCallThreadKeyRef = useRef<string | null>(null)
+  const voiceCallStartedAtRef = useRef(0)
+  const voiceCallRuntimeRef = useRef<string | null>(null)
+  const voiceCallStoredIdRef = useRef<string | null>(null)
+  const voiceCallProfileRef = useRef('default')
+  const voiceCallReadyRef = useRef<Promise<void> | null>(null)
+  const voiceCallGenerationRef = useRef(0)
   const voiceReplyRef = useRef<{
-    threadKey: string
     resolve: (text: string) => void
     reject: (error: Error) => void
   } | null>(null)
@@ -1404,24 +1482,6 @@ export function Workbench() {
         error: errorOnly,
         run,
       })
-    }
-
-    const pendingVoice = voiceReplyRef.current
-    if (pendingVoice && pendingVoice.threadKey === key) {
-      voiceReplyRef.current = null
-      if (status === 'Failed') {
-        pendingVoice.reject(new Error(options.error || 'The response failed.'))
-      } else {
-        const spoken = replies
-          .filter((message) => message.role === 'assistant')
-          .flatMap((message) => message.blocks)
-          .map((block) => block.kind === 'text' ? block.text : block.kind === 'code' ? block.code : '')
-          .filter(Boolean)
-          .join('\n\n')
-          .trim()
-        if (spoken) pendingVoice.resolve(spoken)
-        else pendingVoice.reject(new Error('The agent returned an empty reply.'))
-      }
     }
 
     if (live) {
@@ -1878,6 +1938,39 @@ export function Workbench() {
       type?: string
       payload?: Record<string, unknown>
       session_id?: string
+    }
+    if (sessionId && sessionId === voiceCallRuntimeRef.current) {
+      if (type === 'message.complete') {
+        const pending = voiceReplyRef.current
+        if (pending) {
+          voiceReplyRef.current = null
+          const text = textFromContent(payload.text).trim()
+          const failure = typeof payload.error === 'string'
+            ? payload.error
+            : typeof payload.failure_reason === 'string'
+              ? payload.failure_reason
+              : undefined
+          if (payload.status === 'error' || failure) {
+            pending.reject(new Error(failure || 'The response failed.'))
+          } else if (text) {
+            pending.resolve(text)
+          } else {
+            pending.reject(new Error('The agent returned an empty reply.'))
+          }
+        }
+        return
+      }
+      if (type === 'error') {
+        const pending = voiceReplyRef.current
+        if (pending) {
+          voiceReplyRef.current = null
+          pending.reject(new Error(
+            typeof payload.message === 'string' ? payload.message : 'The response failed.',
+          ))
+        }
+        return
+      }
+      return
     }
     const turn = sessionId
       ? [...turnsRef.current.values()].find(
@@ -2365,7 +2458,7 @@ export function Workbench() {
         setThreads((current) =>
           current[task.key]
             ? current
-            : { ...current, [task.key]: mapHistory(history.messages) },
+            : { ...current, [task.key]: withCallSummaries(task.key, mapHistory(history.messages)) },
         )
       } catch {
         /* A chat that fails here can still load on demand. */
@@ -2625,7 +2718,7 @@ export function Workbench() {
         }))
         setThreads((current) => ({
           ...current,
-          [threadKey]: mapHistory(history.messages),
+          [threadKey]: withCallSummaries(threadKey, mapHistory(history.messages)),
         }))
       })
       .catch((error) => {
@@ -3717,7 +3810,7 @@ export function Workbench() {
     turn.chatId = chatId
     turn.threadKey = nextKey
     if (voiceCallThreadKeyRef.current === draftKey) voiceCallThreadKeyRef.current = nextKey
-    if (voiceReplyRef.current?.threadKey === draftKey) voiceReplyRef.current.threadKey = nextKey
+    moveStoredCallSummaries(draftKey, nextKey)
     if (turnsRef.current.get(draftKey) === turn) {
       turnsRef.current.delete(draftKey)
       turnsRef.current.set(nextKey, turn)
@@ -3823,18 +3916,10 @@ export function Workbench() {
       turn.dispatched = true
       publishTurn(turn)
       const prompt = [text || 'Please review the attached files.', ...references].join('\n\n')
-      const voiceCallTurn = callOpenRef.current && voiceCallThreadKeyRef.current === turn.threadKey
       const result = await gateway.request<{ voice_stopped?: boolean }>('prompt.submit', {
         session_id: runtime,
         text: prompt,
         ...(sessionProfile !== 'default' ? { profile: sessionProfile } : {}),
-        ...(voiceCallTurn
-          ? {
-              voice_turn: true,
-              surface: 'voice-live',
-              voice_context: VOICE_CALL_RULE,
-            }
-          : {}),
       })
       if (result?.voice_stopped) finishTurn(turn, 'Stopped')
     } catch (error) {
@@ -3956,42 +4041,140 @@ export function Workbench() {
     }
   }
 
+  function stopVoiceCallSession(runtime: string, storedId: string | null, profile: string) {
+    const gateway = gatewayRef.current
+    if (!gateway) return
+    const profileParams = profile !== 'default' ? { profile } : {}
+    void (async () => {
+      await gateway
+        .request('session.interrupt', { session_id: runtime, ...profileParams }, 6_000)
+        .catch(() => undefined)
+      await gateway
+        .request('session.close', { session_id: runtime, ...profileParams }, 8_000)
+        .catch(() => undefined)
+      if (storedId) {
+        await gateway
+          .request('session.delete', { session_id: storedId, ...profileParams }, 8_000)
+          .catch(() => undefined)
+      }
+    })()
+  }
+
   function openVoiceCall() {
     if (callOpen) return
-    voiceCallThreadKeyRef.current = threadKey
+    const gateway = ensureGateway()
+    const callThreadKey = threadKey
+    const callProfile = tab === 'agents'
+      ? profileForAgent(activeAgent)
+      : activeChat.id !== DRAFT_ID
+        ? profileForSession(activeChat.id)
+        : draftProject?.profile || 'default'
+    voiceCallThreadKeyRef.current = callThreadKey
     callOpenRef.current = true
     setCallOpen(true)
+    voiceCallStartedAtRef.current = Date.now()
+    voiceCallProfileRef.current = callProfile
+    voiceCallRuntimeRef.current = null
+    voiceCallStoredIdRef.current = null
+    const generation = ++voiceCallGenerationRef.current
+    const profileParams = callProfile !== 'default' ? { profile: callProfile } : {}
+    const ready = (async () => {
+      if (callProfile === AGENT_PROFILE_NAME && endpoint) {
+        await ensureAgentProfile(endpoint).catch(() => undefined)
+      }
+      const created = await gateway.request<{
+        session_id: string
+        stored_session_id: string
+      }>('session.create', {
+        source: 'desktop',
+        hidden: true,
+        ...profileParams,
+      }, 20_000)
+      if (generation !== voiceCallGenerationRef.current || !callOpenRef.current) {
+        stopVoiceCallSession(created.session_id, created.stored_session_id, callProfile)
+        throw new Error('Call ended.')
+      }
+      voiceCallRuntimeRef.current = created.session_id
+      voiceCallStoredIdRef.current = created.stored_session_id
+    })()
+    ready.catch(() => undefined)
+    voiceCallReadyRef.current = ready
   }
 
   function closeVoiceCall() {
     const pending = voiceReplyRef.current
     voiceReplyRef.current = null
+    const callThreadKey = voiceCallThreadKeyRef.current
+    const startedAt = voiceCallStartedAtRef.current
+    const endedAt = Date.now()
+    const durationMs = Math.max(0, endedAt - startedAt)
+    const runtime = voiceCallRuntimeRef.current
+    const storedId = voiceCallStoredIdRef.current
+    const profile = voiceCallProfileRef.current
     voiceCallThreadKeyRef.current = null
     callOpenRef.current = false
+    voiceCallRuntimeRef.current = null
+    voiceCallStoredIdRef.current = null
+    voiceCallReadyRef.current = null
+    voiceCallStartedAtRef.current = 0
+    voiceCallGenerationRef.current += 1
     setCallOpen(false)
     pending?.reject(new Error('Call ended.'))
+    if (callThreadKey) {
+      const record: StoredCallSummary = {
+        id: `call-${endedAt}-${Math.random().toString(36).slice(2, 6)}`,
+        durationMs,
+        endedAt,
+      }
+      const summaries = readCallSummaries()
+      summaries[callThreadKey] = [...(summaries[callThreadKey] ?? []), record]
+      writeCallSummaries(summaries)
+      setThreads((current) => ({
+        ...current,
+        [callThreadKey]: [...(current[callThreadKey] ?? []), callSummaryMessage(record)],
+      }))
+    }
+    if (runtime) stopVoiceCallSession(runtime, storedId, profile)
   }
 
   function submitVoiceUtterance(text: string): Promise<string> {
-    const key = threadKey
     if (!live) return Promise.reject(new Error('Connect to a Hermes gateway to use voice calls.'))
-    if (turnsRef.current.has(key) || pendingKeys[key]) {
+    if (!callOpenRef.current || !voiceCallThreadKeyRef.current) {
+      return Promise.reject(new Error('The call has ended.'))
+    }
+    if (voiceReplyRef.current) {
       return Promise.reject(new Error('The agent is still working on the previous reply.'))
     }
     return new Promise<string>((resolve, reject) => {
-      voiceReplyRef.current = {
-        threadKey: key,
-        resolve,
-        reject,
-      }
-      try {
-        if (tab === 'agents') sendAgent(text)
-        else sendChat(text, [])
-      } catch (error) {
-        const current = voiceReplyRef.current
-        if (current && current.resolve === resolve) voiceReplyRef.current = null
-        reject(error instanceof Error ? error : new Error(String(error)))
-      }
+      const pending = { resolve, reject }
+      voiceReplyRef.current = pending
+      const gateway = ensureGateway()
+      const profile = voiceCallProfileRef.current
+      void (async () => {
+        try {
+          await voiceCallReadyRef.current
+          if (!callOpenRef.current || voiceReplyRef.current !== pending) return
+          const runtime = voiceCallRuntimeRef.current
+          if (!runtime) throw new Error('The call session is not available.')
+          const result = await gateway.request<{ voice_stopped?: boolean }>('prompt.submit', {
+            session_id: runtime,
+            text,
+            ...(profile !== 'default' ? { profile } : {}),
+            voice_turn: true,
+            surface: 'voice-live',
+            voice_context: VOICE_CALL_RULE,
+          })
+          if (result?.voice_stopped && voiceReplyRef.current === pending) {
+            voiceReplyRef.current = null
+            reject(new Error('The call has ended.'))
+          }
+        } catch (error) {
+          if (voiceReplyRef.current === pending) {
+            voiceReplyRef.current = null
+            reject(error instanceof Error ? error : new Error(describeHermesError(error)))
+          }
+        }
+      })()
     })
   }
 
@@ -4102,7 +4285,7 @@ export function Workbench() {
       setSessionProfiles(nextProfiles)
       writeStringMap(SESSION_PROFILES_KEY, nextProfiles)
       historyLoadedRef.current.add(`${key}:${id}`)
-      setThreads((current) => ({ ...current, [key]: [] }))
+      setThreads((current) => ({ ...current, [key]: withCallSummaries(key, []) }))
       setAgentSessionIds((current) => ({ ...current, [agent.id]: id }))
       setAgentSessionId(id)
 
@@ -4118,11 +4301,6 @@ export function Workbench() {
       updateAgentStatus(agent.id, 'error')
       const message = describeHermesError(error)
       setChatActionError(message)
-      const pendingVoice = voiceReplyRef.current
-      if (pendingVoice && pendingVoice.threadKey === key) {
-        voiceReplyRef.current = null
-        pendingVoice.reject(new Error(message))
-      }
     }
   }
 
@@ -4755,12 +4933,10 @@ export function Workbench() {
         <VoiceCall
           agent={(tab === 'agents' ? activeAgent : chatAgent) ?? AGENTS[0]}
           activity={tab === 'agents' ? agentActivityView[activeAgent.id] : undefined}
-          busy={
-            Boolean(activeChatTurn) ||
-            (tab === 'agents' && (Boolean(activeAgentTurn) || Boolean(pendingKeys[threadKey])))
-          }
+          busy={false}
+          streamingTranscription={DESKTOP && live && Boolean(endpoint)}
           transcribe={live && endpoint
-            ? (recording, signal) => transcribeAudio(
+            ? (recording, signal, options) => transcribeAudio(
                 endpoint,
                 recording,
                 signal,
@@ -4768,7 +4944,8 @@ export function Workbench() {
                   ? profileForAgent(activeAgent)
                   : activeChat.id !== DRAFT_ID
                     ? profileForSession(activeChat.id)
-                    : 'default',
+                    : draftProject?.profile || 'default',
+                options,
               )
             : undefined}
           onSubmitUtterance={submitVoiceUtterance}

@@ -740,6 +740,44 @@
   min-width: 0;
 }
 
+.call-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: fit-content;
+  max-width: 100%;
+  gap: 6px;
+  margin: 18px auto;
+  padding: 4px 12px;
+  color: var(--text-3);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.call-summary-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-full);
+  background: var(--surface-1);
+  color: var(--text-3);
+}
+
+.call-summary-label {
+  color: var(--text-2);
+  font-weight: var(--weight-label);
+}
+
+.call-summary-duration {
+  color: var(--text-3);
+  font-size: 0.7rem;
+}
+
 .chats-run-status {
   display: inline-flex;
   align-items: center;
