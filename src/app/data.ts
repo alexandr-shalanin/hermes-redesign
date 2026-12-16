@@ -31,6 +31,7 @@ export interface Agent {
   greeting: string
   /** Hermes profile that backs this agent. */
   profile?: string
+  currentModel?: ChatModel
   /** True when the agent mirrors a profile created on the server. */
   server?: boolean
   local?: boolean

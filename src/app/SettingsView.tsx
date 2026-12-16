@@ -50,6 +50,8 @@ type SettingsSection =
   | 'about'
 
 interface SettingsViewProps {
+  directory: React.ReactNode
+  openAgents: boolean
   pref: ThemePref
   resolved: ResolvedTheme
   appearance: Appearance
@@ -83,7 +85,7 @@ const SECTION_ITEMS: {
   { id: 'connection', label: 'Connection', icon: Plug },
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'models', label: 'Models', icon: Cpu, liveOnly: true },
-  { id: 'agents', label: 'Agents', icon: Users, liveOnly: true },
+  { id: 'agents', label: 'Agents', icon: Users },
   { id: 'tools', label: 'Skills & tools', icon: SlidersHorizontal, liveOnly: true },
   { id: 'server', label: 'Server', icon: Server, liveOnly: true },
   { id: 'advanced', label: 'Advanced', icon: FileCode2, liveOnly: true },
@@ -111,6 +113,8 @@ const REPO_URL = 'https://github.com/alexandr-shalanin/hermes-redesign'
 const BUILD_STAMP = __BUILD_STAMP__.replace('T', ' ').slice(0, 16)
 
 export function SettingsView({
+  directory,
+  openAgents,
   pref,
   resolved,
   appearance,
@@ -134,7 +138,7 @@ export function SettingsView({
   onBackToApp,
   onDeleteProfile,
 }: SettingsViewProps) {
-  const [section, setSection] = useState<SettingsSection>('connection')
+  const [section, setSection] = useState<SettingsSection>(openAgents ? 'agents' : 'connection')
   const [showToken, setShowToken] = useState(false)
   const [query, setQuery] = useState('')
   const checking = connection.kind === 'checking'
@@ -251,13 +255,10 @@ export function SettingsView({
                 )
               ) : null}
 
-              {section === 'agents' ? (
-                liveEndpoint ? (
-                  <AgentsSection endpoint={liveEndpoint} onDeleteProfile={onDeleteProfile} />
-                ) : (
-                  <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
-                )
-              ) : null}
+              {section === 'agents' && <>
+                {directory}
+                {liveEndpoint && <AgentsSection endpoint={liveEndpoint} onDeleteProfile={onDeleteProfile} />}
+              </>}
 
               {section === 'tools' ? (
                 liveEndpoint ? (

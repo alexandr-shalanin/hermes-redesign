@@ -47,7 +47,7 @@ export function AgentsSection({ endpoint, onAgentsChanged, onDeleteProfile }: Ag
 
   return (
     <SettingsCard
-      title="Agents"
+      title="Server profiles"
       description="Hermes profiles on the server. Each has its own SOUL, model and workspace."
       actions={
         <Button

@@ -20,6 +20,8 @@ import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentActivity } from './agentStatus'
 import type { Agent } from './data'
 
+import { ModelMark } from './ModelMark'
+
 interface AgentsSidebarProps {
   open: boolean
   agents: Agent[]
@@ -470,7 +472,10 @@ export function AgentsSidebar({
           </span>
           <span className="agent-item-main">
             <span className="agent-heading">
-              <span className="agent-name" title={agent.name}>{agent.name}</span>
+              <span className="agent-name-with-model">
+                <span className="agent-name" title={agent.name}>{agent.name}</span>
+                <ModelMark model={agent.currentModel} />
+              </span>
               {agent.role && (
                 <span className="agent-role" title={agent.role} style={agentRoleStyle(agent.mascot.color)}>
                   {agent.role}

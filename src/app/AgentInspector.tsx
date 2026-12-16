@@ -28,6 +28,7 @@ import {
 } from './agentLook'
 
 interface AgentInspectorProps {
+  controls: React.ReactNode
   agent: Agent
   onUpdate: (id: string, patch: Partial<Agent>) => void
   onClose: () => void
@@ -46,6 +47,7 @@ const EDITOR_ESTIMATED_HEIGHT = 515
 const COMPACT_EDITOR_HEIGHT = 480
 
 export function AgentInspector({
+  controls,
   agent,
   onUpdate,
   onClose,
@@ -210,7 +212,7 @@ export function AgentInspector({
                     onSave={(tagline) => update({ tagline })}
                   />
                 </div>
-
+                {controls}
               </>
             ) : (
               <>
