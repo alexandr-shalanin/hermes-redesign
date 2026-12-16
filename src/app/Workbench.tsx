@@ -22,6 +22,7 @@ import type { AppTab } from './AppRail'
 import { ChatsSidebar } from './ChatsSidebar'
 import { AgentsSidebar } from './AgentsSidebar'
 import { AgentLibrary } from './AgentLibrary'
+import { BackgroundTasks } from './BackgroundTasks'
 import { AgentRoutines } from './AgentRoutines'
 import { AgentControls, AgentDirectory } from './AgentControls'
 import { AgentInspector } from './AgentInspector'
@@ -4361,6 +4362,15 @@ export function Workbench() {
       disabled={busy || Boolean(changingModel)} instructions={prefs.instructions || ''}
       onChange={instructions => savePreferences(agent.id, { instructions })}
       onPick={choice => selectAgentModel(agent, choice)} error={agentSettingsError}>
+      {live && session && <BackgroundTasks key={preferenceKey(agent.id) + session}
+        profile={profileForAgent(agent)} connect={async () => {
+          const gateway = ensureGateway()
+          // Agent chat already resumes its session on selection. Settings may be opened first.
+          const runtime = runtimeRef.current.get(session) || (tab === 'settings'
+            ? await getChatRuntime(gateway, session, profileForAgent(agent), 'agent:' + agent.id)
+            : undefined)
+          return runtime ? { gateway, runtime } : null
+        }} />}
       <AgentRoutines key={preferenceKey(agent.id)} profile={profileForAgent(agent)} agentId={agent.id}
         endpoint={live ? endpoint : null} model={currentModel(agent)} instructions={prefs.instructions}
         active={busy ? {
@@ -4372,7 +4382,7 @@ export function Workbench() {
             const result = await ensureGateway().request<{ status?: string; interrupted?: boolean }>('session.interrupt', {
               session_id: runtime, profile: profileForAgent(agent),
             })
-            if (result.interrupted === false || result.status === 'not_interrupted') throw new Error('No active run found.')
+            if (result.interrupted === false || result.status === 'not_interrupted') throw new Error(uiText('No active run found.'))
             const current = turnsRef.current.get('agent:' + agent.id)
             if (current && current.runtime === runtime && current.replyId === turn?.replyId) finishTurn(current, 'Stopped')
             scheduleLiveSessionsRefresh()
