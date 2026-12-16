@@ -139,6 +139,44 @@ export function readContextUsage(value: unknown): ContextUsage | undefined {
   }
 }
 
+function detailText(value: unknown): string {
+  if (typeof value === 'string') return value.trim()
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => {
+        if (typeof item === 'string') return item.trim()
+        if (item && typeof item === 'object') {
+          const record = item as Record<string, unknown>
+          if (typeof record.msg === 'string') {
+            const location = Array.isArray(record.loc)
+              ? record.loc.map((part) => String(part)).join('.')
+              : ''
+            return location ? `${location}: ${record.msg}` : record.msg
+          }
+          return detailText(record)
+        }
+        return item === null || item === undefined ? '' : String(item)
+      })
+      .filter(Boolean)
+      .join('; ')
+  }
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    for (const key of ['message', 'error', 'detail', 'reason', 'msg']) {
+      if (key in record) {
+        const text = detailText(record[key])
+        if (text) return text
+      }
+    }
+    try {
+      return JSON.stringify(value)
+    } catch {
+      return ''
+    }
+  }
+  return value === null || value === undefined ? '' : String(value)
+}
+
 export class HermesRequestError extends Error {
   status?: number
   detail?: unknown
@@ -199,10 +237,11 @@ export async function request<T>(
     } catch {
       detail = await response.text().catch(() => null)
     }
-    const message =
+    const parsed =
       detail && typeof detail === 'object' && 'detail' in detail
-        ? String((detail as { detail: unknown }).detail)
-        : `The server answered ${response.status}.`
+        ? (detail as { detail: unknown }).detail
+        : detail
+    const message = detailText(parsed) || `The server answered ${response.status}.`
     throw new HermesRequestError(message, response.status, detail)
   }
 
@@ -415,14 +454,25 @@ export async function transcribeAudio(
   endpoint: HermesEndpoint,
   recording: Blob,
   signal: AbortSignal,
+  profile?: string,
 ): Promise<string> {
   const dataUrl = await readDataUrl(recording)
-  const result = await request<{ transcript?: string }>(endpoint, '/api/audio/transcribe', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ data_url: dataUrl, mime_type: recording.type }),
-    signal,
-  })
+  const query = profile && profile !== 'default'
+    ? `?${new URLSearchParams({ profile })}`
+    : ''
+  const result = await request<{ ok?: boolean; transcript?: string; error?: unknown }>(
+    endpoint,
+    `/api/audio/transcribe${query}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data_url: dataUrl, mime_type: recording.type }),
+      signal,
+    },
+  )
+  if (result.ok === false || result.error) {
+    throw new HermesRequestError(detailText(result.error) || 'Transcription failed.', undefined, result)
+  }
   return result.transcript?.trim() ?? ''
 }
 

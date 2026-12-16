@@ -91,34 +91,49 @@ export function VoiceCall({
     abortTranscribeRef.current = controller
     setError('')
     setPhase('transcribing')
+    let text = ''
     try {
-      const text = (await requestTranscription(blob, controller.signal)).trim()
-      if (generation !== generationRef.current) return
-      if (!text) {
-        setPhase('listening')
-        return
-      }
-      setUserText(text)
-      setPhase('thinking')
-      const reply = await submitRef.current(text)
-      if (generation !== generationRef.current) return
-      setAgentText(reply)
-      if (!reply.trim()) {
-        setPhase('listening')
-        return
-      }
-      setPhase('speaking')
-      await speakText(reply)
-      if (generation !== generationRef.current) return
-      setPhase('listening')
+      text = (await requestTranscription(blob, controller.signal)).trim()
     } catch (failure) {
-      if (generation !== generationRef.current) return
-      if (controller.signal.aborted) return
-      setError(describeHermesError(failure))
+      if (generation !== generationRef.current || controller.signal.aborted) return
+      setError(`Couldn’t transcribe your voice: ${describeHermesError(failure)}`)
       setPhase('listening')
+      return
     } finally {
       if (abortTranscribeRef.current === controller) abortTranscribeRef.current = null
     }
+    if (generation !== generationRef.current) return
+    if (!text) {
+      setPhase('listening')
+      return
+    }
+    setUserText(text)
+    setPhase('thinking')
+    let reply = ''
+    try {
+      reply = await submitRef.current(text)
+    } catch (failure) {
+      if (generation !== generationRef.current) return
+      setError(`The agent couldn’t answer: ${describeHermesError(failure)}`)
+      setPhase('listening')
+      return
+    }
+    if (generation !== generationRef.current) return
+    setAgentText(reply)
+    if (!reply.trim()) {
+      setPhase('listening')
+      return
+    }
+    setPhase('speaking')
+    try {
+      await speakText(reply)
+    } catch (failure) {
+      if (generation === generationRef.current) {
+        setError(`Couldn’t play the reply: ${describeHermesError(failure)}`)
+      }
+    }
+    if (generation !== generationRef.current) return
+    setPhase('listening')
   }
 
   useEffect(() => {

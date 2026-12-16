@@ -4747,7 +4747,16 @@ export function Workbench() {
             (tab === 'agents' && (Boolean(activeAgentTurn) || Boolean(pendingKeys[threadKey])))
           }
           transcribe={live && endpoint
-            ? (recording, signal) => transcribeAudio(endpoint, recording, signal)
+            ? (recording, signal) => transcribeAudio(
+                endpoint,
+                recording,
+                signal,
+                tab === 'agents'
+                  ? profileForAgent(activeAgent)
+                  : activeChat.id !== DRAFT_ID
+                    ? profileForSession(activeChat.id)
+                    : 'default',
+              )
             : undefined}
           onSubmitUtterance={submitVoiceUtterance}
           onClose={closeVoiceCall}
