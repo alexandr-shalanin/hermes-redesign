@@ -75,18 +75,6 @@
   color: var(--text-1);
 }
 
-.chats-item-draft {
-  flex: none;
-  padding: 1px 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-full);
-  background: var(--surface-2);
-  color: var(--text-3);
-  font-size: 0.6875rem;
-  font-weight: var(--weight-label);
-  line-height: 1rem;
-}
-
 @media (forced-colors: none) and (prefers-reduced-motion: no-preference) {
   .chat-item.is-busy .tree-label {
     background: linear-gradient(

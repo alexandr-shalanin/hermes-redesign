@@ -22,7 +22,6 @@ interface ChatsSidebarProps {
   looseChats: Chat[]
   selectedChatId: string
   busyChatIds?: string[]
-  draftChatIds?: string[]
   expanded: Record<string, boolean>
   onToggleProject: (id: string) => void
   onSelectChat: (id: string) => void
@@ -42,7 +41,6 @@ export function ChatsSidebar({
   looseChats,
   selectedChatId,
   busyChatIds = [],
-  draftChatIds = [],
   expanded,
   onToggleProject,
   onSelectChat,
@@ -136,7 +134,6 @@ export function ChatsSidebar({
   function renderChat(chat: Chat) {
     const selected = selectedChatId === chat.id
     const busy = busyChatIds.includes(chat.id)
-    const hasDraft = draftChatIds.includes(chat.id)
     return (
       <li key={chat.id}>
         <button
@@ -161,8 +158,6 @@ export function ChatsSidebar({
             <span className="chats-item-busy" role="status" aria-label="Agent working">
               <Loader2 size={13} strokeWidth={1.8} className="spin" aria-hidden="true" />
             </span>
-          ) : hasDraft ? (
-            <span className="chats-item-draft">Draft</span>
           ) : (
             <span className="tree-time tnum">{chat.time}</span>
           )}

@@ -1162,15 +1162,12 @@ export function Workbench() {
   const agentPreviews = useMemo(
     () =>
       Object.fromEntries(
-        agents.map((agent) => {
-          const draft = chatDrafts[`agent:${agent.id}`]?.trim()
-          return [
-            agent.id,
-            draft ? `Draft · ${draft}` : previewOf(threads[`agent:${agent.id}`], agent.tagline),
-          ]
-        }),
+        agents.map((agent) => [
+          agent.id,
+          previewOf(threads[`agent:${agent.id}`], agent.tagline),
+        ]),
       ) as Record<string, string>,
-    [threads, agents, chatDrafts],
+    [threads, agents],
   )
   const threadKey =
     tab === 'agents'
@@ -4288,9 +4285,6 @@ export function Workbench() {
       }
     }
   }
-  const draftChatIds = Object.entries(chatDrafts)
-    .filter(([id, value]) => !id.startsWith('agent:') && value.trim().length > 0)
-    .map(([id]) => id)
   const activeHistoryError = historyError?.id === historyId ? historyError.message : undefined
   const loadingHistory = Boolean(
     historyKey &&
@@ -4370,7 +4364,6 @@ export function Workbench() {
           looseChats={looseChats}
           selectedChatId={activeChat.id}
           busyChatIds={busyChatIds}
-          draftChatIds={draftChatIds}
           expanded={expanded}
           onToggleProject={toggleProject}
           onSelectChat={selectChat}
