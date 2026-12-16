@@ -19,6 +19,7 @@ import { AppNavigation } from './AppRail'
 import type { AppTab } from './AppRail'
 import { ChatsSidebar } from './ChatsSidebar'
 import { AgentsSidebar } from './AgentsSidebar'
+import { AgentRoutines } from './AgentRoutines'
 import { AgentControls, AgentDirectory } from './AgentControls'
 import { AgentInspector } from './AgentInspector'
 import { AgentCreateDialog } from './AgentCreateDialog'
@@ -4354,6 +4355,23 @@ export function Workbench() {
       disabled={busy || Boolean(changingModel)} instructions={prefs.instructions || ''}
       onChange={instructions => savePreferences(agent.id, { instructions })}
       onPick={choice => selectAgentModel(agent, choice)} error={agentSettingsError}>
+      <AgentRoutines key={preferenceKey(agent.id)} profile={profileForAgent(agent)} agentId={agent.id}
+        endpoint={live ? endpoint : null} model={currentModel(agent)} instructions={prefs.instructions}
+        active={busy ? {
+          stage: turn?.tool || turn?.stage || 'Running',
+          prompt: turn?.userMessage.blocks.map(block => block.kind === 'text' ? block.text : '').join(' ') || '',
+          stop: live && (turn?.dispatched || (!turn && liveSessions[session]?.runtime)) ? async () => {
+            const runtime = turn?.runtime || liveSessions[session]?.runtime
+            if (!runtime) return
+            const result = await ensureGateway().request<{ status?: string; interrupted?: boolean }>('session.interrupt', {
+              session_id: runtime, profile: profileForAgent(agent),
+            })
+            if (result.interrupted === false || result.status === 'not_interrupted') throw new Error('No active run found.')
+            const current = turnsRef.current.get('agent:' + agent.id)
+            if (current && current.runtime === runtime && current.replyId === turn?.replyId) finishTurn(current, 'Stopped')
+            scheduleLiveSessionsRefresh()
+          } : undefined,
+        } : undefined} />
     </AgentControls>
   }
 

@@ -63,3 +63,28 @@
 .agent-controls [role=alert] { color: var(--danger, #d85959); }
 .agent-panel-body .agent-controls { margin-top: 14px; }
 
+
+.ac-routines { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 6px; }
+.ac-line strong { margin-right: auto; }
+.ac-item {
+  background: color-mix(in srgb, var(--text-1) 4%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.ac-item p { white-space: pre-wrap; max-height: 13em; overflow: auto; font-size: .85rem; }
+.ac-item i { width: 7px; height: 7px; border-radius: 50%; background: #54be80; }
+.ac-stack summary { font-size: .82rem; cursor: pointer; color: var(--text-2); }
+.ac-stack details > * + * { margin-top: 8px; }
+.ac-actions { flex-wrap: wrap; }
+.agent-controls button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  font-size: .8rem; font-weight: 550; background: var(--surface-2);
+  border-radius: 16px; padding: 7px 10px; min-height: 29px;
+}
+.agent-controls button:hover { background: var(--surface-3); }
+.agent-controls button[type=submit] { background: var(--inverse-bg); color: var(--inverse-text); }
+.ac-actions button:has(> svg:only-child) { margin-left: auto; }
+.ac-stack fieldset { border: none; padding: 0; }
+
