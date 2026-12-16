@@ -247,12 +247,16 @@ export function VoiceCall({
         if (!stream || recorder) return
         let next: MediaRecorder
         try {
-          next = new MediaRecorder(stream)
+          next = new MediaRecorder(stream, { audioBitsPerSecond: 24_000 })
         } catch {
-          release()
-          setError('Could not start recording audio.')
-          setPhase('error')
-          return
+          try {
+            next = new MediaRecorder(stream)
+          } catch {
+            release()
+            setError('Could not start recording audio.')
+            setPhase('error')
+            return
+          }
         }
         recorder = next
         recorderType = next.mimeType || 'audio/webm'
@@ -262,7 +266,7 @@ export function VoiceCall({
             speechChunks.push(data)
           } else {
             preRollChunks.push(data)
-            if (preRollChunks.length > 7) preRollChunks.shift()
+            if (preRollChunks.length > 5) preRollChunks.shift()
           }
         }
         next.onstop = () => {
@@ -362,7 +366,7 @@ export function VoiceCall({
           const silenceLimit = 850
           if (stamp - silenceAt > silenceLimit) finishSpeech(true)
         }
-        if (speechDetected && stamp - speechStartedAt > 30_000) finishSpeech(true)
+        if (speechDetected && stamp - speechStartedAt > 15_000) finishSpeech(true)
       }, 60)
     }
 
