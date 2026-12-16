@@ -7,9 +7,7 @@ import type {
   MouseEvent as ReactMouseEvent,
 } from 'react'
 import {
-  LibraryBig,
   Pencil,
-  Search,
   Settings2,
   X,
 } from 'lucide-react'
@@ -28,6 +26,7 @@ import {
 } from './agentLook'
 
 interface AgentInspectorProps {
+  library: React.ReactNode
   controls: React.ReactNode
   agent: Agent
   onUpdate: (id: string, patch: Partial<Agent>) => void
@@ -48,6 +47,7 @@ const COMPACT_EDITOR_HEIGHT = 480
 
 export function AgentInspector({
   controls,
+  library,
   agent,
   onUpdate,
   onClose,
@@ -56,7 +56,6 @@ export function AgentInspector({
 }: AgentInspectorProps) {
   const [tab, setTab] = useState<'activity' | 'library'>('activity')
   const [editor, setEditor] = useState<EditorAnchor | null>(null)
-  const [libraryQuery, setLibraryQuery] = useState('')
 
   useEffect(() => {
     if (!editor) return
@@ -215,27 +214,7 @@ export function AgentInspector({
                 {controls}
               </>
             ) : (
-              <>
-                <label className="field-wrap agent-library-search">
-                  <Search size={15} strokeWidth={1.5} />
-                  <input
-                    className="field field-sm"
-                    placeholder="Search library"
-                    aria-label="Search agent library"
-                    value={libraryQuery}
-                    onChange={(event) => setLibraryQuery(event.target.value)}
-                  />
-                </label>
-                <div className="agent-library-empty">
-                  <LibraryBig size={22} strokeWidth={1.4} />
-                  <div className="agent-library-title">
-                    {libraryQuery.trim() ? 'Nothing found' : 'No library items yet'}
-                  </div>
-                  <p>
-                    Files and notes shared with {agent.name} will appear here.
-                  </p>
-                </div>
-              </>
+              library
             )}
           </div>
         </div>

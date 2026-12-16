@@ -20,6 +20,7 @@ import { AppNavigation } from './AppRail'
 import type { AppTab } from './AppRail'
 import { ChatsSidebar } from './ChatsSidebar'
 import { AgentsSidebar } from './AgentsSidebar'
+import { AgentLibrary } from './AgentLibrary'
 import { AgentRoutines } from './AgentRoutines'
 import { AgentControls, AgentDirectory } from './AgentControls'
 import { AgentInspector } from './AgentInspector'
@@ -4378,6 +4379,20 @@ export function Workbench() {
     </AgentControls>
   }
 
+  function renderLibrary(agent: Agent) {
+    const profile = profileForAgent(agent)
+    const current = agentSessionIds[agent.id]
+    const key = 'agent:' + agent.id
+    // Do not infer access to older shared-profile conversations from creation times.
+    const sessions = Object.values(agentMeta)
+      .filter(row => row.id !== current && agentProfileForSession(row.id) === profile &&
+        (profile !== AGENT_PROFILE_NAME || agentSessionOwnersRef.current[row.id] === agent.id))
+      .sort((a, b) => (b.last_active || 0) - (a.last_active || 0))
+      .map(row => row.id)
+    return <AgentLibrary key={preferenceKey(agent.id)} messages={threads[key] || []}
+      sessions={sessions} profile={profile} endpoint={live ? endpoint : null} onOpen={openAttachment} />
+  }
+
   const activeHistoryError = historyError?.id === historyId ? historyError.message : undefined
   const loadingHistory = Boolean(
     historyKey &&
@@ -4640,6 +4655,7 @@ export function Workbench() {
                 key={inspectedAgent.id}
                 agent={inspectedAgent}
                 controls={renderControls(inspectedAgent)}
+                library={renderLibrary(inspectedAgent)}
                 onUpdate={updateAgent}
                 onClose={closeInspector}
                 onOpenSettings={() => {
