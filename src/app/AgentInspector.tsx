@@ -12,7 +12,6 @@ import {
   Settings2,
   X,
 } from 'lucide-react'
-import { Accessories } from './Accessories'
 import { AgentPortrait } from './AgentPortrait'
 import { AgentColorPicker } from './AgentColorPicker'
 import { SHAPE_LABELS } from '../mascot/mascot-catalog'
@@ -43,8 +42,8 @@ interface EditorAnchor {
 }
 
 const EDITOR_WIDTH = 360
-const EDITOR_ESTIMATED_HEIGHT = 515
-const COMPACT_EDITOR_HEIGHT = 480
+const EDITOR_ESTIMATED_HEIGHT = 450
+const COMPACT_EDITOR_HEIGHT = 420
 
 export function AgentInspector({
   controls,
@@ -549,7 +548,6 @@ function AvatarEditor({
           })}
         </div>
 
-        <Accessories look={agent.mascot} onChange={mascot => onUpdate({ avatar: undefined, mascot })} />
         <AgentColorPicker
           color={agent.mascot.color}
           onChange={color => onUpdate({ avatar: undefined, mascot: { ...agent.mascot, color } })}

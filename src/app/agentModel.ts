@@ -158,22 +158,6 @@ export function projectAgent(look: MascotLook, pose: AgentPose, model = agentMod
   // its local tangent plane, including foreshortening at the far cheek.
   const faceDepth = ((id && faceDepths[id]) ?? lerp(depth * 0.94, 0.86 - 0.36 * sy ** 2 - 0.47 * sp ** 2, box)) * fit
   const y = eyeLine * fit + geometry.offsetY
-  if (look.accessory) {
-    const headwear = look.accessory === 'hat' || look.accessory === 'crown'
-    const anchor = headwear
-      ? point(0, id === 'cat' ? -0.68 : -0.82, 0.14)
-      : point(id === 'fish' ? 0.35 : 0, y, isCube ? 1 : faceDepth * 0.96)
-    const width = headwear ? 1 : (id === 'etoile4' ? 0.31 : 0.27) * fit * geometry.spacing / 0.27
-    const basis = headwear
-      ? [cr, sr, -sr, cr]
-      : [right.x, right.y, down.x, down.y]
-    const transform = [...basis.map(n => n * radius * width / 100), anchor.x, anchor.y]
-    frame.accessory = {
-      kind: look.accessory,
-      transform: 'matrix(' + transform.map(r2).join(' ') + ')',
-      opacity: headwear ? 1 : clamp(cy * cp / 0.25),
-    }
-  }
   for (const side of [-1, 1]) {
     const x = side * (id === 'etoile4' ? 0.31 : 0.27) * fit * geometry.spacing
     const z = isCube ? 1 : Math.sqrt(Math.max(0.01, 1 - x * x - y * y))

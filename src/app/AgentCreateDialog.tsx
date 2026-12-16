@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { AgentPortrait } from './AgentPortrait'
-import { Accessories } from './Accessories'
 import { AgentColorPicker } from './AgentColorPicker'
 import { DEFAULT_EYE_GEOMETRY } from '../mascot/engine/eye-geometry'
 import { SHAPE_LABELS } from '../mascot/mascot-catalog'
@@ -35,9 +34,7 @@ export function AgentCreateDialog({
   const closeTimer = useRef(0)
   const canCreate = name.trim().length > 0
 
-  const [accessory, setAccessory] = useState<MascotLook['accessory']>()
   const look: MascotLook = {
-    accessory,
     shape,
     color,
     eyes: 'capsule',
@@ -149,7 +146,6 @@ export function AgentCreateDialog({
             ))}
           </div>
 
-          <Accessories look={look} onChange={next => setAccessory(next.accessory)} />
           <AgentColorPicker color={color} onChange={setColor} />
         </div>
 

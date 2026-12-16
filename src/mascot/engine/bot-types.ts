@@ -61,7 +61,6 @@ export interface RenderedEye {
   alpha: number;
 }
 export interface BotFrame {
-  accessory?: { kind: import('../mascot-types').Accessory; transform: string; opacity: number }
   bodyPath: string;
   facets?: { d: string; shade: number }[];
   bodyAlpha: number;
