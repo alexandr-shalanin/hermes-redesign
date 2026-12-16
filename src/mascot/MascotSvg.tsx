@@ -93,7 +93,8 @@ export function MascotSvg({
       height={size}
       viewBox={
         portrait
-          ? '-116 -116 232 232'
+          ? frame.accessory?.kind === 'hat' || frame.accessory?.kind === 'crown'
+            ? '-132 -148 264 264' : '-116 -116 232 232'
           : `${-DEMI_VIEWBOX} ${-DEMI_VIEWBOX} ${DEMI_VIEWBOX * 2} ${DEMI_VIEWBOX * 2}`
       }
       xmlns="http://www.w3.org/2000/svg"
@@ -154,6 +155,27 @@ export function MascotSvg({
             <circle cx={frame.notch.x} cy={frame.notch.y} r={frame.notch.r} />
           )}
         </g>
+        {frame.accessory && (
+          <g transform={frame.accessory.transform} opacity={frame.accessory.opacity}
+            fill="#212135" stroke="#131320" strokeLinejoin="round" strokeWidth="5">
+            {frame.accessory.kind === 'hat' ? <>
+              <path d="M-39 1L-34 -40Q-31 -47 -22 -45Q0 -41 22 -45Q31 -47 34 -40L39 1Z" />
+              <path fill="#ed9364" stroke="none" d="M-36 -16H36L38 -5H-38Z" />
+              <rect x="-57" y="-6" width="114" height="12" rx="6" />
+            </> : frame.accessory.kind === 'crown' ? <>
+              <path fill="#ffcc47" stroke="#b16718" d="M-38 4L-46 -36L-20 -17L0 -47L20 -17L46 -36L38 4Z" />
+              <path fill="#fff5c3" stroke="none" d="M-6 -15L0 -24L6 -15L0 -7Z" />
+            </> : <>
+              <path d="M-8 -3Q0 -10 8 -3M-48 -6H-56M48 -6H56" fill="none" />
+              {[-27, 27].map(x => frame.accessory?.kind === 'shades' ?
+                <g key={x} transform={`translate(${x} 0)`}>
+                  <rect x="-21" y="-16" width="42" height="33" rx="11" />
+                  <path d="M-12 0L-5 -8M-5 5L6 -8" stroke="#878fa5" strokeWidth="3" />
+                </g> :
+                <circle key={x} cx={x} r="21" fill="white" fillOpacity=".14" />)}
+            </>}
+          </g>
+        )}
         {blush ? (
           <g clipPath={`url(#${id}-body)`}>
             {frame.eyes.map((eye, i) => (
