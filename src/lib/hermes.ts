@@ -450,6 +450,74 @@ export function readDataUrl(blob: Blob): Promise<string> {
   })
 }
 
+function parseTranscriptionResponse(
+  status: number,
+  bodyText: string,
+): { ok?: boolean; transcript?: string; error?: unknown } {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(bodyText)
+  } catch {
+    parsed = bodyText
+  }
+  if (status < 200 || status >= 300) {
+    const detail = parsed && typeof parsed === 'object' && 'detail' in parsed
+      ? (parsed as { detail: unknown }).detail
+      : parsed
+    throw new HermesRequestError(
+      detailText(detail) || `The server answered ${status}.`,
+      status,
+      parsed,
+    )
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    throw new HermesRequestError('The server returned an invalid transcription response.')
+  }
+  return parsed as { ok?: boolean; transcript?: string; error?: unknown }
+}
+
+/** Send the transcription body in small IPC chunks from the desktop shell.
+ *  Large single invoke bodies can be truncated before plugin-http sees them. */
+async function transcribeInDesktop(
+  url: string,
+  token: string,
+  body: string,
+  signal: AbortSignal,
+): Promise<{ ok?: boolean; transcript?: string; error?: unknown } | null> {
+  if (typeof window === 'undefined') return null
+  let tauri: typeof import('@tauri-apps/api/core')
+  try {
+    tauri = await import('@tauri-apps/api/core')
+  } catch {
+    return null
+  }
+  if (!tauri.isTauri()) return null
+
+  const transferId = `tr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  const chunkSize = 16_000
+  try {
+    for (let index = 0; index < body.length; index += chunkSize) {
+      if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
+      await tauri.invoke('transcribe_chunk', {
+        transferId,
+        chunk: body.slice(index, index + chunkSize),
+      })
+    }
+    if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
+    const raw = await tauri.invoke<string>('transcribe_send', { transferId, url, token })
+    const response = JSON.parse(raw) as { status: number; body: string }
+    return parseTranscriptionResponse(response.status, response.body)
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    if (error instanceof HermesRequestError) throw error
+    throw new HermesRequestError(
+      detailText(error) || 'The transcription request failed.',
+      undefined,
+      error,
+    )
+  }
+}
+
 export async function transcribeAudio(
   endpoint: HermesEndpoint,
   recording: Blob,
@@ -460,13 +528,19 @@ export async function transcribeAudio(
   const query = profile && profile !== 'default'
     ? `?${new URLSearchParams({ profile })}`
     : ''
-  const result = await request<{ ok?: boolean; transcript?: string; error?: unknown }>(
+  const body = JSON.stringify({ data_url: dataUrl, mime_type: recording.type })
+  const result = await transcribeInDesktop(
+    `${endpointFor(endpoint)}/api/audio/transcribe${query}`,
+    endpoint.token,
+    body,
+    signal,
+  ) ?? await request<{ ok?: boolean; transcript?: string; error?: unknown }>(
     endpoint,
     `/api/audio/transcribe${query}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data_url: dataUrl, mime_type: recording.type }),
+      body,
       signal,
     },
   )

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -10,6 +11,62 @@ struct AppIconState(Mutex<Option<String>>);
 
 #[derive(Default)]
 struct SpeechState(Mutex<Option<Arc<Mutex<Option<Child>>>>>);
+
+#[derive(Default)]
+struct TranscribeState(Mutex<HashMap<String, String>>);
+
+#[tauri::command]
+fn transcribe_chunk(
+    state: tauri::State<'_, TranscribeState>,
+    transfer_id: String,
+    chunk: String,
+) -> Result<(), String> {
+    let mut transfers = state
+        .0
+        .lock()
+        .map_err(|_| "Transcription state unavailable.".to_string())?;
+    transfers.entry(transfer_id).or_default().push_str(&chunk);
+    Ok(())
+}
+
+#[tauri::command]
+async fn transcribe_send(
+    state: tauri::State<'_, TranscribeState>,
+    transfer_id: String,
+    url: String,
+    token: String,
+) -> Result<String, String> {
+    let body = {
+        let mut transfers = state
+            .0
+            .lock()
+            .map_err(|_| "Transcription state unavailable.".to_string())?;
+        transfers.remove(&transfer_id).unwrap_or_default()
+    };
+    if body.is_empty() {
+        return Err("Transcription payload was empty.".to_string());
+    }
+    let client = reqwest::Client::builder()
+        .build()
+        .map_err(|error| format!("Could not create HTTP client: {error}"))?;
+    let mut request = client
+        .post(&url)
+        .header("Content-Type", "application/json")
+        .body(body);
+    if !token.is_empty() {
+        request = request.header("Authorization", format!("Bearer {token}"));
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|error| format!("Could not reach the server: {error}"))?;
+    let status = response.status().as_u16();
+    let text = response
+        .text()
+        .await
+        .map_err(|error| format!("Could not read the transcription response: {error}"))?;
+    Ok(serde_json::json!({ "status": status, "body": text }).to_string())
+}
 
 impl Drop for SpeechState {
     fn drop(&mut self) {
@@ -340,7 +397,14 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_websocket::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![system_font_families, set_app_icon, speak_text, stop_speech])
+        .invoke_handler(tauri::generate_handler![
+            system_font_families,
+            set_app_icon,
+            speak_text,
+            stop_speech,
+            transcribe_chunk,
+            transcribe_send
+        ])
         .setup(|app| {
             #[cfg(target_os = "windows")]
             if let Some(window) = app.get_webview_window("main") {
@@ -357,6 +421,7 @@ pub fn run() {
             #[cfg(not(target_os = "macos"))]
             app.manage(AppIconState(Mutex::new(None::<String>)));
             app.manage(SpeechState::default());
+            app.manage(TranscribeState::default());
             Ok(())
         });
 
