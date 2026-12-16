@@ -215,6 +215,7 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
 }
 
 interface ChatComposerProps {
+  previous?: string
   value: string
   onChange: (value: string) => void
   attachments: File[]
@@ -242,6 +243,7 @@ interface ChatComposerProps {
 }
 
 export function ChatComposer({
+  previous,
   value,
   onChange,
   attachments,
@@ -268,6 +270,19 @@ export function ChatComposer({
   onOpenAttachment,
 }: ChatComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const commandMode = previous !== undefined
+  const [helpOpen, setHelpOpen] = useState(false)
+  const canRecall = Boolean(previous) && !value
+
+  function recall() {
+    if (previous && canRecall) onChange(previous)
+    inputRef.current?.focus()
+  }
+
+  function toggleHelp() {
+    setHelpOpen(open => !open)
+    inputRef.current?.focus()
+  }
   const fileRef = useRef<HTMLInputElement>(null)
   const inputActivityTimer = useRef(0)
   const [inputActive, setInputActive] = useState(false)
@@ -403,6 +418,15 @@ export function ChatComposer({
           onOpen={onOpenAttachment}
         />
       ) : null}
+      {commandMode && helpOpen && (
+        <div className="command-help" role="status">
+          <div>ENTER        Send message</div>
+          <div>SHIFT+ENTER  Insert line break</div>
+          <div>F3           Recall last request into an empty prompt</div>
+          <div>F1           Toggle this help</div>
+        </div>
+      )}
+      {commandMode && <span className="command-prompt" aria-hidden="true">{'C:\\Hermes>'}</span>}
       <textarea
         ref={inputRef}
         className="composer-input"
@@ -410,10 +434,19 @@ export function ChatComposer({
         value={value}
         autoFocus={autoFocus}
         aria-label="Message"
-        placeholder={replyTo ? 'Reply…' : 'Ask anything…'}
+        placeholder={commandMode ? '_' : replyTo ? 'Reply…' : 'Ask anything…'}
         onChange={(event) => changeInput(event.target.value)}
         onBlur={stopInputActivity}
         onKeyDown={(event) => {
+          if (commandMode && !event.nativeEvent.isComposing && !event.ctrlKey && !event.altKey && !event.shiftKey &&
+              (event.key === 'F1' || event.key === 'F3')) {
+            event.preventDefault()
+            if (!event.repeat) {
+              if (event.key === 'F1') toggleHelp()
+              else recall()
+            }
+            return
+          }
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault()
             send()
@@ -443,6 +476,16 @@ export function ChatComposer({
           />
         ) : null}
         <span className="chats-composer-spacer" />
+        {commandMode && (
+          <>
+            <button type="button" className="command-key" aria-expanded={helpOpen} onClick={toggleHelp}>
+              F1<span> Help</span>
+            </button>
+            <button type="button" className="command-key" title="Recall last request" disabled={!canRecall} onClick={recall}>
+              F3<span> Recall</span>
+            </button>
+          </>
+        )}
         {voice.state !== 'idle' ? (
           <span className="chats-voice-state" role="status">
             {voice.state === 'listening' ? 'Listening…' : voice.state === 'starting' ? 'Opening mic…' : 'Transcribing…'}

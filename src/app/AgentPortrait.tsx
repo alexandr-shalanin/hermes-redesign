@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { CustomThemeContext } from '../lib/customThemes'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MascotSvg } from '../mascot/MascotSvg'
 import type { MascotLook } from '../mascot/mascot-types'
 import { agentModel, mixModel, projectAgent } from './agentModel'
@@ -65,13 +66,15 @@ export function AgentPortrait({
   const root = useRef<HTMLSpanElement>(null)
   const [pose, setPose] = useState(() => motionPose(motion, 0))
   const current = useRef(pose)
-  const model = useAgentModel(look.shape, !thumbnail && Boolean(followZone))
-  const displayedPose = thumbnail ? thumbnailPose(look.shape) : pose
+  const commandMode = useContext(CustomThemeContext) === 'command-98'
+  const still = thumbnail || commandMode
+  const model = useAgentModel(look.shape, !still && Boolean(followZone))
+  const displayedPose = still ? thumbnailPose(look.shape) : pose
   const frame = useMemo(() => projectAgent(look, displayedPose, model), [look, displayedPose, model])
 
   useLayoutEffect(() => {
     const node = root.current
-    if (!node || thumbnail) return
+    if (!node || still) return
     const playing = motion === 'work'
     const zone = !playing && followZone ? node.closest<HTMLElement>(followZone) : null
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -156,7 +159,7 @@ export function AgentPortrait({
       cancelAnimationFrame(raf)
       listeners.abort()
     }
-  }, [motion, startedAt, followZone, thumbnail])
+  }, [motion, startedAt, followZone, still])
 
   return (
     <span

@@ -1,0 +1,367 @@
+@font-face {
+  font-family: "Command 98";
+  src: url("@fontsource/dotgothic16/files/dotgothic16-latin-400-normal.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Command 98";
+  src: url("@fontsource/ubuntu-mono/files/ubuntu-mono-cyrillic-400-normal.woff2") format("woff2");
+  unicode-range: U+0400-052F, U+2116;
+  font-display: swap;
+}
+
+:is([data-custom-theme="command-98"], [data-preview-theme="command-98"]) {
+  color-scheme: dark;
+  --bg: #000;
+  --bg-elevated: #111;
+  --surface-1: #101010;
+  --surface-2: #252525;
+  --surface-3: #363636;
+  --border: #555;
+  --border-strong: #999;
+  --border-emphasis: #ccc;
+  --text-1: #eee;
+  --text-2: #ccc;
+  --text-3: #bbb;
+  --text-4: #999;
+  --inverse-bg: #ddd;
+  --inverse-text: #000;
+  --focus-ring: #bdd9fa;
+  --focus-halo: transparent;
+  --pill-bg: #000;
+  --bubble-assistant: #000;
+  --bubble-user: #000;
+  --bubble-user-text: #fff;
+  --font-ui: Tahoma, "Segoe UI", sans-serif;
+  --font-message: "Command 98", "Lucida Console", Consolas, monospace;
+  --weight-message: 400;
+  --r-xs: 0px;
+  --r-sm: 0px;
+  --r-md: 0px;
+  --r-lg: 0px;
+  --r-xl: 0px;
+  --cmd-blue: linear-gradient(90deg, #93b4dc, #c9def6);
+  --cmd-raised: inset 1px 1px #fff, inset -1px -1px #333, inset 2px 2px #dfdfdf, inset -2px -2px #888;
+  --cmd-sunken: inset 1px 1px #444, inset -1px -1px #fff, inset 2px 2px #808080;
+}
+
+.appearance-theme-sample[data-preview-theme="command-98"] {
+  aspect-ratio: 16 / 9;
+  background: var(--cmd-blue) top / 100% 16% no-repeat, #000;
+  border: 3px solid silver;
+  font-family: var(--font-message);
+  color: #eee;
+}
+
+[data-custom-theme="command-98"] {
+  &, *, *::before, *::after, *::backdrop {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+    caret-animation: manual;
+  }
+
+  ::selection { background: white; color: black; }
+  :is(.chats-live-reveal, .chats-live-label, .chats-live-text, .agent-line-text, .agent-task-label, .chats-run-status) {
+    mask: none;
+    -webkit-text-fill-color: currentColor;
+    background-image: none;
+  }
+
+  .command-boot {
+    background: black;
+    height: var(--app-vh);
+    padding: 10px;
+    font: 1rem/1.25 var(--font-message);
+  }
+
+  .app-shell {
+    --cmd-title: 26px;
+    --chats-header-height: 36px;
+    --app-toolbar-width: 154px;
+    --windows-controls-space: 0px;
+    padding: var(--cmd-title) 4px 4px;
+    box-shadow: var(--cmd-raised);
+    background: #c0c0c0;
+  }
+
+  .app-titlebar {
+    display: flex;
+    align-items: center;
+    position: absolute;
+    inset: 3px 4px auto;
+    height: 22px;
+    z-index: 25;
+    user-select: none;
+    background: var(--cmd-blue);
+    color: #101010;
+    padding-left: 4px;
+    font: 12px/1 Tahoma, sans-serif;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .app-titlebar::before {
+    content: "C:\\_";
+    background: black;
+    color: white;
+    font: bold 8px/12px monospace;
+    padding: 0 1px;
+    border: 1px solid #eee;
+    margin-right: 5px;
+  }
+  .app-titlebar::after { content: "C:\\Windows\\system32\\cmd.exe - Hermes"; }
+  &.desktop-macos .app-titlebar { padding-left: 80px; }
+  .windows-controls { --windows-control-size: 19px; top: 4px; right: 6px; gap: 1px; }
+  .windows-controls button { background: #c0c0c0; color: black; box-shadow: var(--cmd-raised); }
+  .windows-drag-region { height: 20px; }
+
+  .app-left-toolbar {
+    inset-block-start: var(--cmd-title);
+    inset-inline-start: 4px;
+    padding: 0 6px;
+  }
+
+  :is(.app-left-toolbar, .chats-head, .composer-bar, .chat-pill-spacer, .chat-pill-button) {
+    --text-1: #111;
+    --text-2: #181818;
+    --text-3: #444;
+    --surface-2: #ddd;
+    --surface-3: silver;
+    --focus-ring: #000080;
+    color: #111;
+    background: silver;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .app-shell .app-main > .chats-head {
+    height: var(--chats-header-height);
+    padding-block: 0;
+    padding-inline-end: 6px;
+    gap: 4px;
+    box-shadow: inset 0 -1px #444;
+  }
+
+  .chats-head h1, .app-navigation-trigger {
+    font: 13px/1.1 var(--font-ui);
+    letter-spacing: 0;
+  }
+  .chats-head h1 { font-weight: bold; }
+  .app-navigation-trigger { min-block-size: 26px; padding: 0 7px; }
+  .chat-head-project { display: none; }
+  .app-navigation-trigger svg { width: 12px; }
+  :is(.app-left-toolbar, .chats-head) .icon-btn,
+  .composer-bar :is(.chats-compose-icon, .send-btn) {
+    width: 28px;
+    height: 26px;
+    padding: 4px;
+  }
+  :is(.app-left-toolbar, .chats-head) .icon-btn, .app-navigation-trigger,
+  .composer-bar :is(.command-key, .chats-compose-icon, .model-pill, .send-btn),
+  .agent-screen-chat .chat-pill-button {
+    color: #101010;
+    border-radius: 0;
+    box-shadow: var(--cmd-raised);
+    background: silver;
+    border: 0;
+    &:enabled:hover { background: #d3d3d3; color: black; }
+    &:active, &[aria-expanded="true"] { box-shadow: var(--cmd-sunken); background: #ddd; }
+    &:disabled { opacity: 1; background: silver; color: #595959; }
+  }
+
+  .app-sidebar, .app-main, .agent-screen-chat, .chats-content { background: black; }
+  .app-sidebar { box-shadow: inset -2px 0 #888; }
+  .app-sidebar .sidebar-head { background: silver; }
+  .app-sidebar :is(.tree-item, .agent-name, .agent-line, .tree-time, .side-label, .search-input) {
+    font: 400 0.9375rem/1.2 var(--font-message);
+    letter-spacing: 0;
+  }
+  .app-sidebar :is(.agent-item, .tree-item).is-selected {
+    background: #000080;
+    color: white;
+  }
+  :is(.glass, .menu, .field, .agent-item, .tree-item, .settings-card, .settings-view button, .search-field) {
+    border-radius: 0;
+    backdrop-filter: none;
+  }
+  .glass.menu {
+    --text-1: #101010;
+    --text-2: #222;
+    --text-3: #393939;
+    --text-4: #484848;
+    --danger: #8e0000;
+    --surface-1: #ddd;
+    --surface-2: #eee;
+    --surface-3: #ddd;
+    --focus-ring: navy;
+    color: #111;
+    background: silver;
+    border: 0;
+    box-shadow: var(--cmd-raised), 2px 2px black;
+  }
+  .glass.menu :is(.menu-item, .model-item):is(:hover, :focus-visible) {
+    background: navy;
+    color: white;
+    --text-1: white;
+    --text-2: white;
+    --text-3: white;
+    --danger: white;
+  }
+
+  .agent-screen-chat .chat-pill-spacer { height: var(--chats-header-height); }
+  .agent-screen-chat .chat-pill-button {
+    top: 5px;
+    height: 26px;
+    font-size: 13px;
+    padding: 0 10px;
+  }
+  .agent-screen-chat .chat-pill-name { font: 13px var(--font-ui); color: black; }
+
+  .chat-scroll {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+    overflow-y: scroll;
+  }
+  .chat-scroll::-webkit-scrollbar { width: 16px; }
+  .chat-scroll::-webkit-scrollbar-track {
+    background: repeating-conic-gradient(#ddd 0 25%, #f8f8f8 0 50%) 0 0 / 2px 2px;
+  }
+  .chat-scroll::-webkit-scrollbar-thumb {
+    background: silver;
+    box-shadow: var(--cmd-raised);
+    border: 0;
+    border-radius: 0;
+  }
+  .chat-scroll::-webkit-scrollbar-button:single-button {
+    display: block;
+    height: 16px;
+    background: silver center / 8px 5px no-repeat;
+    box-shadow: var(--cmd-raised);
+  }
+  .chat-scroll::-webkit-scrollbar-button:vertical:decrement {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath d='M0 5 4 0 8 5Z'/%3E%3C/svg%3E");
+  }
+  .chat-scroll::-webkit-scrollbar-button:vertical:increment {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath d='M0 0 4 5 8 0Z'/%3E%3C/svg%3E");
+  }
+
+  .chats-main .chats-thread, .agent-screen-chat .chat-thread {
+    width: 100%;
+    max-width: none;
+    padding: 12px;
+    margin: 0;
+    gap: 12px;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+  .command-intro, .command-help, .command-prompt,
+  .chat-thread :is(.msg-user .t-body, .msg-assistant .chats-markdown, .msg-assistant .msg-blocks p, .agent-task-label),
+  .agent-screen-chat .chat-thread .msg-assistant .msg-blocks p {
+    font: 400 1rem/1.25 var(--font-message);
+    font-variant-ligatures: none;
+    letter-spacing: 0;
+    color: #eee;
+  }
+  .command-intro pre {
+    margin: 1.5rem 0;
+    font: 16px/1 "Lucida Console", Consolas, monospace;
+    color: #ddd;
+    text-shadow: 2px 2px #555;
+    white-space: pre;
+    overflow: hidden;
+    letter-spacing: 0;
+  }
+
+  .chat-thread .msg-user,
+  .agent-screen-chat .chat-thread .msg-user,
+  .chat-thread .msg-assistant,
+  .agent-screen-chat .chat-thread .msg-assistant .msg-blocks {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    max-width: 100%;
+    align-self: stretch;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .msg-user .t-body::before { content: "C:\\Hermes>"; color: white; }
+  .chats-markdown { overflow-wrap: anywhere; }
+  .chats-markdown :is(pre, code), .chat-thread .chats-run-status {
+    font-family: var(--font-message);
+    border-radius: 0;
+  }
+  .chats-markdown > * + * { margin-top: 1em; }
+  .chat-thread .chats-run-status { color: silver; font-size: .9375rem; }
+  .chats-live-label, .chats-live-reveal, .chats-live-text, .agent-line.is-live .agent-line-text {
+    background: none;
+    color: silver;
+    -webkit-text-fill-color: silver;
+  }
+  .chats-thread .msg-blocks { gap: 4px; }
+
+  .app-main .chat-foot { padding: 0; }
+  .app-main .chat-compose { max-width: none; }
+  .app-main .chats-composer {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+    background: black;
+    padding: 0;
+  }
+  .app-main .chats-composer > * { grid-column: 1 / -1; }
+  .app-main .chats-composer .command-prompt {
+    grid-column: 1;
+    color: white;
+    padding: 8px 0 10px 12px;
+  }
+  .app-main .chats-composer .composer-input {
+    grid-column: 2;
+    align-self: start;
+    margin-block: 8px 10px;
+    padding: 0 8px 0 0;
+    height: 1.25rem;
+    min-height: 1.25rem;
+    font: 400 1rem/1.25 var(--font-message);
+    color: white;
+    caret-color: white;
+    background: black;
+    letter-spacing: 0;
+    scrollbar-width: none;
+  }
+  .app-main .chats-composer .composer-input:placeholder-shown { caret-color: transparent; }
+  .app-main .chats-composer .composer-input::placeholder { color: white; opacity: 1; }
+  .app-main .composer-bar {
+    gap: 4px;
+    padding: 5px 6px 3px;
+    box-shadow: inset 0 1px white;
+    container: command-tools / inline-size;
+  }
+  .composer-bar :is(.command-key, .model-pill) {
+    font: 12px/1 var(--font-ui);
+    height: 26px;
+    padding: 0 9px;
+    white-space: nowrap;
+  }
+
+  .command-help {
+    border-block: 1px dashed #888;
+    white-space: pre-wrap;
+    padding: 8px 12px;
+  }
+
+  @media (max-width: 900px) {
+    .app-sidebar { inset-block-start: var(--cmd-title); }
+  }
+  @container command-tools (max-width: 560px) {
+    .command-key span, .composer-bar .chats-orchestrator span { display: none; }
+    .composer-bar .model-pill { padding-inline: 5px; max-width: 110px; }
+  }
+  @media (max-width: 600px) {
+    .command-intro pre { font-size: 3.2vw; }
+  }
+}

@@ -34,7 +34,7 @@ function followMessageLink(
   event.preventDefault()
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   target.scrollIntoView({
-    behavior: reduced ? 'auto' : 'smooth',
+    behavior: reduced || document.documentElement.dataset.customTheme === 'command-98' ? 'auto' : 'smooth',
     block: 'center',
   })
   target.classList.remove('is-link-target')
@@ -94,6 +94,7 @@ interface ChatMarkdownProps {
 
 export default function ChatMarkdown({ text, streaming = false, arriving = false }: ChatMarkdownProps) {
   const theme = useContext(CustomThemeContext)
+  const reveal = streaming && theme !== 'command-98'
   const [effect, setEffect] = useState(() =>
     (streaming || arriving) && (theme === 'north-atlantic' || theme === 'nacre' || theme === 'mist')
       && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? theme : null,
@@ -108,12 +109,12 @@ export default function ChatMarkdown({ text, streaming = false, arriving = false
   const wave = effect === 'north-atlantic' && theme === effect
   const mist = effect === 'mist' && theme === effect
   return (
-    <div className="chats-markdown" data-reveal={streaming || undefined}>
+    <div className="chats-markdown" data-reveal={reveal || undefined}>
       <Markdown
         skipHtml
-        components={pearl ? pearlComponents : streaming ? streamingComponents : components}
+        components={pearl ? pearlComponents : reveal ? streamingComponents : components}
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={wave ? [waveReveal] : streaming || pearl || mist ? [responseReveal] : undefined}
+        rehypePlugins={wave ? [waveReveal] : reveal || pearl || mist ? [responseReveal] : undefined}
       >
         {text}
       </Markdown>

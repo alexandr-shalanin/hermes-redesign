@@ -17,6 +17,7 @@
 @import "./themes/north-atlantic.css";
 @import "./themes/nacre.css";
 @import "./themes/mist.css";
+@import "./themes/command-98.css";
 
 /* Map design tokens into Tailwind utilities (bg-s1, text-t2, rounded-lg…). */
 @theme inline {

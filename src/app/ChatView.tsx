@@ -8,6 +8,7 @@ import {
   Streaming,
   UserMessage,
 } from '../ui/Chat'
+import { CommandIntro, previousRequest } from './CommandIntro'
 import { ChatComposer } from './ChatComposer'
 import { AttachmentChips } from './FileAttachment'
 import { composerPayload } from './attachments'
@@ -283,7 +284,9 @@ export function ChatView({
               {loadingHistory && messages.length === 0 ? (
                 <ChatLoadingSkeleton />
               ) : null}
-              {!loadingHistory && messages.length === 0 ? (
+              {!loadingHistory && messages.length === 0 && customTheme === 'command-98' ? (
+                <CommandIntro agent={title} />
+              ) : !loadingHistory && messages.length === 0 ? (
                 <div className="chats-empty">
                   <span className="chats-empty-mark">
                     {agent ? (
@@ -316,6 +319,7 @@ export function ChatView({
         <div className="chat-compose">
           {modelNote ? <p className="chat-model-note">{modelNote}</p> : null}
           <ChatComposer
+            previous={customTheme === 'command-98' ? previousRequest(messages) : undefined}
             value={draft}
             onChange={setDraft}
             attachments={attachments}
@@ -330,7 +334,7 @@ export function ChatView({
             changingModel={false}
             refreshingModels={false}
             blocked={pending || busyElsewhere}
-            autoFocus={false}
+            autoFocus={customTheme === 'command-98'}
             pending={pending}
             stopping={false}
             replyTo={replyTo}

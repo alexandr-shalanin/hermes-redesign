@@ -825,7 +825,8 @@ export function Workbench() {
   const { appearance, updateAppearance } = useAppearance(resolved)
   usePearlLight(appearance.customTheme === 'nacre')
   const wallpapers = useWallpapers()
-  const wallpaper = wallpapers.items.find((item) => item.id === appearance.wallpaperId)
+  const commandMode = appearance.customTheme === 'command-98'
+  const wallpaper = commandMode ? undefined : wallpapers.items.find((item) => item.id === appearance.wallpaperId)
   const [bootReady, setBootReady] = useState(
     () => opensDemo() || (!DESKTOP && !PROXY_URL && !readStoredConnection()),
   )
@@ -3608,6 +3609,14 @@ export function Workbench() {
   const sidebarId = tab === 'agents' ? 'agents-sidebar' : 'chats-sidebar'
 
   if (!bootReady) {
+    if (commandMode) {
+      return (
+        <div className="command-boot" role="status">
+          Hermes Desktop [Version {__APP_VERSION__}]<br />
+          {bootPhase}... {bootDetail}
+        </div>
+      )
+    }
     return (
       <BootScreen
         wallpaper={wallpaper}
@@ -3620,6 +3629,7 @@ export function Workbench() {
   }
 
   return (
+    <CustomThemeContext.Provider value={appearance.customTheme}>
     <div
       className={`app-shell ${tab}-shell`}
       data-sidebar-open={sidebarVisible}
@@ -3711,7 +3721,6 @@ export function Workbench() {
         aria-hidden="true"
       />
 
-      <CustomThemeContext.Provider value={appearance.customTheme}>
       <main
         key={tab}
         className={`app-main${tab === 'chats' ? ' chats-main' : ''}${
@@ -3862,7 +3871,6 @@ export function Workbench() {
           </div>
         )}
       </main>
-      </CustomThemeContext.Provider>
 
       {tab === 'chats' ? (
         <ChatWorkspace
@@ -3977,5 +3985,6 @@ export function Workbench() {
         </ConfirmDialog>
       ) : null}
     </div>
+    </CustomThemeContext.Provider>
   )
 }

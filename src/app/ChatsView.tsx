@@ -1,4 +1,6 @@
-import { Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { CommandIntro, previousRequest } from './CommandIntro'
+import { CustomThemeContext } from '../lib/customThemes'
+import { useContext, Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowDown, Check, ChevronRight, CircleAlert, PanelRight, Paperclip, Pencil, Plus, Square, SquareTerminal, Workflow, X } from 'lucide-react'
 import type { ContextUsage } from '../lib/hermes'
@@ -383,6 +385,7 @@ export function ChatsView({
   onStop,
   onOpenAttachment,
 }: ChatsViewProps) {
+  const commandMode = useContext(CustomThemeContext) === 'command-98'
   const scrollRef = useRef<HTMLDivElement>(null)
   const threadRef = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
@@ -436,7 +439,7 @@ export function ChatsView({
     const distance = prompt.getBoundingClientRect().top - viewport.getBoundingClientRect().top
     const top = Math.max(0, viewport.scrollTop + distance / getUiScale() - 16)
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    viewport.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' })
+    viewport.scrollTo({ top, behavior: reduced || commandMode ? 'auto' : 'smooth' })
     setSelectedPromptId(id)
   }
 
@@ -501,6 +504,8 @@ export function ChatsView({
               </div>
             ) : loadingHistory ? (
               <ChatLoadingSkeleton />
+            ) : !hasMessages && commandMode ? (
+              <CommandIntro />
             ) : !hasMessages ? (
               <div className="chats-empty">
                 <span className="chats-empty-mark">
@@ -540,7 +545,8 @@ export function ChatsView({
             </div>
           ) : null}
           <ChatComposer
-            autoFocus={isNew && !hasMessages}
+            previous={commandMode ? previousRequest(messages) : undefined}
+            autoFocus={commandMode || (isNew && !hasMessages)}
             value={draft}
             onChange={onDraftChange}
             attachments={attachments}
