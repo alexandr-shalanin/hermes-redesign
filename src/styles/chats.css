@@ -65,6 +65,31 @@
   flex: none;
 }
 
+.chats-item-busy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--text-1);
+}
+
+@media (forced-colors: none) and (prefers-reduced-motion: no-preference) {
+  .chat-item.is-busy .tree-label {
+    background: linear-gradient(
+        105deg,
+        var(--text-3) 32%,
+        var(--text-1) 48%,
+        var(--text-3) 64%
+      )
+      100% 50% / 260% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: agent-status-shimmer 2.8s linear infinite;
+  }
+}
+
 .chats-sidebar .tree-time {
   color: var(--text-2);
   font-size: 0.75rem;

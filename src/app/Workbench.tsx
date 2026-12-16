@@ -80,6 +80,7 @@ import type {
   ContextUsage,
   HermesEndpoint,
   HermesHistoryMessage,
+  HermesLiveSessionItem,
   HermesModelOptions,
   HermesProjectTree,
   HermesServerRequest,
@@ -355,6 +356,40 @@ interface ChatTurn extends ChatRun {
   reaction?: ReactionHint
 }
 
+interface ResumeInflight {
+  assistant?: string
+  streaming?: boolean
+  user?: string
+  corrections?: unknown[]
+  correction_offsets?: unknown[]
+  error?: string
+  status?: string
+  recoverable?: boolean
+}
+
+interface ResumeSnapshot {
+  session_id: string
+  running?: boolean
+  status?: string
+  turn_started_at?: number | null
+  started_at?: number
+  inflight?: ResumeInflight | null
+  pending_approval?: Record<string, unknown> | null
+  open_requests?: unknown[]
+  info?: {
+    model?: string
+    provider?: string
+    usage?: unknown
+    profile_name?: string
+  }
+}
+
+interface LiveSessionInfo {
+  runtime: string
+  status: string
+  startedAt: number
+}
+
 /** A thanks with nothing after it can be answered with a reaction alone. */
 const GRATITUDE_RE = /^(?:ок(?:ей)?|ok(?:ay)?|хорошо|ладно|отлично|супер|great|cool|большое|огромное)?[\s,!.…—-]*(?:спасибо|благодарю|спс|thanks|thank\s+you|thx|ty)(?:\s+(?:тебе|вам|большое|огромное|за\s+помощь|за\s+всё|за\s+все|за\s+ответ))?[\s!.,…)]*$/i
 
@@ -414,6 +449,10 @@ interface ModelConfirmation {
   chatId: string
   model: ChatModel
   message: string
+}
+
+function isBusyLiveStatus(status?: string) {
+  return status === 'working' || status === 'waiting' || status === 'starting' || status === 'streaming'
 }
 
 function nowTime() {
@@ -920,6 +959,7 @@ export function Workbench() {
   const [workspacePreviews, setWorkspacePreviews] = useState<Record<string, string>>({})
   const [chatTurns, setChatTurns] = useState<Record<string, ChatTurn>>({})
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([])
+  const [liveSessions, setLiveSessions] = useState<Record<string, LiveSessionInfo>>({})
   const [historyLoading, setHistoryLoading] = useState<Record<string, boolean>>({})
   const [historyError, setHistoryError] = useState<{ id: string; message: string } | null>(null)
   const [historyAttempt, setHistoryAttempt] = useState(0)
@@ -951,6 +991,7 @@ export function Workbench() {
   )
   const eventHandlerRef = useRef<(params: unknown) => void>(() => {})
   const serverRequestHandlerRef = useRef<(request: HermesServerRequest) => void>(() => {})
+  const liveSessionRefreshTimer = useRef(0)
   const bootedRef = useRef(false)
 
   useEffect(() => {
@@ -964,6 +1005,7 @@ export function Workbench() {
       for (const timer of Object.values(pendingStatusTimers)) {
         window.clearTimeout(timer)
       }
+      window.clearTimeout(liveSessionRefreshTimer.current)
       gatewayRef.current?.close()
     }
   }, [])
@@ -1385,6 +1427,156 @@ export function Workbench() {
     }
   }
 
+  function applyLiveSessions(items: HermesLiveSessionItem[]) {
+    const runtimeToStored = new Map(
+      [...runtimeRef.current].map(([storedId, runtimeId]) => [runtimeId, storedId]),
+    )
+    const next: Record<string, LiveSessionInfo> = {}
+    for (const item of items) {
+      if (!item || typeof item.id !== 'string') continue
+      const storedId = runtimeToStored.get(item.id)
+        || (typeof item.session_key === 'string' && item.session_key ? item.session_key : item.id)
+      const status = typeof item.status === 'string' ? item.status : 'idle'
+      const startsAt = typeof item.started_at === 'number'
+        ? item.started_at
+        : typeof item.last_active === 'number'
+          ? item.last_active
+          : Date.now() / 1000
+      next[storedId] = { runtime: item.id, status, startedAt: startsAt * 1000 }
+    }
+    setLiveSessions(next)
+  }
+
+  async function refreshLiveSessions() {
+    if (!live || !endpoint) return
+    const gateway = gatewayRef.current ?? ensureGateway()
+    try {
+      const result = await gateway.request<{ sessions?: HermesLiveSessionItem[] }>(
+        'session.active_list',
+        {},
+        8_000,
+      )
+      if (gatewayRef.current === gateway) applyLiveSessions(result.sessions ?? [])
+    } catch {
+      /* optional status surface */
+    }
+  }
+
+  function scheduleLiveSessionsRefresh() {
+    if (!live || !endpoint || liveSessionRefreshTimer.current) return
+    liveSessionRefreshTimer.current = window.setTimeout(() => {
+      liveSessionRefreshTimer.current = 0
+      void refreshLiveSessions()
+    }, 250)
+  }
+
+  function restoreLiveTurnFromResume(
+    snapshot: ResumeSnapshot,
+    chatId: string,
+    threadKey: string,
+    profile?: string,
+  ) {
+    if (!snapshot.running) return
+    if (turnsRef.current.has(threadKey)) return
+    const inflight = snapshot.inflight
+    const assistant = typeof inflight?.assistant === 'string' ? inflight.assistant : ''
+    const corrections = Array.isArray(inflight?.corrections)
+      ? inflight.corrections.filter(
+          (value): value is string => typeof value === 'string' && value.trim().length > 0,
+        )
+      : []
+    const offsets = Array.isArray(inflight?.correction_offsets)
+      ? inflight.correction_offsets
+      : []
+    const segments: MessageSegment[] = []
+    const appendText = (text: string) => {
+      if (text.trim()) segments.push({ kind: 'text', text })
+    }
+    if (assistant || corrections.length) {
+      const allOffsets = corrections.length > 0
+        && corrections.every((_, index) => typeof offsets[index] === 'number')
+      if (allOffsets) {
+        let cursor = 0
+        corrections.forEach((text, index) => {
+          const raw = offsets[index] as number
+          const cut = Math.max(cursor, Math.min(assistant.length, raw))
+          if (cut > cursor) appendText(assistant.slice(cursor, cut))
+          segments.push({
+            kind: 'user',
+            message: {
+              id: `resume-steer-${snapshot.session_id}-${index}`,
+              role: 'user',
+              blocks: [{ kind: 'text', text }],
+            },
+          })
+          cursor = cut
+        })
+        if (cursor < assistant.length) appendText(assistant.slice(cursor))
+      } else {
+        if (assistant) appendText(assistant)
+        corrections.forEach((text, index) => {
+          segments.push({
+            kind: 'user',
+            message: {
+              id: `resume-steer-${snapshot.session_id}-${index}`,
+              role: 'user',
+              blocks: [{ kind: 'text', text }],
+            },
+          })
+        })
+      }
+    }
+    const waitingApproval = Boolean(snapshot.pending_approval)
+      || snapshot.status === 'waiting'
+    const stage: ChatTurn['stage'] = waitingApproval
+      ? 'Waiting for approval'
+      : snapshot.status === 'starting'
+        ? 'Preparing'
+        : assistant.trim()
+          ? 'Writing'
+          : 'Thinking'
+    const startedSeconds = typeof snapshot.turn_started_at === 'number' && snapshot.turn_started_at > 0
+      ? snapshot.turn_started_at
+      : typeof snapshot.started_at === 'number' && snapshot.started_at > 0
+        ? snapshot.started_at
+        : Date.now() / 1000
+    const userId = `resume-${snapshot.session_id}`
+    const turn: ChatTurn = {
+      chatId,
+      threadKey,
+      replyId: `${userId}-reply`,
+      ...(threadKey.startsWith('agent:')
+        ? { agentId: threadKey.slice('agent:'.length) }
+        : {}),
+      ...(profile ? { profile, sessionProfile: profile } : {}),
+      userMessage: {
+        id: userId,
+        role: 'user',
+        blocks: typeof inflight?.user === 'string' && inflight.user
+          ? [{ kind: 'text', text: inflight.user }]
+          : [],
+      },
+      files: [],
+      orchestrating: false,
+      text: assistant,
+      tools: [],
+      segments,
+      startedAt: startedSeconds * 1000,
+      dispatched: true,
+      stage,
+      runtime: snapshot.session_id,
+    }
+    turnsRef.current.set(threadKey, turn)
+    setChatTurns((current) => ({ ...current, [threadKey]: { ...turn } }))
+    const statusAgentId = agentIdForTurn(turn)
+    if (statusAgentId) {
+      updateAgentStatus(
+        statusAgentId,
+        waitingApproval ? 'approval' : assistant.trim() ? 'composing' : 'thinking',
+      )
+    }
+  }
+
   function threadLocationForRuntime(runtime: string): { chatId: string; threadKey: string } | null {
     const active = [...turnsRef.current.values()].find((turn) => turn.runtime === runtime)
     if (active) return { chatId: active.chatId, threadKey: active.threadKey }
@@ -1592,6 +1784,7 @@ export function Workbench() {
 
     if (type === 'gateway.closed') {
       setApprovals([])
+      setLiveSessions({})
       runtimeRef.current.clear()
       const activeTurns = [...turnsRef.current.values()]
       if (live && activeTurns.length) {
@@ -1674,6 +1867,7 @@ export function Workbench() {
     if (!turn?.dispatched || !turn.runtime || turn.runtime !== sessionId) return
 
     if (type === 'message.start' && turn.stage !== 'Stopping') {
+      scheduleLiveSessionsRefresh()
       turn.stage = turn.orchestrating ? 'Consulting models' : 'Thinking'
       if (turnAgentId) updateAgentStatus(turnAgentId, 'thinking')
       } else if (type === 'thinking.delta' || type === 'reasoning.delta' || type === 'reasoning.available') {
@@ -1701,6 +1895,7 @@ export function Workbench() {
         if (turnAgentId) updateAgentStatus(turnAgentId, 'composing')
           }
     } else if ((type === 'tool.start' || type === 'tool.progress') && turn.stage !== 'Stopping') {
+      scheduleLiveSessionsRefresh()
       turn.stage = 'Using tool'
       turn.tool = typeof payload.name === 'string' ? payload.name : undefined
       beginTurnTool(turn, turn.tool)
@@ -1725,6 +1920,7 @@ export function Workbench() {
         if (turnAgentId) updateAgentStatus(turnAgentId, turn.text ? 'composing' : 'thinking')
           }
     } else if (type === 'message.complete') {
+      scheduleLiveSessionsRefresh()
       const text = textFromContent(payload.text)
       setTurnFinalText(turn, text)
       const stopped = payload.status === 'interrupted' || (!payload.status && turn.stage === 'Stopping')
@@ -1735,6 +1931,7 @@ export function Workbench() {
       void refreshRoster()
       return
     } else if (type === 'error') {
+      scheduleLiveSessionsRefresh()
       const stopped = turn.stage === 'Stopping'
       finishTurn(turn, stopped ? 'Stopped' : 'Failed', stopped ? {} : {
         error: typeof payload.message === 'string' ? payload.message : 'The response failed.',
@@ -2116,6 +2313,7 @@ export function Workbench() {
       unpublishedChatIds.current.clear()
       historyLoadedRef.current = new Set()
       setApprovals([])
+      setLiveSessions({})
       for (const active of turnsRef.current.values()) {
         window.clearTimeout(active.timer)
       }
@@ -2349,31 +2547,26 @@ export function Workbench() {
     if (!live || tab !== 'agents' || !endpoint || !agentSessionId) return
     let cancelled = false
     const gateway = ensureGateway()
+    const agentProfile = agentProfileForSession(agentSessionId)
     gateway
-      .request<{
-        session_id: string
-        info?: { model?: string; provider?: string; usage?: unknown }
-        pending_approval?: Record<string, unknown> | null
-        open_requests?: unknown[]
-      }>('session.resume', {
+      .request<ResumeSnapshot>('session.resume', {
         session_id: agentSessionId,
         source: 'desktop',
-        ...(agentProfileForSession(agentSessionId) !== 'default'
-          ? { profile: agentProfileForSession(agentSessionId) }
-          : {}),
+        ...(agentProfile !== 'default' ? { profile: agentProfile } : {}),
         omit_messages: true,
       })
       .then((result) => {
         if (cancelled || gatewayRef.current !== gateway) return
         runtimeRef.current.set(agentSessionId, result.session_id)
+        const usage = readContextUsage(result.info?.usage)
+        if (usage) saveContext(agentSessionId, usage)
         const ownerId =
           agentSessionOwnersRef.current[agentSessionId] ??
           Object.entries(agentSessionIds).find(([, sessionId]) => sessionId === agentSessionId)?.[0]
-        restoreApprovalsFromResume(
-          result,
-          agentSessionId,
-          ownerId ? `agent:${ownerId}` : threadKey,
-        )
+        const resolvedThreadKey = ownerId ? `agent:${ownerId}` : threadKey
+        restoreLiveTurnFromResume(result, agentSessionId, resolvedThreadKey, agentProfile)
+        restoreApprovalsFromResume(result, agentSessionId, resolvedThreadKey)
+        scheduleLiveSessionsRefresh()
         const model = result.info?.model
         if (model) {
           setChatModelPicks((current) =>
@@ -2398,6 +2591,62 @@ export function Workbench() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, tab, endpoint, agentSessionId])
+
+  useEffect(() => {
+    if (!live || tab !== 'chats' || !endpoint) return
+    const chatId = activeChat.id
+    if (chatId === DRAFT_ID) return
+    const liveInfo = liveSessions[chatId]
+    if (!liveInfo || !isBusyLiveStatus(liveInfo.status)) return
+    if (turnsRef.current.has(`chat:${chatId}`)) return
+    let cancelled = false
+    const gateway = ensureGateway()
+    const profile = profileForSession(chatId)
+    gateway
+      .request<ResumeSnapshot>('session.resume', {
+        session_id: chatId,
+        source: 'desktop',
+        ...(profile !== 'default' ? { profile } : {}),
+        omit_messages: true,
+      })
+      .then((result) => {
+        if (cancelled || gatewayRef.current !== gateway) return
+        runtimeRef.current.set(chatId, result.session_id)
+        const usage = readContextUsage(result.info?.usage)
+        if (usage) saveContext(chatId, usage)
+        restoreLiveTurnFromResume(result, chatId, `chat:${chatId}`, profile)
+        restoreApprovalsFromResume(result, chatId, `chat:${chatId}`)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, tab, endpoint, activeChat.id, liveSessions[activeChat.id]?.status])
+
+  useEffect(() => {
+    if (!live || !endpoint) {
+      setLiveSessions({})
+      return
+    }
+    let cancelled = false
+    const tick = () => {
+      if (cancelled || document.visibilityState === 'hidden') return
+      void refreshLiveSessions()
+    }
+    tick()
+    const timer = window.setInterval(tick, 5_000)
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') tick()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, endpoint])
 
   useEffect(() => {
     if (tab !== 'chats' || renameTarget || deleteTarget || modelConfirmation) return
@@ -2788,12 +3037,7 @@ export function Workbench() {
     const cached = runtimeRef.current.get(chatId)
     if (cached) return cached
     const profile = profileOverride ?? profileForSession(chatId)
-    const result = await gateway.request<{
-      session_id: string
-      info?: { usage?: unknown }
-      pending_approval?: Record<string, unknown> | null
-      open_requests?: unknown[]
-    }>('session.resume', {
+    const result = await gateway.request<ResumeSnapshot>('session.resume', {
       session_id: chatId,
       source: 'desktop',
       ...(profile !== 'default' ? { profile } : {}),
@@ -2806,11 +3050,10 @@ export function Workbench() {
     const ownerId =
       agentSessionOwnersRef.current[chatId] ??
       Object.entries(agentSessionIds).find(([, sessionId]) => sessionId === chatId)?.[0]
-    restoreApprovalsFromResume(
-      result,
-      chatId,
-      threadKeyOverride ?? (ownerId ? `agent:${ownerId}` : `chat:${chatId}`),
-    )
+    const threadKey = threadKeyOverride ?? (ownerId ? `agent:${ownerId}` : `chat:${chatId}`)
+    restoreLiveTurnFromResume(result, chatId, threadKey, profile)
+    restoreApprovalsFromResume(result, chatId, threadKey)
+    scheduleLiveSessionsRefresh()
     return result.session_id
   }
 
@@ -3884,6 +4127,7 @@ export function Workbench() {
     turnsRef.current.clear()
     setChatTurns({})
     setApprovals([])
+    setLiveSessions({})
     setHistoryLoading({})
     setEndpoint(null)
     setLive(false)
@@ -3930,11 +4174,34 @@ export function Workbench() {
   const activeAgentTurn = tab === 'agents' ? chatTurns[threadKey] : undefined
   const activeApprovals = approvals.filter((item) => item.threadKey === threadKey)
   const busyChatIds = [
-    ...Object.keys(chatTurns)
-      .filter((key) => key.startsWith('chat:'))
-      .map((key) => key.slice(5)),
-    ...(changingModel ? [changingModel] : []),
+    ...new Set([
+      ...Object.keys(chatTurns)
+        .filter((key) => key.startsWith('chat:'))
+        .map((key) => key.slice(5)),
+      ...Object.entries(liveSessions)
+        .filter(([, info]) => isBusyLiveStatus(info.status))
+        .map(([id]) => id),
+      ...(changingModel ? [changingModel] : []),
+    ]),
   ]
+  const localAgentTurnIds = new Set(
+    Object.keys(chatTurns)
+      .filter((key) => key.startsWith('agent:'))
+      .map((key) => key.slice('agent:'.length)),
+  )
+  const agentActivityView = { ...agentActivity }
+  for (const [agentId, sessionId] of Object.entries(agentSessionIds)) {
+    if (localAgentTurnIds.has(agentId)) continue
+    const live = liveSessions[sessionId]
+    if (!live || !isBusyLiveStatus(live.status)) continue
+    const current = agentActivityView[agentId]
+    if (!current || !isWorking(current.status)) {
+      agentActivityView[agentId] = {
+        status: live.status === 'waiting' ? 'approval' : 'thinking',
+        startedAt: live.startedAt,
+      }
+    }
+  }
   const activeHistoryError = historyError?.id === historyId ? historyError.message : undefined
   const loadingHistory = Boolean(
     historyKey &&
@@ -4029,7 +4296,7 @@ export function Workbench() {
         <AgentsSidebar
           open={sidebarVisible}
           agents={agents}
-          activity={agentActivity}
+          activity={agentActivityView}
           previews={agentPreviews}
           selectedAgentId={activeAgent.id}
           onSelectAgent={selectAgent}
@@ -4146,7 +4413,7 @@ export function Workbench() {
                 key={threadKey}
                 title={activeAgent.name}
                 agent={activeAgent}
-                agentActivity={agentActivity[activeAgent.id]}
+                agentActivity={agentActivityView[activeAgent.id]}
                 agentChat
                 messages={messages}
                 pending={Boolean(activeAgentTurn) || Boolean(pendingKeys[threadKey])}

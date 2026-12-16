@@ -100,6 +100,18 @@ export interface HermesModelOptions {
   provider?: string
 }
 
+export interface HermesLiveSessionItem {
+  id: string
+  session_key?: string
+  title?: string
+  preview?: string
+  status?: string
+  started_at?: number
+  last_active?: number
+  message_count?: number
+  model?: string
+}
+
 export interface HermesTestResult {
   version: string
   sessions: number

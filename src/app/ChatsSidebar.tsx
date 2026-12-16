@@ -7,6 +7,7 @@ import {
   Folder,
   FolderPlus,
   Laptop,
+  Loader2,
   Plus,
   Trash2,
 } from 'lucide-react'
@@ -132,12 +133,14 @@ export function ChatsSidebar({
 
   function renderChat(chat: Chat) {
     const selected = selectedChatId === chat.id
+    const busy = busyChatIds.includes(chat.id)
     return (
       <li key={chat.id}>
         <button
           type="button"
-          className={`tree-item chat-item${selected ? ' is-selected' : ''}`}
+          className={`tree-item chat-item${selected ? ' is-selected' : ''}${busy ? ' is-busy' : ''}`}
           aria-current={selected ? 'page' : undefined}
+          aria-busy={busy || undefined}
           aria-keyshortcuts="Shift+F10 ContextMenu"
           title={chat.title}
           onClick={() => onSelectChat(chat.id)}
@@ -151,7 +154,13 @@ export function ChatsSidebar({
           }}
         >
           <span className="tree-label">{chat.title}</span>
-          <span className="tree-time tnum">{chat.time}</span>
+          {busy ? (
+            <span className="chats-item-busy" role="status" aria-label="Agent working">
+              <Loader2 size={13} strokeWidth={1.8} className="spin" aria-hidden="true" />
+            </span>
+          ) : (
+            <span className="tree-time tnum">{chat.time}</span>
+          )}
         </button>
       </li>
     )
