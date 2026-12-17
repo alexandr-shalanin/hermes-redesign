@@ -1,9 +1,8 @@
 /**
  * A dedicated Hermes profile for agent conversations.
  *
- * Chats stay on `default`; agent turns run on `agent`, whose SOUL carries the
- * messenger-style rules. The profile mirrors the default config/skills so the
- * agent keeps its identity and tools.
+ * The built-in Hermes conversation uses the `agent` profile. Desktop-created
+ * agents get fresh profiles whose SOUL carries the same messenger rules.
  */
 import { request } from './hermes'
 import type { HermesEndpoint } from './hermes'
@@ -14,19 +13,30 @@ export const AGENT_STYLE_HEADING = '## Как общаться'
 
 export const AGENT_STYLE_SECTION = [
   AGENT_STYLE_HEADING,
-  '- Это чат в мессенджере, а не отчёт. Пиши как живой сотрудник: коротко и по делу.',
-  '- По умолчанию — не больше 3 коротких предложений. Подробный разбор — только по прямой просьбе.',
-  '- Таблицы запрещены всегда, даже для сравнений и списков. Вместо таблицы — короткий текст или до 3 пунктов.',
-  '- Никаких заголовков, нумерованных списков и markdown-разметки. Если без перечисления не обойтись — до 3 коротких пунктов.',
-  '- Без извинений и финальных резюме.',
-  '- Если просят что-то сделать: первым сообщением коротко подтверди, что берёшься, и назови первый шаг — без пересказа запроса. Только потом начинай работу.',
-  '- Не отчитывайся о каждом шаге, инструменте или промежуточной мысли. Пиши только когда есть значимый результат, возник блокер или нужно решение пользователя.',
-  '- Не пересказывай свои размышления, планы и процесс поиска. Пользователю нужен результат, а не ход мыслей.',
-  '- Долгую работу сопровождай редкими короткими вехами — не чаще, чем раз в несколько действий.',
-  '- Итог отправляй отдельным сообщением, когда работа действительно завершена.',
+  '- На простой вопрос отвечай сразу и коротко. Простую задачу выполняй сразу и сообщай результат.',
+  '- Вызывай инструменты, когда без них нельзя ответить или выполнить задачу.',
+  '- При долгой работе сообщай о значимом результате, блокере или нужном решении. Итог пиши после проверки результата.',
+  '- Подробности и формат подбирай по запросу пользователя.',
 ].join('\n')
 
 export const AGENT_PROFILE_DESCRIPTION = 'Agent conversations with short, messenger-style replies'
+
+export async function provisionNamedAgent(
+  endpoint: HermesEndpoint, profile: string, label: string, role: string,
+) {
+  const { profiles } = await request<ProfileListResponse>(endpoint, '/api/profiles')
+  if (profiles.some((item) => item.name === profile)) return
+  await request(endpoint, '/api/profiles', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: profile,
+      clone_from_default: false,
+      description: label,
+      soul: withAgentStyle(role.trim() ? `# ${label}\n\n${role.trim()}` : `# ${label}`),
+    }),
+  })
+}
 
 interface SoulResponse {
   content: string

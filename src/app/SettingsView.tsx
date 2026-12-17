@@ -31,6 +31,8 @@ import { ServerSection } from './settings/ServerSection'
 import { AdvancedSection } from './settings/AdvancedSection'
 import { AppearanceSection } from './settings/AppearanceSection'
 import { SettingsRow } from './settings/SettingsParts'
+import { OpenCodeConnectionPanel } from './OpenCodePanels'
+import type { OpenCodeEndpoint } from '../lib/openCode'
 import type { IconComponent } from '../ui/types'
 
 export type ConnectionState =
@@ -72,6 +74,10 @@ interface SettingsViewProps {
   onDisconnect: () => void
   onBackToApp: () => void
   onDeleteProfile: (name: string) => Promise<void>
+  onClearAgentContext: (name: string) => Promise<string>
+  openCodeEndpoint: OpenCodeEndpoint
+  onSaveOpenCode: (endpoint: OpenCodeEndpoint) => Promise<void>
+  initialAgentProfile?: string
 }
 
 const SECTION_ITEMS: {
@@ -133,8 +139,12 @@ export function SettingsView({
   onDisconnect,
   onBackToApp,
   onDeleteProfile,
+  onClearAgentContext,
+  openCodeEndpoint,
+  onSaveOpenCode,
+  initialAgentProfile,
 }: SettingsViewProps) {
-  const [section, setSection] = useState<SettingsSection>('connection')
+  const [section, setSection] = useState<SettingsSection>(initialAgentProfile ? 'agents' : 'connection')
   const [showToken, setShowToken] = useState(false)
   const [query, setQuery] = useState('')
   const checking = connection.kind === 'checking'
@@ -243,6 +253,10 @@ export function SettingsView({
                 />
               ) : null}
 
+              {section === 'connection' ? (
+                <OpenCodeConnectionPanel endpoint={openCodeEndpoint} onSave={onSaveOpenCode} />
+              ) : null}
+
               {section === 'models' ? (
                 liveEndpoint ? (
                   <ModelsSection endpoint={liveEndpoint} />
@@ -253,7 +267,8 @@ export function SettingsView({
 
               {section === 'agents' ? (
                 liveEndpoint ? (
-                  <AgentsSection endpoint={liveEndpoint} onDeleteProfile={onDeleteProfile} />
+                  <AgentsSection endpoint={liveEndpoint} onDeleteProfile={onDeleteProfile} onClearContext={onClearAgentContext}
+                    initialProfile={initialAgentProfile} />
                 ) : (
                   <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />
                 )

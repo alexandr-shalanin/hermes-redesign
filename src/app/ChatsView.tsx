@@ -396,6 +396,8 @@ interface ChatsViewProps {
   onSend: (text: string, replyTo?: MessageQuote, files?: File[]) => void
   onSteer?: (text: string, replyTo?: MessageQuote) => Promise<boolean>
   onStartCall?: () => void
+  onStop?: () => void
+  readOnly?: boolean
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
 }
 
@@ -439,6 +441,8 @@ export function ChatsView({
   onSend,
   onSteer,
   onStartCall,
+  onStop,
+  readOnly = false,
   onOpenAttachment,
 }: ChatsViewProps) {
   const commandMode = useContext(CustomThemeContext) === 'command-98'
@@ -516,15 +520,15 @@ export function ChatsView({
           <h1 title={title}>{title}</h1>
           {project ? <p className="chat-head-project" title={project}>{project}</p> : null}
         </div>
-        {!sidebarOpen && !isNew ? (
+        {!readOnly && !sidebarOpen && !isNew ? (
           <IconButton small className="chats-header-new" label="New chat" title="New chat" onClick={onNewChat}>
             <Plus size={18} strokeWidth={1.6} />
           </IconButton>
         ) : null}
-        {!isNew ? (
+        {!readOnly && !isNew ? (
           <ChatActions disabled={pending} onRename={onRename} onFork={onFork} onDelete={onDelete} />
         ) : null}
-        <IconButton
+        {!readOnly ? <IconButton
           small
           id="chat-workspace-toggle"
           label={workspaceOpen ? 'Hide workspace' : 'Show workspace'}
@@ -534,7 +538,7 @@ export function ChatsView({
           onClick={onToggleWorkspace}
         >
           <PanelRight size={18} strokeWidth={1.5} />
-        </IconButton>
+        </IconButton> : null}
       </header>
 
       <div className={`chats-content${wallpaper ? ' has-wallpaper' : ''}`}>
@@ -576,6 +580,9 @@ export function ChatsView({
             {run ? (
               <div className="chats-working-turn">
                 <WorkingStatus run={run} />
+                {onStop ? (
+                  <IconButton small label="Stop response" onClick={onStop}><Square size={15} /></IconButton>
+                ) : null}
               </div>
             ) : null}
 
@@ -600,7 +607,7 @@ export function ChatsView({
         ) : null}
       </div>
 
-      <div className="chat-foot">
+      {!readOnly ? <div className="chat-foot">
         <div className="chat-compose">
           {actionError ? (
             <div className="chats-error chats-action-error" role="alert">
@@ -649,7 +656,7 @@ export function ChatsView({
             onOpenAttachment={onOpenAttachment}
           />
         </div>
-      </div>
+      </div> : null}
       {searchOpen ? (
         <ChatSearchDialog
           chats={chats}
@@ -657,7 +664,7 @@ export function ChatsView({
           onClose={onCloseSearch}
           onSelectChat={onSelectChat}
           onSelectPrompt={jumpToPrompt}
-          onNewChat={onNewChat}
+          onNewChat={readOnly ? undefined : onNewChat}
         />
       ) : null}
     </>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { PanelLeft, Search } from 'lucide-react'
+import { Archive, PanelLeft, Search } from 'lucide-react'
 import { useTheme } from '../lib/useTheme'
 import { useAppearance } from '../lib/useAppearance'
 import { usePearlLight } from './PearlWord'
@@ -25,6 +25,10 @@ import type { CreateProjectInput } from './ProjectCreateDialog'
 import { ChatView } from './ChatView'
 import { VoiceCall } from './VoiceCall'
 import { ChatsView } from './ChatsView'
+import { OpenCodeFiles, OpenCodeFolderDialog, OpenCodeQuestionDialog } from './OpenCodePanels'
+import { useOpenCodeWorkspace } from './useOpenCodeWorkspace'
+import { openCodeRequest, readOpenCodeEndpoint, saveOpenCodeEndpoint } from '../lib/openCode'
+import type { OpenCodeEndpoint } from '../lib/openCode'
 import {
   approvalKey,
   approvalResult,
@@ -77,7 +81,7 @@ import {
 } from '../lib/gatewayHistory'
 import { deleteProfile as deleteHermesProfile, fetchProfiles } from '../lib/hermesSettings'
 import type { HermesProfile } from '../lib/hermesSettings'
-import { AGENT_PROFILE_NAME, ensureAgentProfile } from '../lib/agentProfile'
+import { AGENT_PROFILE_NAME, ensureAgentProfile, provisionNamedAgent } from '../lib/agentProfile'
 import type {
   ContextUsage,
   HermesEndpoint,
@@ -256,8 +260,7 @@ function writeLocalAgents(agents: Agent[]) {
   }
 }
 
-/** Local agents share the `agent` profile, so remember which UI agent owns
- *  each server session. Without this all their sessions look like Hermes. */
+/** Keep the local ownership of legacy conversations on the shared profile. */
 function readAgentSessionOwners(): Record<string, string> {
   try {
     const parsed = JSON.parse(
@@ -767,7 +770,7 @@ function initialAgentActivity(): Record<string, AgentActivity> {
 }
 
 function profileForAgent(agent: Agent): string {
-  return agent.profile || (agent.local ? AGENT_PROFILE_NAME : agent.id)
+  return agent.profile || agent.id
 }
 
 function agentDisplayName(name: string, displayName?: string | null): string {
@@ -982,6 +985,16 @@ export function Workbench() {
   })
   const [sidebarOpen, setSidebarOpen] = useState(() => !isNarrow())
   const [workspaceOpen, setWorkspaceOpen] = useState(false)
+  const [settingsAgentProfile, setSettingsAgentProfile] = useState<string>()
+  const [openCodeEndpoint, setOpenCodeEndpoint] = useState(readOpenCodeEndpoint)
+  const [openCodeFolderOpen, setOpenCodeFolderOpen] = useState(false)
+  const [openCodeRename, setOpenCodeRename] = useState<Chat>()
+  const [openCodeDelete, setOpenCodeDelete] = useState<Chat>()
+  const [openCodeRemoveFolder, setOpenCodeRemoveFolder] = useState<Project>()
+  const [hermesArchive, setHermesArchive] = useState(false)
+  const openCodeEnabled = DESKTOP || openCodeEndpoint.password !== '' || openCodeEndpoint.url !== 'http://127.0.0.1:4096'
+  const workChats = tab === 'chats' && openCodeEnabled && !hermesArchive
+  const openCode = useOpenCodeWorkspace(openCodeEndpoint, workChats)
   const sidebar = useSidebarWidth(tab === 'chats' && workspaceOpen, appearance.uiScale / 100)
   const [searchOpen, setSearchOpen] = useState(false)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
@@ -1047,6 +1060,7 @@ export function Workbench() {
   const [profileModels, setProfileModels] = useState<Record<string, ChatModel>>({})
   const [agentSessionIds, setAgentSessionIds] = useState<Record<string, string>>({})
   const [agentSessionId, setAgentSessionId] = useState<string | null>(null)
+  const compressingAgentSessions = useRef(new Set<string>())
   const [liveModels, setLiveModels] = useState<HermesModelOptions | null>(null)
   const [contextByChat, setContextByChat] = useState<Record<string, ContextUsage>>({})
   const [workspaceFiles, setWorkspaceFiles] = useState<Record<string, WorkspaceFile[]>>({})
@@ -2178,8 +2192,10 @@ export function Workbench() {
         ? [[profile.name, { id: profile.model, provider: profile.provider || undefined }]]
         : []
     ))))
+    const localIds = new Set(readLocalAgents().map((agent) => agent.id))
     const serverAgents = profiles
       .filter((profile) => !NON_AGENT_PROFILES.has(profile.name) && profile.name !== AGENT_PROFILE_NAME)
+      .filter((profile) => !localIds.has(profile.name))
       .map((profile) => ({
         id: profile.name,
         name: agentDisplayName(profile.name, profile.display_name),
@@ -2324,28 +2340,16 @@ export function Workbench() {
     const latestAgentSessions: Record<string, string> = {}
     const latestAgentTimes: Record<string, number> = {}
     const sessionOwners = agentSessionOwnersRef.current
-    const localAgentStarts = agents
-      .filter((agent) => agent.local)
-      .map((agent) => {
-        const created = Number(agent.id.replace(/^agent-/, ''))
-        return { id: agent.id, at: Number.isFinite(created) ? created / 1000 : 0 }
-      })
-      .filter((entry) => entry.at > 0)
-      .sort((a, b) => b.at - a.at)
     for (const session of nextAgentSessions) {
       const profile = session.profile_name || session.profile || AGENT_PROFILE_NAME
-      // A local agent and Hermes share the `agent` profile; the owner map
-      // keeps their sessions apart after a reload. Older sessions without an
-      // owner fall back to the newest local agent created before them.
       const ownedBy =
         profile === AGENT_PROFILE_NAME ? sessionOwners[session.id] : undefined
       const sessionTime = session.last_active ?? session.started_at ?? 0
-      const inferredOwner =
-        profile === AGENT_PROFILE_NAME && !ownedBy
-          ? localAgentStarts.find((entry) => entry.at <= sessionTime)?.id
-          : undefined
-      const agentId = ownedBy || inferredOwner || agentIdForProfile(profile)
-      if (!latestAgentSessions[agentId] || sessionTime > (latestAgentTimes[agentId] ?? -Infinity)) {
+      const agentId = ownedBy || agentIdForProfile(profile)
+      const existing = nextAgentMeta[latestAgentSessions[agentId]]
+      const existingIsLegacy = (existing?.profile_name || existing?.profile) === AGENT_PROFILE_NAME && agentId !== 'hermes'
+      if (!latestAgentSessions[agentId] || (existingIsLegacy && !ownedBy) ||
+        (Boolean(ownedBy) === existingIsLegacy && sessionTime > (latestAgentTimes[agentId] ?? -Infinity))) {
         latestAgentSessions[agentId] = session.id
         latestAgentTimes[agentId] = sessionTime
       }
@@ -2716,7 +2720,7 @@ export function Workbench() {
   }, [])
 
   useEffect(() => {
-    if (!endpoint || !historyId || !historyKey) return
+    if (!endpoint || !historyId || !historyKey || workChats) return
     if (historyLoadedRef.current.has(historyKey)) return
     let cancelled = false
     setHistoryError(null)
@@ -2724,12 +2728,15 @@ export function Workbench() {
       current[historyKey] ? current : { ...current, [historyKey]: true },
     )
 
-    fetchHistory(
-      endpoint,
-      historyId,
-      tab === 'agents' ? agentProfileForSession(historyId) : profileForSession(historyId),
-    )
-      .then((history) => {
+    const profile = tab === 'agents' ? agentProfileForSession(historyId) : profileForSession(historyId)
+    const archived = tab === 'agents' && activeAgent.local && profile !== AGENT_PROFILE_NAME
+      ? Object.entries(agentSessionOwnersRef.current)
+        .filter(([id, owner]) => id !== historyId && owner === activeAgent.id &&
+          agentProfileForSession(id) === AGENT_PROFILE_NAME)
+        .map(([id]) => fetchHistory(endpoint, id, AGENT_PROFILE_NAME).catch(() => undefined))
+      : []
+    Promise.all([fetchHistory(endpoint, historyId, profile), ...archived])
+      .then(([history, ...earlier]) => {
         if (cancelled) return
         historyLoadedRef.current.add(historyKey)
         const files = filesFromHistory(history.messages)
@@ -2738,7 +2745,10 @@ export function Workbench() {
         }))
         setThreads((current) => ({
           ...current,
-          [threadKey]: withCallSummaries(threadKey, mapHistory(history.messages)),
+          [threadKey]: withCallSummaries(threadKey, [
+            ...earlier.flatMap((item) => item ? mapHistory(item.messages) : []),
+            ...mapHistory(history.messages),
+          ]),
         }))
       })
       .catch((error) => {
@@ -2758,7 +2768,7 @@ export function Workbench() {
     return () => {
       cancelled = true
     }
-  }, [endpoint, historyId, historyKey, historyAttempt, threadKey])
+  }, [endpoint, historyId, historyKey, historyAttempt, threadKey, workChats])
 
   useEffect(() => {
     if (!live || tab !== 'agents' || !endpoint || !agentSessionId) return
@@ -3276,6 +3286,47 @@ export function Workbench() {
     restoreApprovalsFromResume(result, chatId, threadKey)
     scheduleLiveSessionsRefresh()
     return result.session_id
+  }
+
+  async function clearAgentContext(profile: string): Promise<string> {
+    const agent = agentRoster.find((item) => profileForAgent(item) === profile && agentSessionIds[item.id])
+    const sessionId = agent && agentSessionIds[agent.id]
+    if (!agent || !sessionId) return 'У агента пока нет активного контекста.'
+    if (agentProfileForSession(sessionId) !== profile) return 'Личная сессия появится после следующего сообщения агенту.'
+    const key = `agent:${agent.id}`
+    if (turnsRef.current.has(key) || pendingKeys[key] || voiceCallThreadKeyRef.current === key ||
+        compressingAgentSessions.current.has(sessionId)) {
+      throw new Error('Дождитесь завершения текущего ответа.')
+    }
+
+    const gateway = ensureGateway()
+    compressingAgentSessions.current.add(sessionId)
+    markPending(key, true)
+    try {
+      const runtime = await getChatRuntime(gateway, sessionId, profile, key)
+      const result = await gateway.request<{
+        status?: string
+        compressed?: boolean
+        after_tokens?: number
+        usage?: unknown
+        info?: { usage?: unknown }
+      }>('session.compress', {
+        session_id: runtime,
+        ...(profile !== 'default' ? { profile } : {}),
+      }, 120_000)
+      if (gatewayRef.current !== gateway) throw new Error('Подключение к Hermes изменилось.')
+      if (result.compressed === false || result.status === 'aborted') {
+        return 'Hermes оставил текущий контекст без изменений.'
+      }
+      if (result.status === 'pending') return 'Hermes начал сжимать контекст.'
+      const usage = readContextUsage(result.usage ?? result.info?.usage)
+      if (usage) saveContext(sessionId, usage)
+      else clearContext(sessionId)
+      return 'Контекст сжат. История чата сохранена.'
+    } finally {
+      compressingAgentSessions.current.delete(sessionId)
+      markPending(key, false)
+    }
   }
 
   async function refreshModelCatalog() {
@@ -4101,6 +4152,8 @@ export function Workbench() {
     const ready = (async () => {
       if (callProfile === AGENT_PROFILE_NAME && endpoint) {
         await ensureAgentProfile(endpoint).catch(() => undefined)
+      } else if (tab === 'agents' && activeAgent.local && endpoint) {
+        await provisionNamedAgent(endpoint, callProfile, activeAgent.name, activeAgent.role)
       }
       const created = await gateway.request<{
         session_id: string
@@ -4287,6 +4340,7 @@ export function Workbench() {
       // Only the built-in messenger profile needs the on-demand SOUL patch.
       // Agents created on the server already have their instructions.
       if (profileName === AGENT_PROFILE_NAME) await ensureAgentProfile(endpoint)
+      else if (agent.local) await provisionNamedAgent(endpoint, profileName, agent.name, agent.role)
       if (gatewayRef.current !== gateway) return
       const created = await gateway.request<{
         session_id: string
@@ -4305,7 +4359,7 @@ export function Workbench() {
       setSessionProfiles(nextProfiles)
       writeStringMap(SESSION_PROFILES_KEY, nextProfiles)
       historyLoadedRef.current.add(`${key}:${id}`)
-      setThreads((current) => ({ ...current, [key]: withCallSummaries(key, []) }))
+      setThreads((current) => ({ ...current, [key]: current[key] ?? withCallSummaries(key, []) }))
       setAgentSessionIds((current) => ({ ...current, [agent.id]: id }))
       setAgentSessionId(id)
 
@@ -4332,6 +4386,7 @@ export function Workbench() {
       const agent = activeAgent
       const profileName = profileForAgent(agent)
       const sessionId = agentSessionIds[agent.id]
+      if (sessionId && compressingAgentSessions.current.has(sessionId)) return
       if (sessionId && agentProfileForSession(sessionId) === profileName) {
         rememberAgentSession(sessionId, agent.id)
         const turn = beginTurn(sessionId, text, files, key, replyTo, true)
@@ -4458,6 +4513,21 @@ export function Workbench() {
 
   function testLiveConnection() {
     void connectLive({ url: serverUrl, token })
+  }
+
+  async function connectOpenCode(value: OpenCodeEndpoint) {
+    const url = new URL(value.url.trim())
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+      throw new Error('Enter an HTTP or HTTPS OpenCode server address.')
+    }
+    if (value.password && url.protocol !== 'https:' && !isLoopbackUrl(url.href)) {
+      throw new Error('Use HTTPS for a password-protected remote OpenCode server.')
+    }
+    const candidate = { ...value, url: url.href.replace(/\/+$/, ''), username: value.username.trim() || 'opencode' }
+    const result = await openCodeRequest<{ healthy?: boolean }>(candidate, '/global/health')
+    if (!result.healthy) throw new Error('The OpenCode server did not report a healthy connection.')
+    await openCodeRequest(candidate, '/path')
+    setOpenCodeEndpoint(saveOpenCodeEndpoint(candidate))
   }
 
   function saveConnection() {
@@ -4609,7 +4679,10 @@ export function Workbench() {
         <AppNavigation
           tab={tab}
           resolved={resolved}
-          onTabChange={changeTab}
+          onTabChange={(next) => {
+            setSettingsAgentProfile(undefined)
+            changeTab(next)
+          }}
           onToggleTheme={() => setPref(resolved === 'dark' ? 'light' : 'dark')}
         />
         {hasSidebar ? (
@@ -4639,11 +4712,41 @@ export function Workbench() {
                 <Search size={17} strokeWidth={1.65} />
               </IconButton>
             ) : null}
+            {tab === 'chats' && openCodeEnabled && live ? (
+              <IconButton small label={hermesArchive ? 'Back to OpenCode chats' : 'Open Hermes chat archive'}
+                aria-pressed={hermesArchive} onClick={() => {
+                  setHermesArchive((current) => !current)
+                  setWorkspaceOpen(false)
+                  setSearchOpen(false)
+                }}>
+                <Archive size={16} strokeWidth={1.6} />
+              </IconButton>
+            ) : null}
           </div>
         ) : null}
       </div>
 
-      {tab === 'chats' ? (
+      {workChats ? (
+        <ChatsSidebar
+          open={sidebarVisible}
+          newChatActive={openCode.isNew}
+          projects={openCode.projects}
+          looseChats={openCode.looseChats}
+          selectedChatId={openCode.selectedId}
+          busyChatIds={openCode.busyIds}
+          projectActionLabel="Remove project from sidebar"
+          expanded={openCode.expanded}
+          onToggleProject={openCode.toggleFolder}
+          onSelectChat={(id) => { openCode.select(id); closeSidebarIfNarrow() }}
+          onNewChat={() => openCode.newChat()}
+          onNewChatInProject={(project) => openCode.newChat(project.path)}
+          onNewProject={() => setOpenCodeFolderOpen(true)}
+          onRequestDeleteProject={setOpenCodeRemoveFolder}
+          onRequestRename={(id) => setOpenCodeRename([...openCode.looseChats, ...openCode.projects.flatMap((project) => project.chats)].find((chat) => chat.id === id))}
+          onForkChat={(id) => void openCode.editSession(id, 'fork')}
+          onRequestDelete={(id) => setOpenCodeDelete([...openCode.looseChats, ...openCode.projects.flatMap((project) => project.chats)].find((chat) => chat.id === id))}
+        />
+      ) : tab === 'chats' ? (
         <ChatsSidebar
           open={sidebarVisible}
           newChatActive={isNewChat}
@@ -4651,6 +4754,7 @@ export function Workbench() {
           looseChats={looseChats}
           selectedChatId={activeChat.id}
           busyChatIds={busyChatIds}
+          readOnly={hermesArchive}
           expanded={expanded}
           onToggleProject={toggleProject}
           onSelectChat={selectChat}
@@ -4724,11 +4828,61 @@ export function Workbench() {
             onDisconnect={disconnect}
             onBackToApp={() => changeTab(lastAppTabRef.current)}
             onDeleteProfile={removeProfile}
+            onClearAgentContext={clearAgentContext}
+            openCodeEndpoint={openCodeEndpoint}
+            onSaveOpenCode={connectOpenCode}
+            initialAgentProfile={settingsAgentProfile}
+          />
+        ) : workChats ? (
+          <ChatsView
+            key={openCode.selectedId}
+            title={openCode.room?.title ?? 'New chat'}
+            wallpaper={wallpaper}
+            project={openCode.projects.find((project) => project.path === openCode.directory ||
+              project.chats.some((chat) => chat.id === openCode.selectedId))?.name}
+            isNew={openCode.isNew}
+            preview={false}
+            messages={openCode.messages}
+            run={openCode.run}
+            approvals={openCode.approvals}
+            onApprovalRespond={openCode.respondApproval}
+            busyElsewhere={!openCode.ready || (!openCode.run && openCode.busyIds.includes(openCode.selectedId))}
+            loadingHistory={openCode.historyLoading}
+            historyError={openCode.historyError}
+            actionError={openCode.error}
+            model={openCode.selectedModel}
+            modelGroups={openCode.modelGroups}
+            changingModel={false}
+            refreshingModels={openCode.loading}
+            sidebarOpen={sidebarVisible}
+            workspaceOpen={workspaceOpen}
+            searchOpen={searchOpen}
+            chats={[...openCode.looseChats, ...openCode.projects.flatMap((project) => project.chats.map((chat) => ({ ...chat, project: project.name })))]}
+            draft={openCode.draft?.text ?? ''}
+            attachments={openCode.draft?.files ?? []}
+            appIcon={appearance.appIcon}
+            onDraftChange={(text) => openCode.updateDraft(openCode.selectedId, { text })}
+            onFilesChange={(files) => openCode.updateDraft(openCode.selectedId, { files })}
+            onCloseSearch={() => setSearchOpen(false)}
+            onToggleWorkspace={() => setWorkspaceOpen((current) => !current)}
+            onSelectChat={openCode.select}
+            onNewChat={() => openCode.newChat()}
+            onRename={() => openCode.room && setOpenCodeRename({ ...openCode.room, time: '' })}
+            onFork={() => void openCode.editSession(openCode.selectedId, 'fork')}
+            onDelete={() => openCode.room && setOpenCodeDelete({ ...openCode.room, time: '' })}
+            onDismissError={() => openCode.setError('')}
+            onRetryHistory={openCode.retryHistory}
+            onModelChange={openCode.setModel}
+            onRefreshModels={() => void openCode.refresh()}
+            onSend={(text, quote, files) => void openCode.send(text, quote, files)}
+            onStop={() => void openCode.stop()}
+            onOpenAttachment={openAttachment}
           />
         ) : tab === 'chats' ? (
           <ChatsView
             key={threadKey}
             title={activeChat.title}
+            readOnly={hermesArchive}
             wallpaper={wallpaper}
             project={activeChat.project ?? draftProject?.name}
             isNew={isNewChat}
@@ -4839,6 +4993,7 @@ export function Workbench() {
                   }
                   setInspectorAgentId(null)
                   setInspectorClosing(false)
+                  setSettingsAgentProfile(profileForAgent(inspectedAgent))
                   changeTab('settings')
                 }}
                 closing={inspectorClosing}
@@ -4848,7 +5003,13 @@ export function Workbench() {
         )}
       </main>
 
-      {tab === 'chats' ? (
+      {workChats ? (
+        <OpenCodeFiles key={openCode.directory} endpoint={openCodeEndpoint} directory={openCode.directory}
+          open={workspaceOpen} onClose={() => {
+            setWorkspaceOpen(false)
+            document.getElementById('chat-workspace-toggle')?.focus()
+          }} />
+      ) : tab === 'chats' && !hermesArchive ? (
         <ChatWorkspace
           open={workspaceOpen}
           chatId={activeChat.id}
@@ -4868,6 +5029,43 @@ export function Workbench() {
             document.getElementById('chat-workspace-toggle')?.focus()
           }}
         />
+      ) : null}
+
+      {workChats && openCodeFolderOpen ? (
+        <OpenCodeFolderDialog onClose={() => setOpenCodeFolderOpen(false)} onSave={openCode.addFolder} />
+      ) : null}
+
+      {workChats && openCode.question ? (
+        <OpenCodeQuestionDialog key={openCode.question.id} question={openCode.question}
+          onRespond={(answers) => openCode.respondQuestion(openCode.question!.id, answers)} />
+      ) : null}
+
+      {workChats && openCodeRename ? (
+        <RenameChatDialog key={openCodeRename.id} title={openCodeRename.title}
+          onCancel={() => setOpenCodeRename(undefined)} onRename={(title) => {
+            void openCode.editSession(openCodeRename.id, 'rename', title)
+            setOpenCodeRename(undefined)
+          }} />
+      ) : null}
+
+      {workChats && openCodeDelete ? (
+        <ConfirmDialog title="Delete this OpenCode chat?" confirmLabel="Delete chat"
+          onCancel={() => setOpenCodeDelete(undefined)} onConfirm={() => {
+            void openCode.editSession(openCodeDelete.id, 'delete')
+            setOpenCodeDelete(undefined)
+          }}>
+          The OpenCode session “{openCodeDelete.title}” and its messages will be deleted.
+        </ConfirmDialog>
+      ) : null}
+
+      {workChats && openCodeRemoveFolder ? (
+        <ConfirmDialog title="Remove project from sidebar?" confirmLabel="Remove project"
+          onCancel={() => setOpenCodeRemoveFolder(undefined)} onConfirm={() => {
+            openCode.removeFolder(openCodeRemoveFolder)
+            setOpenCodeRemoveFolder(undefined)
+          }}>
+          “{openCodeRemoveFolder.name}” will be removed from the sidebar. Its files stay in the server folder and its chats appear in Recent.
+        </ConfirmDialog>
       ) : null}
 
       {imageLightbox ? (

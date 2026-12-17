@@ -9,6 +9,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test:attachments": "node --import tsx --test scripts/attachments.test.ts",
+    "test:opencode": "node --import tsx --test scripts/openCode.test.ts",
+    "test:memory": "python3 scripts/test_memory_isolation.py",
     "export:agents": "tsx scripts/exportAgents.tsx",
     "tauri": "tauri",
     "desktop:dev": "tauri dev",

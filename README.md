@@ -30,9 +30,9 @@ Hermes Desktop is a client: it needs a running Hermes backend. See
 
 ## What it does
 
-Hermes Desktop mirrors the Hermes dashboard and gateway in a native shell. It
-talks to `hermes serve` directly over REST and WebSocket — no browser proxy,
-no CORS, no bundled credentials.
+Hermes Desktop connects the Agents tab to `hermes serve` over REST and
+WebSocket. In the packaged desktop app, work chats and projects connect to a
+separate OpenCode Server over its HTTP API.
 
 - **Projects and chats** — projects group sessions; loose chats stay in
   **Recent**. Server projects get a managed folder under
@@ -65,6 +65,18 @@ no CORS, no bundled credentials.
 - **Desktop details** — native HTTP/WebSocket transport, an overlay title
   bar on macOS, a draggable top strip, sidebar resizing and keyboard
   shortcuts.
+
+## Connect OpenCode for work chats
+
+Start `opencode serve` on the machine that holds the repositories. In
+**Settings → Connection → OpenCode**, enter its server address and, if
+configured, its server username and password. Use a protected HTTPS endpoint
+for a remote server or forward its loopback port through SSH. Configure the
+model provider in OpenCode on that machine.
+
+Open a project with an absolute path on the OpenCode machine. OpenCode owns
+the work sessions, reads and edits files, runs commands and sends requests
+for approval. Existing Hermes chats remain stored on the Hermes Gateway.
 
 ## Connect Hermes
 
@@ -184,7 +196,14 @@ repository to the server.
 | `default` | local `hermes-server` | server projects, always-on work |
 | `mac` | SSH to the Mac | Mac projects and their real stack |
 
-Both profiles share the same scoped-memory database and second-brain vault.
+Each profile can have its own scoped-memory database and second-brain vault.
+To split an existing shared database, run
+`python3 integrations/hermes-scoped-memory/isolate_profiles.py` on the
+Hermes host for a dry run, then add `--apply`. The migration copies chat and
+agent facts with identifiable owners, rebuilds their search indexes, and
+preserves the original database and copies of the previous profile settings.
+Previously shared project facts stay in the original database. An already
+running session must reload its memory provider to pick up the new path.
 
 ## Scoped memory
 
@@ -196,7 +215,7 @@ active; `session_search` remains the transcript archive.
 | Scope | Key | Contents |
 |---|---|---|
 | `chat` | session / gateway chat | current task state, todos |
-| `project` | git root or explicit `cwd` | decisions, conventions, facts, pitfalls |
+| `project` | git root or explicit `cwd` within the configured profile store | decisions, conventions, facts, pitfalls |
 | `agent` | Hermes profile | stable preferences and insights |
 
 Storage on the server:
@@ -213,6 +232,10 @@ Extraction is asynchronous, every 5 turns or on an explicit “remember” /
 “запомни”, and at session end. It uses
 `opencode-go/deepseek-v4.1-flash` with `reasoning_effort: low` by default.
 Free models are opt-in through `$HERMES_HOME/scoped-memory.json`.
+
+In **Settings → Agents**, **Очистить контекст** requests native Hermes
+compaction for an idle agent conversation. The action keeps the visible
+conversation and the profile's long-term memory.
 
 Deletion is part of the contract:
 
