@@ -50,11 +50,9 @@ test('OpenCode history keeps tool steps and hides synthetic and reasoning parts'
 
 test('OpenCode renders connected providers and translates approval choices', () => {
   const selection = openCodeModels({
-    all: [
-      { id: 'offline', name: 'Offline', models: {} },
+    providers: [
       { id: 'online', name: 'Online', models: { m: { id: 'm', name: 'Model' } } },
     ],
-    connected: ['online'],
     default: { online: 'm' },
   })
   assert.deepEqual(selection.model, { id: 'm', label: 'Model', provider: 'online' })

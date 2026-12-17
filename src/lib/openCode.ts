@@ -6,6 +6,7 @@ export interface OpenCodeEndpoint {
   url: string
   username: string
   password: string
+  address?: string
 }
 
 export interface OpenCodeSession {
@@ -73,8 +74,7 @@ export interface OpenCodePermission {
 }
 
 export interface OpenCodeCatalog {
-  all: { id: string; name: string; models: Record<string, { id: string; name: string }> }[]
-  connected: string[]
+  providers: { id: string; name: string; models: Record<string, { id: string; name: string }> }[]
   default: Record<string, string>
 }
 
@@ -92,17 +92,28 @@ export interface OpenCodePromptPart {
 }
 
 const STORAGE_KEY = 'open-code-connection'
+let provisionedEndpoint: OpenCodeEndpoint | undefined
+
+export function setProvisionedOpenCodeEndpoint(endpoint: OpenCodeEndpoint) {
+  const parsed = new URL(endpoint.url)
+  if (parsed.protocol === 'https:' && !parsed.username && !parsed.password && !parsed.search && !parsed.hash) {
+    provisionedEndpoint = endpoint
+  }
+}
 
 export function readOpenCodeEndpoint(): OpenCodeEndpoint {
   try {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')
     if (data && typeof data.url === 'string') {
+      if (provisionedEndpoint && provisionedEndpoint.url === data.url &&
+          provisionedEndpoint.username === data.username &&
+          provisionedEndpoint.password === data.password) return provisionedEndpoint
       return { url: data.url, username: data.username ?? 'opencode', password: data.password ?? '' }
     }
   } catch {
     // An unavailable or malformed settings store uses the local default.
   }
-  return { url: 'http://127.0.0.1:4096', username: 'opencode', password: '' }
+  return provisionedEndpoint ?? { url: 'http://127.0.0.1:4096', username: 'opencode', password: '' }
 }
 
 export function saveOpenCodeEndpoint(endpoint: OpenCodeEndpoint) {
@@ -124,6 +135,7 @@ type RequestOptions = {
   method?: string
   body?: unknown
   signal?: AbortSignal
+  timeout?: number
   query?: Record<string, string>
 }
 
@@ -137,13 +149,32 @@ export async function openCodeRequest<T>(endpoint: OpenCodeEndpoint, path: strin
     headers.set('Authorization', 'Basic ' + btoa(Array.from(credentials, (byte) => String.fromCharCode(byte)).join('')))
   }
   if (options.body !== undefined) headers.set('Content-Type', 'application/json')
-  const response = await transportFetch(url, {
-    method: options.method,
-    headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    signal: options.signal ?? AbortSignal.timeout(15_000),
-    redirect: 'error',
-  })
+  const body = options.body === undefined ? undefined : JSON.stringify(options.body)
+  let response: Response
+  if (endpoint.address && endpoint.url === provisionedEndpoint?.url &&
+      endpoint.username === provisionedEndpoint.username && endpoint.password === provisionedEndpoint.password) {
+    const { invoke } = await import('@tauri-apps/api/core')
+    options.signal?.throwIfAborted()
+    const result = await invoke<{ status: number; body: string; content_type: string }>('request_provisioned_opencode', {
+      url: url.href,
+      method: options.method ?? 'GET',
+      body,
+      timeoutMs: options.timeout ?? 15_000,
+    })
+    options.signal?.throwIfAborted()
+    response = new Response(result.body || null, {
+      status: result.status,
+      headers: { 'content-type': result.content_type },
+    })
+  } else {
+    response = await transportFetch(url, {
+      method: options.method,
+      headers,
+      body,
+      signal: options.signal ?? AbortSignal.timeout(options.timeout ?? 15_000),
+      redirect: 'error',
+    })
+  }
   if (!response.ok) {
     if (response.status === 401) throw new Error('OpenCode rejected the username or password.')
     const error = await response.json().catch(() => undefined)
@@ -158,7 +189,7 @@ export async function openCodeRequest<T>(endpoint: OpenCodeEndpoint, path: strin
 export const sessionPath = (id: string) => `/session/${encodeURIComponent(id)}`
 
 export function openCodeModels(catalog: OpenCodeCatalog): { groups: ModelGroup[]; model?: ChatModel } {
-  const groups = catalog.all.filter(({ id }) => catalog.connected.includes(id)).map((provider) => ({
+  const groups = catalog.providers.map((provider) => ({
     provider: provider.name,
     providerId: provider.id,
     models: Object.values(provider.models).map((model) => ({ id: model.id, label: model.name, note: '' })),

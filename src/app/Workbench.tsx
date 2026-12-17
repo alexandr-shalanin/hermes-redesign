@@ -109,6 +109,7 @@ const LAST_TAB_KEY = 'hermes-last-tab'
 const CHAT_DRAFTS_KEY = 'hermes-chat-drafts'
 const UNREAD_AGENTS_KEY = 'hermes-unread-agents'
 const CALL_SUMMARIES_KEY = 'hermes-call-summaries'
+const AGENT_CONTEXT_KEY = 'hermes-agent-contexts'
 const DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 const DEFAULT_SERVER = 'http://127.0.0.1:9119'
 const PROXY_TARGET = typeof __HERMES_PROXY_TARGET__ === 'string' ? __HERMES_PROXY_TARGET__ : ''
@@ -127,6 +128,19 @@ const VOICE_CALL_RULE =
 interface ReactionHint {
   emoji: string
   reactionOnly: boolean
+}
+
+interface AgentContext {
+  active: string
+  archived: { id: string; profile: string }[]
+}
+
+function agentContexts(endpoint: HermesEndpoint): Record<string, AgentContext> {
+  try {
+    return JSON.parse(localStorage.getItem(`${AGENT_CONTEXT_KEY}:${endpoint.url}`) ?? '{}') ?? {}
+  } catch {
+    return {}
+  }
 }
 
 /** User-editable fields that survive a restart. `avatar: null` clears a photo. */
@@ -1060,7 +1074,7 @@ export function Workbench() {
   const [profileModels, setProfileModels] = useState<Record<string, ChatModel>>({})
   const [agentSessionIds, setAgentSessionIds] = useState<Record<string, string>>({})
   const [agentSessionId, setAgentSessionId] = useState<string | null>(null)
-  const compressingAgentSessions = useRef(new Set<string>())
+  const resettingAgentSessions = useRef(new Set<string>())
   const [liveModels, setLiveModels] = useState<HermesModelOptions | null>(null)
   const [contextByChat, setContextByChat] = useState<Record<string, ContextUsage>>({})
   const [workspaceFiles, setWorkspaceFiles] = useState<Record<string, WorkspaceFile[]>>({})
@@ -2256,6 +2270,7 @@ export function Workbench() {
     sessionList: HermesSessionRecord[],
     selectFirst: boolean,
     profiles: HermesProfile[] = [],
+    source?: HermesEndpoint,
   ) {
     applyServerProfiles(profiles)
     const agentProfiles = new Set([
@@ -2354,6 +2369,11 @@ export function Workbench() {
         latestAgentTimes[agentId] = sessionTime
       }
     }
+    if (source) {
+      for (const [agentId, context] of Object.entries(agentContexts(source))) {
+        latestAgentSessions[agentId] = context.active
+      }
+    }
     setAgentSessionIds((current) => {
       const next = { ...current }
       for (const [agentId, sessionId] of Object.entries(latestAgentSessions)) {
@@ -2415,6 +2435,7 @@ export function Workbench() {
           [...sessionList.sessions, ...macSessions.sessions, ...agentSessions],
           false,
           profileList.profiles,
+          source,
         )
       }
     } catch {
@@ -2464,7 +2485,7 @@ export function Workbench() {
       add(
         `agent:${agentId}`,
         sessionId,
-        session?.profile_name || session?.profile || 'agent',
+        session?.profile_name || session?.profile || sessionProfilesRef.current[sessionId] || 'agent',
       )
     }
 
@@ -2477,12 +2498,18 @@ export function Workbench() {
     let done = 0
     await mapWithLimit(queue, 6, async (task) => {
       try {
-        const history = await fetchHistory(source, task.historyId, task.profile)
+        const [history, ...earlier] = await Promise.all([
+          fetchHistory(source, task.historyId, task.profile),
+          ...(task.key.startsWith('agent:') ? archivedAgentHistory(source, task.key.slice(6), task.historyId, task.profile) : []),
+        ])
         historyLoadedRef.current.add(task.label)
         setThreads((current) =>
           current[task.key]
             ? current
-            : { ...current, [task.key]: withCallSummaries(task.key, mapHistory(history.messages)) },
+            : { ...current, [task.key]: withCallSummaries(task.key, [
+              ...earlier.flatMap((item) => item ? mapHistory(item.messages) : []),
+              ...mapHistory(history.messages),
+            ]) },
         )
       } catch {
         /* A chat that fails here can still load on demand. */
@@ -2564,6 +2591,7 @@ export function Workbench() {
         [...sessionList.sessions, ...macSessions.sessions, ...agentSessionList],
         options.select ?? true,
         profileList.profiles,
+        next,
       )
       setConnection({
         kind: 'ok',
@@ -2729,12 +2757,7 @@ export function Workbench() {
     )
 
     const profile = tab === 'agents' ? agentProfileForSession(historyId) : profileForSession(historyId)
-    const archived = tab === 'agents' && activeAgent.local && profile !== AGENT_PROFILE_NAME
-      ? Object.entries(agentSessionOwnersRef.current)
-        .filter(([id, owner]) => id !== historyId && owner === activeAgent.id &&
-          agentProfileForSession(id) === AGENT_PROFILE_NAME)
-        .map(([id]) => fetchHistory(endpoint, id, AGENT_PROFILE_NAME).catch(() => undefined))
-      : []
+    const archived = tab === 'agents' ? archivedAgentHistory(endpoint, activeAgent.id, historyId, profile) : []
     Promise.all([fetchHistory(endpoint, historyId, profile), ...archived])
       .then(([history, ...earlier]) => {
         if (cancelled) return
@@ -3289,42 +3312,46 @@ export function Workbench() {
   }
 
   async function clearAgentContext(profile: string): Promise<string> {
+    if (!endpoint) throw new Error('Подключите Hermes, чтобы очистить контекст.')
     const agent = agentRoster.find((item) => profileForAgent(item) === profile && agentSessionIds[item.id])
     const sessionId = agent && agentSessionIds[agent.id]
     if (!agent || !sessionId) return 'У агента пока нет активного контекста.'
     if (agentProfileForSession(sessionId) !== profile) return 'Личная сессия появится после следующего сообщения агенту.'
     const key = `agent:${agent.id}`
+    const liveStatus = liveSessions[sessionId]?.status
     if (turnsRef.current.has(key) || pendingKeys[key] || voiceCallThreadKeyRef.current === key ||
-        compressingAgentSessions.current.has(sessionId)) {
+        (liveStatus && !['idle', 'ready'].includes(liveStatus)) || resettingAgentSessions.current.has(sessionId)) {
       throw new Error('Дождитесь завершения текущего ответа.')
     }
 
     const gateway = ensureGateway()
-    compressingAgentSessions.current.add(sessionId)
+    resettingAgentSessions.current.add(sessionId)
     markPending(key, true)
     try {
-      const runtime = await getChatRuntime(gateway, sessionId, profile, key)
-      const result = await gateway.request<{
-        status?: string
-        compressed?: boolean
-        after_tokens?: number
-        usage?: unknown
-        info?: { usage?: unknown }
-      }>('session.compress', {
-        session_id: runtime,
+      const selected = currentModel(agent)
+      const created = await gateway.request<{ session_id: string; stored_session_id: string }>('session.create', {
+        source: 'desktop',
         ...(profile !== 'default' ? { profile } : {}),
-      }, 120_000)
+        ...(selected?.provider ? { model: selected.id, provider: selected.provider } : {}),
+      }, 30_000)
       if (gatewayRef.current !== gateway) throw new Error('Подключение к Hermes изменилось.')
-      if (result.compressed === false || result.status === 'aborted') {
-        return 'Hermes оставил текущий контекст без изменений.'
-      }
-      if (result.status === 'pending') return 'Hermes начал сжимать контекст.'
-      const usage = readContextUsage(result.usage ?? result.info?.usage)
-      if (usage) saveContext(sessionId, usage)
-      else clearContext(sessionId)
-      return 'Контекст сжат. История чата сохранена.'
+      const id = created.stored_session_id
+      const contexts = agentContexts(endpoint)
+      const archived = contexts[agent.id]?.archived ?? []
+      contexts[agent.id] = { active: id, archived: [...archived, { id: sessionId, profile }] }
+      localStorage.setItem(`${AGENT_CONTEXT_KEY}:${endpoint.url}`, JSON.stringify(contexts))
+      rememberAgentSession(id, agent.id)
+      const profiles = { ...sessionProfilesRef.current, [id]: profile }
+      sessionProfilesRef.current = profiles
+      setSessionProfiles(profiles)
+      writeStringMap(SESSION_PROFILES_KEY, profiles)
+      runtimeRef.current.set(id, created.session_id)
+      if (threads[key]) historyLoadedRef.current.add(`${key}:${id}`)
+      setAgentSessionIds((current) => ({ ...current, [agent.id]: id }))
+      clearContext(sessionId)
+      return 'Контекст очищен. История чата и память агента сохранены.'
     } finally {
-      compressingAgentSessions.current.delete(sessionId)
+      resettingAgentSessions.current.delete(sessionId)
       markPending(key, false)
     }
   }
@@ -4321,6 +4348,22 @@ export function Workbench() {
     writeAgentSessionOwners(next)
   }
 
+  function archivedAgentHistory(source: HermesEndpoint, agentId: string, historyId: string, profile: string) {
+    const earlier = new Map<string, string>()
+    if (profile !== AGENT_PROFILE_NAME && readLocalAgents().some((agent) => agent.id === agentId)) {
+      for (const [id, owner] of Object.entries(agentSessionOwnersRef.current)) {
+        if (owner === agentId && (sessionProfilesRef.current[id] || agentProfileForSession(id)) === AGENT_PROFILE_NAME) {
+          earlier.set(id, AGENT_PROFILE_NAME)
+        }
+      }
+    }
+    for (const session of agentContexts(source)[agentId]?.archived ?? []) {
+      earlier.set(session.id, session.profile)
+    }
+    earlier.delete(historyId)
+    return [...earlier].map(([id, profile]) => fetchHistory(source, id, profile).catch(() => undefined))
+  }
+
   async function startAgentProfileTurn(
     text: string,
     key: string,
@@ -4386,7 +4429,7 @@ export function Workbench() {
       const agent = activeAgent
       const profileName = profileForAgent(agent)
       const sessionId = agentSessionIds[agent.id]
-      if (sessionId && compressingAgentSessions.current.has(sessionId)) return
+      if (sessionId && resettingAgentSessions.current.has(sessionId)) return
       if (sessionId && agentProfileForSession(sessionId) === profileName) {
         rememberAgentSession(sessionId, agent.id)
         const turn = beginTurn(sessionId, text, files, key, replyTo, true)
@@ -4527,7 +4570,8 @@ export function Workbench() {
     const result = await openCodeRequest<{ healthy?: boolean }>(candidate, '/global/health')
     if (!result.healthy) throw new Error('The OpenCode server did not report a healthy connection.')
     await openCodeRequest(candidate, '/path')
-    setOpenCodeEndpoint(saveOpenCodeEndpoint(candidate))
+    const saved = saveOpenCodeEndpoint(candidate)
+    setOpenCodeEndpoint({ ...saved, address: candidate.address })
   }
 
   function saveConnection() {

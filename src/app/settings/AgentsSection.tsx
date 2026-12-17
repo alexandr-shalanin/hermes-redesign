@@ -313,7 +313,7 @@ function ProfileRow({
                   Очистить контекст
                 </Button>
               </div>
-              <p className="field-hint">Hermes свернёт старые сообщения в краткую сводку. Переписка останется в чате.</p>
+              <p className="field-hint">Следующий ответ начнётся с чистого контекста. Переписка и личная память останутся.</p>
             </div>
 
             {notice ? <SettingsNotice tone="ok">{notice}</SettingsNotice> : null}

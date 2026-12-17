@@ -233,9 +233,9 @@ Extraction is asynchronous, every 5 turns or on an explicit “remember” /
 `opencode-go/deepseek-v4.1-flash` with `reasoning_effort: low` by default.
 Free models are opt-in through `$HERMES_HOME/scoped-memory.json`.
 
-In **Settings → Agents**, **Очистить контекст** requests native Hermes
-compaction for an idle agent conversation. The action keeps the visible
-conversation and the profile's long-term memory.
+In **Settings → Agents**, **Очистить контекст** starts a fresh working
+session for an idle agent. This Mac still displays the earlier messages in
+the same conversation. Automatic Hermes compaction runs independently.
 
 Deletion is part of the contract:
 

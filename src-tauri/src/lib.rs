@@ -527,6 +527,105 @@ fn read_saved_icon(app: &tauri::AppHandle) -> Option<String> {
     Some(icon_name(value.trim()).to_string())
 }
 
+#[derive(serde::Deserialize, serde::Serialize)]
+struct OpenCodeConnection {
+    url: String,
+    username: String,
+    password: String,
+    address: Option<std::net::IpAddr>,
+}
+
+#[tauri::command]
+fn read_opencode_connection(app: tauri::AppHandle) -> Option<OpenCodeConnection> {
+    let path = app
+        .path()
+        .app_config_dir()
+        .ok()?
+        .join("opencode-connection.json");
+    let value = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&value).ok()
+}
+
+#[derive(serde::Serialize)]
+struct OpenCodeResponse {
+    status: u16,
+    body: String,
+    content_type: String,
+}
+
+#[tauri::command]
+async fn request_provisioned_opencode(
+    app: tauri::AppHandle,
+    url: String,
+    method: String,
+    body: Option<String>,
+    timeout_ms: u64,
+) -> Result<OpenCodeResponse, String> {
+    use tauri_plugin_http::reqwest::{self, Method, Url};
+
+    let connection = read_opencode_connection(app)
+        .ok_or_else(|| "The provisioned OpenCode connection is unavailable.".to_string())?;
+    let target = Url::parse(&url).map_err(|error| error.to_string())?;
+    let base = Url::parse(&connection.url).map_err(|error| error.to_string())?;
+    let prefix = format!("{}/", base.path().trim_end_matches('/'));
+    if target.scheme() != "https"
+        || target.origin() != base.origin()
+        || !target.path().starts_with(&prefix)
+        || !target.username().is_empty()
+        || target.password().is_some()
+    {
+        return Err("The request is outside the provisioned OpenCode endpoint.".into());
+    }
+
+    let method = Method::from_bytes(method.as_bytes()).map_err(|error| error.to_string())?;
+    if !matches!(
+        method,
+        Method::GET | Method::POST | Method::PATCH | Method::DELETE
+    ) {
+        return Err("Unsupported OpenCode HTTP method.".into());
+    }
+
+    let mut builder = reqwest::Client::builder()
+        .no_proxy()
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(Duration::from_millis(timeout_ms.clamp(1_000, 900_000)))
+        .redirect(reqwest::redirect::Policy::none());
+    if let Some(address) = connection.address {
+        let host = target
+            .host_str()
+            .ok_or_else(|| "Missing hostname.".to_string())?;
+        let port = target
+            .port_or_known_default()
+            .ok_or_else(|| "Missing port.".to_string())?;
+        builder = builder.resolve(host, std::net::SocketAddr::new(address, port));
+    }
+
+    let client = builder.build().map_err(|error| error.to_string())?;
+    let mut request = client
+        .request(method, target)
+        .header("Accept", "application/json")
+        .basic_auth(connection.username, Some(connection.password));
+    if let Some(body) = body {
+        request = request
+            .header("Content-Type", "application/json")
+            .body(body);
+    }
+    let response = request.send().await.map_err(|error| error.to_string())?;
+    let status = response.status().as_u16();
+    let content_type = response
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let body = response.text().await.map_err(|error| error.to_string())?;
+    Ok(OpenCodeResponse {
+        status,
+        body,
+        content_type,
+    })
+}
+
 fn save_icon(app: &tauri::AppHandle, icon: &str) {
     let Some(path) = icon_config_path(app) else {
         return;
@@ -631,6 +730,8 @@ pub fn run() {
             set_app_icon,
             speak_text,
             stop_speech,
+            read_opencode_connection,
+            request_provisioned_opencode,
             transcribe_local,
             warm_local_stt,
             stop_local_stt

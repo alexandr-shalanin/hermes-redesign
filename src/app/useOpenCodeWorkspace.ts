@@ -138,7 +138,7 @@ export function useOpenCodeWorkspace(endpoint: OpenCodeEndpoint, visible: boolea
         openCodeRequest<OpenCodePath>(endpoint, '/path'),
         openCodeRequest<OpenCodeProject[]>(endpoint, '/project'),
         openCodeRequest<OpenCodeSession[]>(endpoint, '/session'),
-        openCodeRequest<OpenCodeCatalog>(endpoint, '/provider'),
+        openCodeRequest<OpenCodeCatalog>(endpoint, '/config/providers'),
       ])
       if (currentEndpoint.current !== endpoint) return
       setRoot(path.directory)
@@ -273,7 +273,7 @@ export function useOpenCodeWorkspace(endpoint: OpenCodeEndpoint, visible: boolea
       const result = await openCodeRequest<OpenCodeMessage>(endpoint, `${sessionPath(target.id)}/message`, {
         directory: target.directory,
         method: 'POST',
-        signal: AbortSignal.timeout(15 * 60_000),
+        timeout: 15 * 60_000,
         body: {
           parts: [...(content.trim() ? [{ type: 'text', text: content }] : []), ...attachments],
           ...(explicitModel?.provider && explicitModel.id ? { model: { providerID: explicitModel.provider, modelID: explicitModel.id } } : {}),
