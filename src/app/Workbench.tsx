@@ -1044,6 +1044,7 @@ export function Workbench() {
     Record<string, HermesSessionPreview>
   >({})
   const [agentMeta, setAgentMeta] = useState<Record<string, HermesSessionRecord>>({})
+  const [profileModels, setProfileModels] = useState<Record<string, ChatModel>>({})
   const [agentSessionIds, setAgentSessionIds] = useState<Record<string, string>>({})
   const [agentSessionId, setAgentSessionId] = useState<string | null>(null)
   const [liveModels, setLiveModels] = useState<HermesModelOptions | null>(null)
@@ -1316,6 +1317,20 @@ export function Workbench() {
   function agentProfileForSession(id: string): string {
     return agentMeta[id]?.profile_name || agentMeta[id]?.profile || sessionProfiles[id] || 'default'
   }
+
+  function currentModel(agent: Agent): ChatModel | undefined {
+    const session = agentSessionIds[agent.id]
+    const info = session ? agentMeta[session] : undefined
+    return (session ? chatModelPicks[session] : undefined)
+      ?? (info?.model ? { id: info.model, provider: info.provider || undefined } : undefined)
+      ?? (live ? profileModels[profileForAgent(agent)] : undefined)
+      ?? (liveModels?.model ? { id: liveModels.model, provider: liveModels.provider } : undefined)
+  }
+
+  const agentRoster = agents.map((agent) => ({
+    ...agent,
+    currentModel: currentModel(agent),
+  }))
 
   function saveContext(chatId: string, usage: ContextUsage) {
     setContextByChat((current) => {
@@ -2158,6 +2173,11 @@ export function Workbench() {
   }
 
   function applyServerProfiles(profiles: HermesProfile[]) {
+    setProfileModels(Object.fromEntries(profiles.flatMap((profile) => (
+      profile.model
+        ? [[profile.name, { id: profile.model, provider: profile.provider || undefined }]]
+        : []
+    ))))
     const serverAgents = profiles
       .filter((profile) => !NON_AGENT_PROFILES.has(profile.name) && profile.name !== AGENT_PROFILE_NAME)
       .map((profile) => ({
@@ -4645,7 +4665,7 @@ export function Workbench() {
       ) : tab === 'agents' ? (
         <AgentsSidebar
           open={sidebarVisible}
-          agents={agents}
+          agents={agentRoster}
           activity={agentActivityView}
           previews={agentPreviews}
           selectedAgentId={activeAgent.id}
@@ -4761,7 +4781,7 @@ export function Workbench() {
               <ChatView
                 key={threadKey}
                 title={activeAgent.name}
-                agent={activeAgent}
+                agent={{ ...activeAgent, currentModel: currentModel(activeAgent) }}
                 agentActivity={agentActivityView[activeAgent.id]}
                 agentChat
                 messages={messages}

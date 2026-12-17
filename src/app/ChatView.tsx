@@ -14,6 +14,7 @@ import { CommandIntro, previousRequest } from './CommandIntro'
 import { ChatComposer } from './ChatComposer'
 import { AttachmentChips } from './FileAttachment'
 import { composerPayload } from './attachments'
+import { ModelMark } from './ModelMark'
 import { AgentAvatar } from './AgentAvatar'
 import { CallSummary } from './CallSummary'
 import { AGENT_STATUS, isWorking } from './agentStatus'
@@ -287,6 +288,7 @@ export function ChatView({
         >
           <AgentAvatar agent={agent} size={20} />
           <span className="chat-pill-name">{title}</span>
+          <ModelMark model={agent.currentModel} />
           <ChevronRight
             className="chat-pill-chevron"
             size={16}

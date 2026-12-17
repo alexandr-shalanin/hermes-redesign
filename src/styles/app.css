@@ -2060,6 +2060,26 @@ body.is-agent-dragging * {
   gap: 6px;
 }
 
+.agent-name-with-model {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.model-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.model-mark:is([alt="OpenAI"], [alt="xAI"]) {
+  padding: 1px;
+  border-radius: 50%;
+  background: white;
+}
+
 .agent-role {
   flex: none;
   max-width: 57%;
