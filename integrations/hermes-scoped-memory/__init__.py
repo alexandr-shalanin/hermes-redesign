@@ -235,6 +235,12 @@ def _folder_name_error(name: str) -> str | None:
 
 
 def _drop_rows(conn: sqlite3.Connection, where: str, params: Iterable[Any]) -> int:
+    # A fresh profile has no memory database schema until its first turn.
+    has_entries = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='entries'"
+    ).fetchone()
+    if not has_entries:
+        return 0
     rowids = [int(row[0]) for row in conn.execute(f"SELECT rowid FROM entries WHERE {where}", tuple(params))]
     for rowid in rowids:
         try:

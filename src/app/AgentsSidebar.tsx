@@ -548,11 +548,16 @@ export function AgentsSidebar({
                 {q ? hidden.length : hiddenCount}
               </span>
             </button>
-            {hiddenExpanded ? (
-              <ul className="agent-list agent-hidden-list">
-                {hidden.map((agent) => renderAgent(agent, -1, false))}
-              </ul>
-            ) : null}
+            <div
+              className={`agent-hidden-collapse${hiddenExpanded ? ' is-open' : ''}`}
+              aria-hidden={!hiddenExpanded}
+            >
+              <div className="agent-hidden-collapse-inner">
+                <ul className="agent-list agent-hidden-list" inert={!hiddenExpanded}>
+                  {hidden.map((agent) => renderAgent(agent, -1, false))}
+                </ul>
+              </div>
+            </div>
           </div>
         ) : null}
 
@@ -625,10 +630,10 @@ export function AgentsSidebar({
             type="button"
             className="menu-item is-danger"
             role="menuitem"
-            disabled={lastAgent || menu.agent.server}
+            disabled={lastAgent || menu.agent.id === 'hermes'}
             title={
-              menu.agent.server
-                ? 'Delete server agents in Settings → Agents'
+              menu.agent.id === 'hermes'
+                ? 'Hermes is the built-in agent'
                 : lastAgent
                   ? 'Keep at least one agent'
                   : undefined
