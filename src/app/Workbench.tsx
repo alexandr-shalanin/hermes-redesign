@@ -79,9 +79,11 @@ import {
   isHiddenGatewayMessage,
   isSyntheticUserNotice,
 } from '../lib/gatewayHistory'
-import { deleteProfile as deleteHermesProfile, fetchProfiles } from '../lib/hermesSettings'
+import { deleteProfile as deleteHermesProfile, fetchProfiles, saveProfileModel } from '../lib/hermesSettings'
 import type { HermesProfile } from '../lib/hermesSettings'
-import { AGENT_PROFILE_NAME, ensureAgentProfile, provisionNamedAgent } from '../lib/agentProfile'
+import { AGENT_PROFILE_NAME, AGENT_TEMPLATE_NAME, ensureAgentProfile, provisionNamedAgent, provisionDesktopAgent, setAgentProfileMode } from '../lib/agentProfile'
+import { agentReasoning, isAgentWorkMode } from '../lib/agentMode'
+import type { AgentReasoning, AgentWorkMode } from '../lib/agentMode'
 import type {
   ContextUsage,
   HermesEndpoint,
@@ -153,6 +155,7 @@ interface AgentOverride {
   pinned?: boolean
   avatar?: string | null
   mascot?: Agent['mascot']
+  workMode?: AgentWorkMode
 }
 
 function readAgentOverrides(): Record<string, AgentOverride> {
@@ -174,6 +177,7 @@ function readAgentOverrides(): Record<string, AgentOverride> {
       if (typeof source.greeting === 'string') override.greeting = source.greeting
       if (typeof source.hidden === 'boolean') override.hidden = source.hidden
       if (typeof source.pinned === 'boolean') override.pinned = source.pinned
+      if (isAgentWorkMode(source.workMode)) override.workMode = source.workMode
       if (typeof source.avatar === 'string') override.avatar = source.avatar
       else if (source.avatar === null) override.avatar = null
       if (source.mascot && typeof source.mascot === 'object') {
@@ -209,6 +213,7 @@ function applyAgentOverrides(
     if (typeof override.greeting === 'string') next.greeting = override.greeting
     if (typeof override.hidden === 'boolean') next.hidden = override.hidden
     if (typeof override.pinned === 'boolean') next.pinned = override.pinned
+    if (override.workMode) next.workMode = override.workMode
     if (override.avatar === null) next.avatar = undefined
     else if (typeof override.avatar === 'string') next.avatar = override.avatar
     if (override.mascot) next.mascot = override.mascot
@@ -225,6 +230,7 @@ function rememberAgentOverride(id: string, patch: Partial<Agent>) {
   if (typeof patch.greeting === 'string') next.greeting = patch.greeting
   if (typeof patch.hidden === 'boolean') next.hidden = patch.hidden
   if (typeof patch.pinned === 'boolean') next.pinned = patch.pinned
+  if (patch.workMode) next.workMode = patch.workMode
   if ('avatar' in patch) {
     next.avatar = typeof patch.avatar === 'string' ? patch.avatar : null
   }
@@ -362,8 +368,9 @@ interface ChatTurn extends ChatRun {
   chatId: string
   threadKey: string
   replyId: string
-  /** Agent whose turn this is; local agents share the `agent` profile. */
+  /** Agent whose turn this is. */
   agentId?: string
+  reasoning?: AgentReasoning
   /** Agent profile used for status, when the turn belongs to an agent. */
   profile?: string
   /** Hermes profile that owns the session (chat projects may use `mac`). */
@@ -744,7 +751,7 @@ function sessionTitle(session: HermesSessionPreview): string {
   return 'Untitled chat'
 }
 
-const NON_AGENT_PROFILES = new Set(['default', 'mac'])
+const NON_AGENT_PROFILES = new Set(['default', 'mac', AGENT_TEMPLATE_NAME])
 const USER_SESSION_SOURCES = new Set([
   'desktop',
   'webapp',
@@ -1103,6 +1110,7 @@ export function Workbench() {
   const statusTimers = useRef<Record<string, number>>({})
   const gatewayRef = useRef<HermesGateway | null>(null)
   const runtimeRef = useRef<Map<string, string>>(new Map())
+  const reasoningRef = useRef(new Map<string, AgentReasoning>())
   const contextReads = useRef(new Map<string, symbol>())
   const unpublishedChatIds = useRef(new Set<string>())
   const rosterRequest = useRef(0)
@@ -1307,7 +1315,7 @@ export function Workbench() {
   const agentSessionModel = agentSessionId ? chatModelPicks[agentSessionId]?.id : undefined
   const model = live
     ? tab === 'agents'
-      ? agentSessionModel || agentSession?.model || liveModels?.model || 'hermes-agent'
+      ? agentSessionModel || agentSession?.model || profileModels[profileForAgent(activeAgent)]?.id || liveModels?.model || 'hermes-agent'
       : liveMeta[activeChat.id]?.model || liveModels?.model || 'hermes-agent'
     : chatModels[threadKey] ??
       (tab === 'agents' && activeAgent.local
@@ -1352,6 +1360,7 @@ export function Workbench() {
     return (session ? chatModelPicks[session] : undefined)
       ?? (info?.model ? { id: info.model, provider: info.provider || undefined } : undefined)
       ?? (live ? profileModels[profileForAgent(agent)] : undefined)
+      ?? agent.currentModel
       ?? (liveModels?.model ? { id: liveModels.model, provider: liveModels.provider } : undefined)
   }
 
@@ -2026,6 +2035,7 @@ export function Workbench() {
       setApprovals([])
       setLiveSessions({})
       runtimeRef.current.clear()
+      reasoningRef.current.clear()
       const activeTurns = [...turnsRef.current.values()]
       if (live && activeTurns.length) {
         for (const active of activeTurns) {
@@ -2557,6 +2567,7 @@ export function Workbench() {
       gateway.onServerRequest((request) => serverRequestHandlerRef.current(request))
       gatewayRef.current = gateway
       runtimeRef.current = new Map()
+      reasoningRef.current.clear()
       contextReads.current.clear()
       unpublishedChatIds.current.clear()
       historyLoadedRef.current = new Set()
@@ -3018,6 +3029,17 @@ export function Workbench() {
     rememberAgentOverride(id, patch)
   }
 
+  async function changeAgentWorkMode(id: string, workMode: AgentWorkMode) {
+    const agent = agents.find((item) => item.id === id)
+    if (!agent) return
+    if (live && endpoint) {
+      const profile = profileForAgent(agent)
+      if (agent.local && !profileModels[profile]) await provisionNamedAgent(endpoint, profile, agent.name, agent.role)
+      await setAgentProfileMode(ensureGateway(), profile, workMode)
+    }
+    updateAgent(id, { workMode })
+  }
+
   function toggleAgentHidden(id: string) {
     const target = agents.find((agent) => agent.id === id)
     if (!target) return
@@ -3109,6 +3131,8 @@ export function Workbench() {
     if (name === 'default') throw new Error('The default profile cannot be deleted.')
     await runScopedMemoryCommand(['delete-agent', name])
     await deleteHermesProfile(endpoint, name)
+    const localAgent = agents.find((agent) => agent.local && profileForAgent(agent) === name)
+    if (localAgent) deleteAgent(localAgent.id)
     if (name === 'mac') {
       setProjectProfiles((current) => {
         const next = { ...current }
@@ -3142,8 +3166,13 @@ export function Workbench() {
     await refreshRoster()
   }
 
-  function createAgent(input: CreateAgentInput) {
-    const id = `agent-${Date.now()}`
+  async function createAgent(input: CreateAgentInput) {
+    const id = input.id
+    if (DESKTOP && (!live || !endpoint)) throw new Error('Connect to Hermes before creating an agent.')
+    if (live && endpoint) {
+      await provisionDesktopAgent(endpoint, ensureGateway(), id, input.name, input.role, input.model, input.workMode)
+      setProfileModels((current) => ({ ...current, [id]: input.model }))
+    }
     const agent: Agent = {
       id,
       name: input.name,
@@ -3151,24 +3180,37 @@ export function Workbench() {
       tagline: 'A fresh agent, ready for a task.',
       greeting: 'A fresh agent, ready for a task.',
       local: true,
+      server: live,
+      profile: id,
+      workMode: input.workMode,
+      currentModel: input.model,
       initialStatus: 'idle',
       mascot: input.mascot,
     }
     setAgents((current) => {
-      const next = [...current, agent]
+      const next = [...current.filter((item) => item.id !== id), agent]
       writeLocalAgents(next)
       return next
     })
-    if (agent.role) rememberAgentOverride(id, { role: agent.role })
+    rememberAgentOverride(id, { role: agent.role, workMode: input.workMode })
     setAgentActivity((current) => ({ ...current, [id]: { status: 'idle' } }))
     setSelectedAgentId(id)
     setCreatingAgent(false)
     setTab('agents')
     setInspectorAgentId(id)
+    if (live && endpoint) void refreshRoster(endpoint)
   }
 
   function toggleProject(id: string) {
     setExpanded((current) => ({ ...current, [id]: !current[id] }))
+  }
+
+  async function pickAgentProfileModel(agent: Agent, choice: ChatModel) {
+    if (!endpoint || !live || !choice.provider) return
+    const profile = profileForAgent(agent)
+    if (agent.local) await provisionNamedAgent(endpoint, profile, agent.name, agent.role)
+    await saveProfileModel(endpoint, profile, choice.provider, choice.id)
+    setProfileModels((current) => ({ ...current, [profile]: choice }))
   }
 
   function openAttachment(item: ChatAttachment, items?: ChatAttachment[]) {
@@ -3411,6 +3453,7 @@ export function Workbench() {
         ? { id: switched.value, provider: choice.provider }
         : choice
       setChatModelPicks((current) => ({ ...current, [chatId]: applied }))
+      reasoningRef.current.delete(runtime)
       clearContext(chatId)
     } catch (error) {
       setChatActionError(`Couldn’t switch models. ${describeHermesError(error)}`)
@@ -3993,6 +4036,18 @@ export function Workbench() {
       checkTurn()
       const runtime = turn.runtime
       const sessionProfile = turn.sessionProfile || 'default'
+      if (turn.reasoning && reasoningRef.current.get(runtime) !== turn.reasoning) {
+        const applied = await gateway.request<{ value?: string }>('config.set', {
+          session_id: runtime,
+          profile: sessionProfile,
+          key: 'reasoning',
+          value: turn.reasoning,
+          scope: 'session',
+        }, 12_000)
+        if (applied.value !== turn.reasoning) throw new Error('Hermes did not confirm the reasoning setting.')
+        reasoningRef.current.set(runtime, turn.reasoning)
+        checkTurn()
+      }
       const references: string[] = []
       if (turn.files.length) {
         turn.stage = 'Uploading files'
@@ -4376,14 +4431,14 @@ export function Workbench() {
     }
     const agent = activeAgent
     const profileName = profileForAgent(agent)
+    const reasoning = agentReasoning(agent.workMode, text, agent.name, Boolean(replyTo || files.length))
     const gateway = ensureGateway()
     markPending(key, true)
     updateAgentStatus(agent.id, 'thinking')
     try {
-      // Only the built-in messenger profile needs the on-demand SOUL patch.
-      // Agents created on the server already have their instructions.
+      // Older local cards may not have a real profile until their first turn.
       if (profileName === AGENT_PROFILE_NAME) await ensureAgentProfile(endpoint)
-      else if (agent.local) await provisionNamedAgent(endpoint, profileName, agent.name, agent.role)
+      else if (agent.local && !profileModels[profileName]) await provisionNamedAgent(endpoint, profileName, agent.name, agent.role)
       if (gatewayRef.current !== gateway) return
       const created = await gateway.request<{
         session_id: string
@@ -4391,12 +4446,14 @@ export function Workbench() {
       }>('session.create', {
         source: 'desktop',
         ...(profileName !== 'default' ? { profile: profileName } : {}),
+        reasoning_effort: reasoning,
       })
       if (gatewayRef.current !== gateway) return
 
       const id = created.stored_session_id
       rememberAgentSession(id, agent.id)
       runtimeRef.current.set(id, created.session_id)
+      reasoningRef.current.set(created.session_id, reasoning)
       const nextProfiles = { ...sessionProfilesRef.current, [id]: profileName }
       sessionProfilesRef.current = nextProfiles
       setSessionProfiles(nextProfiles)
@@ -4409,6 +4466,7 @@ export function Workbench() {
       const turn = beginTurn(id, text, files, key, replyTo, true)
       turn.profile = profileName
       turn.agentId = agent.id
+      // The new runtime was created with the selected effort already.
       void sendLiveTurn(turn, text)
       markPending(key, false)
       void refreshRoster(endpoint)
@@ -4426,6 +4484,7 @@ export function Workbench() {
     if (live) {
       if (turnsRef.current.has(key) || pendingKeys[key]) return
       if (!text && !files.length) return
+      setChatActionError('')
       const agent = activeAgent
       const profileName = profileForAgent(agent)
       const sessionId = agentSessionIds[agent.id]
@@ -4435,6 +4494,7 @@ export function Workbench() {
         const turn = beginTurn(sessionId, text, files, key, replyTo, true)
         turn.profile = profileName
         turn.agentId = agent.id
+        turn.reasoning = agentReasoning(agent.workMode, text, agent.name, Boolean(replyTo || files.length))
         void sendLiveTurn(turn, text)
         return
       }
@@ -4593,6 +4653,7 @@ export function Workbench() {
     gatewayRef.current?.close()
     gatewayRef.current = null
     runtimeRef.current.clear()
+    reasoningRef.current.clear()
     contextReads.current.clear()
     unpublishedChatIds.current.clear()
     historyLoadedRef.current.clear()
@@ -4992,6 +5053,8 @@ export function Workbench() {
                 onApprovalRespond={respondApproval}
                 loadingHistory={loadingHistory}
                 busyElsewhere={false}
+                actionError={chatActionError}
+                onDismissError={() => setChatActionError('')}
                 reactions={messageReactions}
                 onReactMessage={toggleMessageReaction}
                 model={model}
@@ -5015,6 +5078,11 @@ export function Workbench() {
                     })
                     return
                   }
+                  if (live && group?.providerId) {
+                    void pickAgentProfileModel(activeAgent, { id, provider: group.providerId, label: id })
+                      .catch((reason) => setChatActionError(describeHermesError(reason)))
+                    return
+                  }
                   setChatModels((current) => ({ ...current, [threadKey]: id }))
                 }}
                 onSend={(text, replyTo, files) => sendAgent(text, replyTo, files)}
@@ -5029,6 +5097,7 @@ export function Workbench() {
                 key={inspectedAgent.id}
                 agent={inspectedAgent}
                 onUpdate={updateAgent}
+                onWorkModeChange={changeAgentWorkMode}
                 onClose={closeInspector}
                 onOpenSettings={() => {
                   if (inspectorTimer.current) {
@@ -5181,6 +5250,9 @@ export function Workbench() {
         <AgentCreateDialog
           onClose={() => setCreatingAgent(false)}
           onCreate={createAgent}
+          modelGroups={modelGroups}
+          defaultModel={liveModels?.model ? { id: liveModels.model, provider: liveModels.provider } : undefined}
+          onRefreshModels={live ? () => void refreshModelCatalog() : undefined}
         />
       ) : null}
 

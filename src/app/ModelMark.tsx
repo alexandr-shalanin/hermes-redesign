@@ -8,6 +8,8 @@ import grok from '@lobehub/icons-static-svg/icons/grok.svg'
 import meta from '@lobehub/icons-static-svg/icons/meta-color.svg'
 import kimi from '@lobehub/icons-static-svg/icons/kimi-color.svg'
 import zhipu from '@lobehub/icons-static-svg/icons/zhipu-color.svg'
+import opencode from '@lobehub/icons-static-svg/icons/opencode.svg'
+import minimax from '@lobehub/icons-static-svg/icons/minimax-color.svg'
 import type { ChatModel } from './data'
 
 const brands = [
@@ -16,11 +18,12 @@ const brands = [
   [/qwen|alibaba/i, qwen, 'Qwen'], [/mistral|codestral/i, mistral, 'Mistral'],
   [/grok|xai/i, grok, 'xAI'], [/llama|meta-llama/i, meta, 'Meta'],
   [/kimi|moonshot/i, kimi, 'Moonshot'], [/glm|zhipu/i, zhipu, 'Zhipu'],
+  [/minimax/i, minimax, 'MiniMax'], [/opencode/i, opencode, 'OpenCode'],
 ] as const
 
 export function ModelMark({ model }: { model?: ChatModel }) {
   if (!model) return null
-  const brand = brands.find(([pattern]) => pattern.test(model.id))
+  const brand = brands.find(([pattern]) => pattern.test(model.id.split('/').at(-1) ?? model.id))
     ?? brands.find(([pattern]) => pattern.test(model.provider || ''))
   if (!brand) return null
   const [, src, name] = brand

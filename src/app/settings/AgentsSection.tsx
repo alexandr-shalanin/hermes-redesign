@@ -6,6 +6,7 @@ import { MonoTag, StatusDot } from '../../ui/Badge'
 import { fetchModelOptions } from '../../lib/hermes'
 import type { HermesEndpoint, HermesModelOptions } from '../../lib/hermes'
 import { displayModelName } from '../../lib/models'
+import { AGENT_TEMPLATE_NAME } from '../../lib/agentProfile'
 import {
   fetchProfiles,
   fetchSoul,
@@ -42,7 +43,7 @@ export function AgentsSection({ endpoint, onAgentsChanged, onDeleteProfile, onCl
   )
   const [expanded, setExpanded] = useState<string | null>(initialProfile ?? null)
 
-  const list = [...(profiles.data?.profiles ?? [])].sort((a, b) => {
+  const list = (profiles.data?.profiles ?? []).filter((profile) => profile.name !== AGENT_TEMPLATE_NAME).sort((a, b) => {
     if (a.is_default !== b.is_default) return a.is_default ? -1 : 1
     return a.name.localeCompare(b.name)
   })
