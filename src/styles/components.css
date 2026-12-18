@@ -1684,6 +1684,14 @@ textarea.field {
   margin: 0;
 }
 
+.modal-error {
+  display: block;
+  margin-top: 8px;
+  color: var(--danger);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+
 .modal-foot {
   display: flex;
   justify-content: flex-end;

@@ -1908,6 +1908,101 @@ textarea.settings-yaml {
   outline-offset: 1px;
 }
 
+.agent-hidden-section {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  animation: agent-hidden-section-in 180ms var(--ease) both;
+}
+
+@keyframes agent-hidden-section-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.hidden-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: var(--weight-label);
+  line-height: 1rem;
+  text-align: left;
+  transition:
+    background-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+
+.hidden-toggle:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.hidden-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.hidden-chevron {
+  flex: none;
+}
+
+.hidden-toggle:not(.is-open) .hidden-chevron {
+  transform: rotate(-90deg);
+}
+
+.hidden-count {
+  min-width: 20px;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  text-align: center;
+}
+
+.agent-hidden-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 220ms var(--ease),
+    opacity 180ms var(--ease);
+}
+
+.agent-hidden-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.agent-hidden-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.agent-list.agent-hidden-list {
+  padding-top: 2px;
+}
+
+.agent-hidden-collapse:not(.is-open) .agent-hidden-list {
+  pointer-events: none;
+}
+
 .agent-list {
   display: flex;
   flex-direction: column;
@@ -2004,8 +2099,13 @@ body.is-agent-dragging * {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-list > li.is-reorderable {
+  .agent-list > li.is-reorderable,
+  .agent-hidden-collapse {
     transition: none;
+  }
+
+  .agent-hidden-section {
+    animation: none;
   }
 }
 

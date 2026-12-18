@@ -101,6 +101,7 @@ const AGENT_OVERRIDES_KEY = 'hermes-agent-overrides'
 const LOCAL_AGENTS_KEY = 'hermes-local-agents'
 const AGENT_SESSION_OWNERS_KEY = 'hermes-agent-session-owners'
 const AGENT_ORDER_KEY = 'hermes-agent-order'
+const AGENT_CONTEXT_KEY = 'hermes-agent-contexts'
 const LAST_TAB_KEY = 'hermes-last-tab'
 const CHAT_DRAFTS_KEY = 'hermes-chat-drafts'
 const UNREAD_AGENTS_KEY = 'hermes-unread-agents'
@@ -1019,6 +1020,8 @@ export function Workbench() {
   const [inspectorAgentId, setInspectorAgentId] = useState<string | null>(null)
   const [inspectorClosing, setInspectorClosing] = useState(false)
   const [deleteAgentTarget, setDeleteAgentTarget] = useState<Agent | null>(null)
+  const [deletingAgent, setDeletingAgent] = useState(false)
+  const [deleteAgentError, setDeleteAgentError] = useState('')
   const [pendingKeys, setPendingKeys] = useState<Record<string, boolean>>({})
   const [agentActivity, setAgentActivity] = useState(initialAgentActivity)
   const [chatModels, setChatModels] = useState<Record<string, string>>({})
@@ -3014,25 +3017,113 @@ export function Workbench() {
     }
   }
 
-  function deleteAgent(id: string) {
-    const remaining = agents.filter((agent) => agent.id !== id)
-    if (remaining.length === 0) {
-      setDeleteAgentTarget(null)
-      return
+  function collectAgentSessionIds(profile: string, agentId?: string): Set<string> {
+    const ids = new Set<string>()
+    if (agentId) {
+      const active = agentSessionIds[agentId]
+      if (active) ids.add(active)
+      for (const [sessionId, ownerId] of Object.entries(agentSessionOwnersRef.current)) {
+        if (ownerId === agentId) ids.add(sessionId)
+      }
+    }
+    for (const [sessionId, sessionProfile] of Object.entries(sessionProfilesRef.current)) {
+      if (sessionProfile === profile) ids.add(sessionId)
+    }
+    for (const [sessionId, meta] of Object.entries(agentMeta)) {
+      if ((meta.profile_name || meta.profile) === profile) ids.add(sessionId)
+    }
+    return ids
+  }
+
+  function forgetAgentContexts(source: HermesEndpoint, agentId: string) {
+    try {
+      const key = `${AGENT_CONTEXT_KEY}:${source.url}`
+      const parsed = JSON.parse(localStorage.getItem(key) ?? 'null') as unknown
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return
+      if (!(agentId in (parsed as Record<string, unknown>))) return
+      const next = { ...(parsed as Record<string, unknown>) }
+      delete next[agentId]
+      localStorage.setItem(key, JSON.stringify(next))
+    } catch {
+      /* storage may be unavailable */
+    }
+  }
+
+  async function deleteServerProfile(
+    profile: string,
+    options: { agentId?: string; removeSessions?: boolean } = {},
+  ) {
+    if (!endpoint) throw new Error('Connect to the gateway first.')
+    if (!profile || profile === 'default') throw new Error('The default profile cannot be deleted.')
+    const { agentId, removeSessions = true } = options
+    if (agentId) {
+      const key = `agent:${agentId}`
+      if (turnsRef.current.has(key) || pendingKeys[key]) {
+        throw new Error('Wait for the current reply to finish before deleting this agent.')
+      }
+    }
+    const { profiles } = await fetchProfiles(endpoint)
+    if (!profiles.some((item) => item.name === profile)) return false
+
+    if (removeSessions) {
+      const sessionIds = collectAgentSessionIds(profile, agentId)
+      const listed = await fetchSessions(endpoint, 100, profile).catch(() => ({ sessions: [] }))
+      for (const session of listed.sessions ?? []) sessionIds.add(session.id)
+      const gateway = ensureGateway()
+      const profileParams = profile !== 'default' ? { profile } : {}
+      for (const sessionId of sessionIds) {
+        const runtime = runtimeRef.current.get(sessionId)
+        if (runtime) {
+          await gateway
+            .request('session.close', { session_id: runtime, ...profileParams }, 12_000)
+            .catch(() => undefined)
+          runtimeRef.current.delete(sessionId)
+        }
+        await gateway
+          .request('session.delete', { session_id: sessionId, ...profileParams }, 15_000)
+          .catch(() => undefined)
+      }
     }
 
-    const nextAgents = remaining.some((agent) => !agent.hidden)
+    // Remove agent-scoped memory while the profile directory still exists.
+    // Gateways running the pre-fix plugin raise "no such table: entries" for a
+    // fresh profile that never had a scoped-memory database; keep deleting.
+    try {
+      await runScopedMemoryCommand(['delete-agent', profile])
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      if (!/no such table:\s*entries/i.test(detail)) throw error
+    }
+    const result = await deleteHermesProfile(endpoint, profile)
+    if (result?.ok === false) {
+      throw new Error(`The server did not delete the “${profile}” profile.`)
+    }
+    const after = await fetchProfiles(endpoint)
+    if (after.profiles.some((item) => item.name === profile)) {
+      throw new Error(`The server kept the “${profile}” profile after deletion.`)
+    }
+    return true
+  }
+
+  function removeAgentLocally(agent: Agent) {
+    const id = agent.id
+    const profile = profileForAgent(agent)
+    const removedSessions = collectAgentSessionIds(profile, id)
+    const key = `agent:${id}`
+    const remaining = agents.filter((item) => item.id !== id)
+    const nextAgents = remaining.some((item) => !item.hidden)
       ? remaining
-      : remaining.map((agent) => ({ ...agent, hidden: false }))
+      : remaining.map((item) => ({ ...item, hidden: false }))
 
     setAgents(nextAgents)
     forgetAgentOverride(id)
     writeLocalAgents(nextAgents)
     writeAgentOrder(readAgentOrder().filter((agentId) => agentId !== id))
+
     const owners = { ...agentSessionOwnersRef.current }
     let ownersChanged = false
     for (const [sessionId, ownerId] of Object.entries(owners)) {
-      if (ownerId === id) {
+      if (ownerId === id || removedSessions.has(sessionId)) {
         delete owners[sessionId]
         ownersChanged = true
       }
@@ -3041,13 +3132,95 @@ export function Workbench() {
       agentSessionOwnersRef.current = owners
       writeAgentSessionOwners(owners)
     }
+
+    const nextSessionProfiles = { ...sessionProfilesRef.current }
+    let profilesChanged = false
+    for (const [sessionId, sessionProfile] of Object.entries(nextSessionProfiles)) {
+      if (sessionProfile === profile || removedSessions.has(sessionId)) {
+        delete nextSessionProfiles[sessionId]
+        profilesChanged = true
+      }
+    }
+    if (profilesChanged) {
+      sessionProfilesRef.current = nextSessionProfiles
+      setSessionProfiles(nextSessionProfiles)
+      writeStringMap(SESSION_PROFILES_KEY, nextSessionProfiles)
+    }
+
+    for (const sessionId of removedSessions) {
+      runtimeRef.current.delete(sessionId)
+      historyLoadedRef.current.delete(`${key}:${sessionId}`)
+      clearContext(sessionId)
+    }
+    historyLoadedRef.current.delete(key)
+    if (endpoint) forgetAgentContexts(endpoint, id)
+
+    const summaries = readCallSummaries()
+    let summariesChanged = false
+    for (const summaryKey of [key, ...removedSessions]) {
+      if (summaryKey in summaries) {
+        delete summaries[summaryKey]
+        summariesChanged = true
+      }
+    }
+    if (summariesChanged) writeCallSummaries(summaries)
+
+    const dropSessionKeys = <T,>(current: Record<string, T>) => {
+      let changed = key in current
+      const next = { ...current }
+      if (key in next) delete next[key]
+      for (const sessionId of removedSessions) {
+        if (sessionId in next) {
+          delete next[sessionId]
+          changed = true
+        }
+      }
+      return changed ? next : current
+    }
+
+    setAgentMeta(dropSessionKeys)
+    setChatModelPicks(dropSessionKeys)
+    setWorkspaceFiles(dropSessionKeys)
+    setWorkspacePreviews(dropSessionKeys)
+    setChatDrafts((current) => {
+      if (!(key in current)) return current
+      const next = { ...current }
+      delete next[key]
+      return next
+    })
+    setChatFiles((current) => {
+      if (!(key in current)) return current
+      const next = { ...current }
+      delete next[key]
+      return next
+    })
+    setPendingKeys((current) => {
+      if (!(key in current)) return current
+      const next = { ...current }
+      delete next[key]
+      return next
+    })
+    setChatTurns((current) => {
+      if (!(key in current)) return current
+      const next = { ...current }
+      delete next[key]
+      return next
+    })
+    setProfileModels((current) => {
+      if (!(profile in current)) return current
+      const next = { ...current }
+      delete next[profile]
+      return next
+    })
     setAgentSessionIds((current) => {
       if (!(id in current)) return current
       const next = { ...current }
       delete next[id]
       return next
     })
+    setAgentSessionId((current) => current && removedSessions.has(current) ? null : current)
     setAgentActivity((current) => {
+      if (!(id in current)) return current
       const next = { ...current }
       delete next[id]
       return next
@@ -3059,23 +3232,46 @@ export function Workbench() {
       return next
     })
     setThreads((current) => {
+      if (!(key in current)) return current
       const next = { ...current }
-      delete next[`agent:${id}`]
+      delete next[key]
       return next
     })
     if (selectedAgentId === id) {
-      const next = nextAgents.find((agent) => !agent.hidden) ?? nextAgents[0]
-      setSelectedAgentId(next.id)
+      const next = nextAgents.find((item) => !item.hidden) ?? nextAgents[0]
+      if (next) setSelectedAgentId(next.id)
     }
     if (inspectorAgentId === id) setInspectorAgentId(null)
-    setDeleteAgentTarget(null)
+  }
+
+  async function deleteAgent(agent: Agent) {
+    if (deletingAgent) return
+    if (agent.id === 'hermes') {
+      setDeleteAgentError('Hermes is the built-in agent and cannot be deleted.')
+      return
+    }
+    setDeletingAgent(true)
+    setDeleteAgentError('')
+    try {
+      if (live && endpoint) {
+        await deleteServerProfile(profileForAgent(agent), { agentId: agent.id })
+      }
+      removeAgentLocally(agent)
+      setDeleteAgentTarget(null)
+      if (live && endpoint) void refreshRoster(endpoint)
+    } catch (reason) {
+      setDeleteAgentError(describeHermesError(reason))
+    } finally {
+      setDeletingAgent(false)
+    }
   }
 
   async function removeProfile(name: string) {
     if (!endpoint) throw new Error('Connect to the gateway first.')
     if (name === 'default') throw new Error('The default profile cannot be deleted.')
-    await runScopedMemoryCommand(['delete-agent', name])
-    await deleteHermesProfile(endpoint, name)
+    const linked = agents.filter((agent) => agent.id !== 'hermes' && profileForAgent(agent) === name)
+    await deleteServerProfile(name, { removeSessions: name !== 'mac' })
+    for (const agent of linked) removeAgentLocally(agent)
     if (name === 'mac') {
       setProjectProfiles((current) => {
         const next = { ...current }
@@ -4675,7 +4871,11 @@ export function Workbench() {
           onEditAgent={editAgentFromSidebar}
           onTogglePinned={agent => updateAgent(agent.id, { pinned: !agent.pinned })}
           onToggleHidden={toggleAgentHidden}
-          onRequestDeleteAgent={setDeleteAgentTarget}
+          onRequestDeleteAgent={(agent) => {
+            if (deletingAgent) return
+            setDeleteAgentError('')
+            setDeleteAgentTarget(agent)
+          }}
           onCreateAgent={() => setCreatingAgent(true)}
         />
       ) : null}
@@ -4977,11 +5177,20 @@ export function Workbench() {
         <ConfirmDialog
           title="Delete this agent?"
           confirmLabel="Delete"
-          onConfirm={() => deleteAgent(deleteAgentTarget.id)}
-          onCancel={() => setDeleteAgentTarget(null)}
+          confirmLoading={deletingAgent}
+          onConfirm={() => void deleteAgent(deleteAgentTarget)}
+          onCancel={() => {
+            if (deletingAgent) return
+            setDeleteAgentError('')
+            setDeleteAgentTarget(null)
+          }}
         >
-          “{deleteAgentTarget.name}” and this preview's local conversation will
-          be removed. Hide the agent instead to keep it around.
+          {live && endpoint
+            ? `“${deleteAgentTarget.name}” will be permanently deleted together with its Hermes profile, conversations, scoped memory and local data. This cannot be undone.`
+            : `“${deleteAgentTarget.name}” will be removed from this device. This cannot be undone.`}
+          {deleteAgentError ? (
+            <span className="modal-error" role="alert">{deleteAgentError}</span>
+          ) : null}
         </ConfirmDialog>
       ) : null}
     </div>

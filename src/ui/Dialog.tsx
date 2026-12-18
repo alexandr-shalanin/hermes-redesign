@@ -5,11 +5,13 @@ import { Button } from './Button'
 interface ConfirmDialogProps {
   title: string
   children: ReactNode
-  confirmLabel: string
-  confirmVariant?: 'danger' | 'primary'
-  cancelLabel?: string
-  onConfirm: () => void
-  onCancel: () => void
+          confirmLabel: string
+          confirmVariant?: 'danger' | 'primary'
+          cancelLabel?: string
+          confirmLoading?: boolean
+          confirmDisabled?: boolean
+          onConfirm: () => void
+          onCancel: () => void
 }
 
 export function ConfirmDialog({
@@ -18,22 +20,24 @@ export function ConfirmDialog({
   confirmLabel,
   confirmVariant = 'danger',
   cancelLabel = 'Cancel',
+  confirmLoading = false,
+  confirmDisabled = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onCancel()
+      if (event.key === 'Escape' && !confirmLoading) onCancel()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onCancel])
+  }, [confirmLoading, onCancel])
 
   return (
     <div
       className="modal-scrim"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onCancel()
+        if (!confirmLoading && event.target === event.currentTarget) onCancel()
       }}
     >
       <div
@@ -51,10 +55,16 @@ export function ConfirmDialog({
           <p className="t-body-2">{children}</p>
         </div>
         <div className="modal-foot">
-          <Button size="sm" variant="ghost" autoFocus onClick={onCancel}>
+          <Button size="sm" variant="ghost" autoFocus disabled={confirmLoading} onClick={onCancel}>
             {cancelLabel}
           </Button>
-          <Button size="sm" variant={confirmVariant} onClick={onConfirm}>
+          <Button
+            size="sm"
+            variant={confirmVariant}
+            loading={confirmLoading}
+            disabled={confirmDisabled}
+            onClick={onConfirm}
+          >
             {confirmLabel}
           </Button>
         </div>
