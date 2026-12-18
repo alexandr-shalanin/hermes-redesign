@@ -78,6 +78,12 @@ Open a project with an absolute path on the OpenCode machine. OpenCode owns
 the work sessions, reads and edits files, runs commands and sends requests
 for approval. Existing Hermes chats remain stored on the Hermes Gateway.
 
+## Server vault
+
+The [Desktop vault plugin and setup guide](integrations/desktop-vault/README.md)
+cover private in-chat login and one-time code forms for the Hermes browser.
+Install the plugin on the server as well as updating Desktop.
+
 ## Connect Hermes
 
 Hermes Desktop speaks to the **desktop / webapp backend** started by

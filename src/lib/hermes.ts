@@ -789,6 +789,18 @@ export class HermesGateway {
     return this.sendOnSocket<T>(socket, method, params, timeoutMs)
   }
 
+  /** Bind a private response to this connection, including requests replayed by session.resume. */
+  vaultResponder(id: string) {
+    const socket = this.socket
+    this.openServerRequests.add(id)
+    return (value: string): boolean => {
+      if (!socket || this.socket !== socket || !this.openServerRequests.has(id)) return false
+      if (!isLoopback(this.endpoint.url) && !/^https:\/\//i.test(normalizeUrl(this.endpoint.url))) return false
+      try { return this.respondServerRequest(id, { value }) }
+      catch { return false }
+    }
+  }
+
   /** Answer a gateway-initiated request over the socket it arrived on. */
   respondServerRequest(id: string, result: Record<string, unknown>): boolean {
     const socket = this.socket

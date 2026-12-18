@@ -8,6 +8,7 @@
     "connect": "bash scripts/hermes-connect.sh",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "test:vault": "node --import tsx --test scripts/serverVault.test.tsx",
     "test:attachments": "node --import tsx --test scripts/attachments.test.ts",
     "test:opencode": "node --import tsx --test scripts/openCode.test.ts",
     "test:memory": "python3 scripts/test_memory_isolation.py",

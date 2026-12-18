@@ -1,3 +1,5 @@
+import { VaultCard } from './VaultCard'
+import type { VaultPrompt } from '../lib/serverVault'
 import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { ChevronRight, CircleAlert, X } from 'lucide-react'
@@ -56,6 +58,7 @@ interface ChatViewProps {
   pending: boolean
   liveSegments?: MessageSegment[]
   liveMessageId?: string
+  vaultPrompt?: VaultPrompt
   approvals?: ApprovalRequest[]
   onApprovalRespond?: (request: ApprovalRequest, choice: ApprovalChoice, reason?: string) => Promise<void>
   loadingHistory?: boolean
@@ -85,6 +88,7 @@ export function ChatView({
   pending,
   liveSegments,
   liveMessageId,
+  vaultPrompt,
   approvals = [],
   onApprovalRespond,
   loadingHistory = false,
@@ -141,7 +145,7 @@ export function ChatView({
   useEffect(() => {
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [messages.length, pending, liveProgress, liveSegments?.length, approvals.length])
+  }, [messages.length, pending, liveProgress, liveSegments?.length, approvals.length, vaultPrompt?.id])
 
   // Opening the agent inspector narrows the chat and reflows the text. Keep
   // the viewport anchored to the bottom while the reader is already there.
@@ -355,6 +359,7 @@ export function ChatView({
             )
           ) : null}
 
+          {vaultPrompt && <VaultCard key={vaultPrompt.id} prompt={vaultPrompt} />}
           <ApprovalStack
             requests={approvals}
             onRespond={(request, choice, reason) =>

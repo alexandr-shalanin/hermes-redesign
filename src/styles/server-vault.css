@@ -1,0 +1,44 @@
+.server-vault {
+  box-sizing: border-box;
+  width: min(100%, 410px);
+  align-self: flex-start;
+  display: grid;
+  gap: 14px;
+  margin-block: 12px;
+  padding: 18px;
+  color: var(--text-1);
+  background: var(--bubble-assistant);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xl) var(--r-xl) var(--r-xl) var(--r-xs);
+  font: var(--weight-text) 14px/1.45 var(--font-ui);
+}
+.server-vault header, .server-vault footer { display: flex; gap: 10px; align-items: center; }
+.server-vault header span {
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  height: 42px;
+  background: color-mix(in srgb, var(--success) 12%, var(--surface-1));
+  border-radius: 50%;
+  color: var(--success);
+}
+.server-vault strong { display: block; font-size: 16px; overflow-wrap: anywhere; }
+.server-vault p { margin: 0; color: var(--text-2); }
+.server-vault small { color: var(--text-3); font-size: 12px; }
+.server-vault label { display: grid; gap: 5px; font-size: 13px; }
+.server-vault input {
+  min-width: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  padding: 9px 11px;
+  color: var(--text-1);
+  background: var(--surface-1);
+  font-size: 15px;
+}
+.server-vault input:focus { outline: 2px solid var(--focus-ring); }
+.server-vault footer { justify-content: flex-end; flex-wrap: wrap; }
+.server-vault button { padding: 8px 13px; border-radius: var(--r-full); color: var(--text-2); cursor: pointer; }
+.server-vault button:hover { background: var(--surface-2); }
+.server-vault button[type=submit] { background: var(--inverse-bg); color: var(--inverse-text); }
+.server-vault button[type=submit]:hover { opacity: .88; }
+.server-vault [role=alert] { color: var(--danger); }

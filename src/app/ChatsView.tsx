@@ -1,3 +1,5 @@
+import { VaultCard } from './VaultCard'
+import type { VaultPrompt } from '../lib/serverVault'
 import { CommandIntro, previousRequest } from './CommandIntro'
 import { CustomThemeContext } from '../lib/customThemes'
 import { useContext, Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -366,6 +368,7 @@ interface ChatsViewProps {
   context?: ContextUsage
   messages: ChatMessage[]
   run?: ChatRun & { replyId: string; segments: MessageSegment[] }
+  vaultPrompt?: VaultPrompt
   approvals?: ApprovalRequest[]
   onApprovalRespond?: (request: ApprovalRequest, choice: ApprovalChoice, reason?: string) => Promise<void>
   busyElsewhere: boolean
@@ -412,6 +415,7 @@ export function ChatsView({
   chats,
   messages,
   run,
+  vaultPrompt,
   approvals = [],
   onApprovalRespond,
   busyElsewhere,
@@ -481,7 +485,7 @@ export function ChatsView({
   useLayoutEffect(() => {
     const viewport = scrollRef.current
     if (viewport && followLatest.current) viewport.scrollTop = viewport.scrollHeight
-  }, [messages, run?.startedAt, approvals.length])
+  }, [messages, run?.startedAt, approvals.length, vaultPrompt?.id])
 
   function jumpToLatest() {
     followLatest.current = true
@@ -586,6 +590,7 @@ export function ChatsView({
               </div>
             ) : null}
 
+            {vaultPrompt && <VaultCard key={vaultPrompt.id} prompt={vaultPrompt} />}
             <ApprovalStack
               requests={approvals}
               onRespond={(request, choice, reason) =>

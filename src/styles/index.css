@@ -5,6 +5,7 @@
 @import "./app.css";
 @import "./app-navigation.css";
 @import "./chats.css";
+@import "./server-vault.css";
 @import "./voice-call.css";
 @import "./sidebar-resize.css";
 @import "./workspace.css";
