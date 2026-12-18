@@ -1,3 +1,5 @@
+import { parseVaultRequest, secureVaultEndpoint } from '../lib/serverVault'
+import type { VaultPrompt } from '../lib/serverVault'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Plus } from 'lucide-react'
@@ -813,6 +815,7 @@ export function Workbench() {
   const resettingAgentSessions = useRef(new Set<string>())
   const [liveModels, setLiveModels] = useState<HermesModelOptions | null>(null)
   const [chatTurns, setChatTurns] = useState<Record<string, ChatTurn>>({})
+  const [vaultPrompts, setVaultPrompts] = useState<VaultPrompt[]>([])
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([])
   const [liveSessions, setLiveSessions] = useState<Record<string, LiveSessionInfo>>({})
   const [callOpen, setCallOpen] = useState(false)
@@ -1242,6 +1245,7 @@ export function Workbench() {
       const kept = restoreDraft ? thread.filter((message) => message.id !== turn.userMessage.id) : thread
       return { ...current, [key]: [...kept, ...replies] }
     })
+    setVaultPrompts(current => current.filter(prompt => prompt.threadKey !== key))
     setApprovals((current) => {
       const next = current.filter(
         (item) => !(item.threadKey === key && item.kind === 'command'),
@@ -1521,6 +1525,38 @@ export function Workbench() {
     markApprovalPending(runtime)
   }
 
+  function receiveVaultPrompt(request: HermesServerRequest, restoredThread?: string) {
+    const gateway = gatewayRef.current
+    if (!gateway) return
+    const runtime = request.params.session_id
+    const owner = typeof runtime === 'string' && runtime
+      ? restoredThread ?? threadLocationForRuntime(runtime)?.threadKey : undefined
+    const prompt = parseVaultRequest(request)
+    const target = endpoint?.url === PROXY_URL ? PROXY_TARGET : endpoint?.url
+    if (!prompt || !owner || typeof runtime !== 'string' || !target ||
+        !secureVaultEndpoint(target) || !secureVaultEndpoint(endpoint?.url ?? '')) {
+      gateway.rejectServerRequest(request.id, -32602, 'Vault requires a trusted chat and HTTPS or loopback.')
+      return
+    }
+    const id = request.id
+    const reply = gateway.vaultResponder(id)
+    const respond = (value: string) => {
+      if (gatewayRef.current !== gateway || !reply(value)) return false
+      setVaultPrompts(current => current.filter(item => item.id !== id))
+      const turn = turnsRef.current.get(owner)
+      if (turn?.runtime === runtime && turn.stage === 'Waiting for approval') {
+        turn.stage = 'Using tool'
+        const agentId = agentIdForTurn(turn)
+        if (agentId) updateAgentStatus(agentId, 'working')
+        publishTurn(turn)
+      }
+      return true
+    }
+    setVaultPrompts(current => current.some(item => item.id === id)
+      ? current : [...current, { ...prompt, id, threadKey: owner, respond }])
+    markApprovalPending(runtime)
+  }
+
   function restoreApprovalsFromResume(
     snapshot: {
       session_id: string
@@ -1535,6 +1571,13 @@ export function Workbench() {
       if (!entry || typeof entry !== 'object') continue
       const request = entry as { id?: unknown; method?: unknown; params?: unknown }
       if (typeof request.id !== 'string' || typeof request.method !== 'string') continue
+      if (request.method.startsWith('vault.')) {
+        const params = request.params as Record<string, unknown> | undefined
+        if (params?.session_id && params.session_id !== snapshot.session_id) continue
+        receiveVaultPrompt({ id: request.id, method: request.method,
+          params: { ...params, session_id: snapshot.session_id } }, threadKey)
+        continue
+      }
       if (request.method !== 'approval') {
         gatewayRef.current?.rejectServerRequest(
           request.id,
@@ -1559,6 +1602,7 @@ export function Workbench() {
 
   function handleGatewayServerRequest(request: HermesServerRequest) {
     const gateway = gatewayRef.current
+    if (request.method.startsWith('vault.')) return receiveVaultPrompt(request)
     if (request.method !== 'approval') {
       gateway?.rejectServerRequest(
         request.id,
@@ -1581,7 +1625,8 @@ export function Workbench() {
     addApprovalFromPayload(payload, runtime, location, request.id)
   }
 
-  function clearApprovalByServerRequestId(id: string) {
+  function clearServerRequest(id: string) {
+    setVaultPrompts(current => current.filter(item => item.id !== id))
     setApprovals((current) => {
       if (!current.some((item) => item.serverRequestId === id)) return current
       return current.filter((item) => item.serverRequestId !== id)
@@ -1691,6 +1736,7 @@ export function Workbench() {
     const turnAgentId = agentIdForTurn(turn)
 
     if (type === 'gateway.closed') {
+      setVaultPrompts([])
       setApprovals([])
       setLiveSessions({})
       runtimeRef.current.clear()
@@ -1718,7 +1764,7 @@ export function Workbench() {
 
     if (type === 'request.cancel') {
       const id = typeof payload.id === 'string' ? payload.id : ''
-      if (id) clearApprovalByServerRequestId(id)
+      if (id) clearServerRequest(id)
       return
     }
 
@@ -1834,7 +1880,9 @@ export function Workbench() {
     if (!gatewayRef.current) {
       const gateway = new HermesGateway(endpoint)
       gateway.onEvent((params) => eventHandlerRef.current(params))
-      gateway.onServerRequest((request) => serverRequestHandlerRef.current(request))
+      gateway.onServerRequest((request) => {
+        if (gatewayRef.current === gateway) serverRequestHandlerRef.current(request)
+      })
       gatewayRef.current = gateway
     }
     return gatewayRef.current
@@ -2091,11 +2139,14 @@ export function Workbench() {
       gatewayRef.current?.close()
       const gateway = new HermesGateway(next)
       gateway.onEvent((params) => eventHandlerRef.current(params))
-      gateway.onServerRequest((request) => serverRequestHandlerRef.current(request))
+      gateway.onServerRequest((request) => {
+        if (gatewayRef.current === gateway) serverRequestHandlerRef.current(request)
+      })
       gatewayRef.current = gateway
       runtimeRef.current = new Map()
       reasoningRef.current.clear()
       historyLoadedRef.current = new Set()
+      setVaultPrompts([])
       setApprovals([])
       setLiveSessions({})
       for (const active of turnsRef.current.values()) {
@@ -3665,6 +3716,7 @@ export function Workbench() {
     }
     turnsRef.current.clear()
     setChatTurns({})
+    setVaultPrompts([])
     setApprovals([])
     setLiveSessions({})
     setHistoryLoading({})
@@ -3697,6 +3749,7 @@ export function Workbench() {
   }
 
   const activeAgentTurn = tab === 'agents' ? chatTurns[threadKey] : undefined
+  const vaultPrompt = vaultPrompts.find(prompt => prompt.threadKey === threadKey)
   const activeApprovals = approvals.filter((item) => item.threadKey === threadKey)
   const localAgentTurnIds = new Set(
     Object.keys(chatTurns)
@@ -3854,6 +3907,7 @@ export function Workbench() {
                 pending={Boolean(activeAgentTurn) || Boolean(pendingKeys[threadKey])}
                 liveSegments={activeAgentTurn?.segments}
                 liveMessageId={activeAgentTurn?.userMessage.id}
+                vaultPrompt={vaultPrompt}
                 approvals={activeApprovals}
                 onApprovalRespond={respondApproval}
                 loadingHistory={loadingHistory}
