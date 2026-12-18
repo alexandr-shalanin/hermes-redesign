@@ -32,8 +32,6 @@ import { ServerSection } from './settings/ServerSection'
 import { AdvancedSection } from './settings/AdvancedSection'
 import { AppearanceSection } from './settings/AppearanceSection'
 import { SettingsRow } from './settings/SettingsParts'
-import { OpenCodeConnectionPanel } from './OpenCodePanels'
-import type { OpenCodeEndpoint } from '../lib/openCode'
 import type { IconComponent } from '../ui/types'
 
 export type ConnectionState =
@@ -77,8 +75,6 @@ interface SettingsViewProps {
   onDeleteProfile: (name: string) => Promise<void>
   onProfileModelChanged?: (change: AgentProfileModelChange) => void | Promise<void>
   onClearAgentContext: (name: string) => Promise<string>
-  openCodeEndpoint: OpenCodeEndpoint
-  onSaveOpenCode: (endpoint: OpenCodeEndpoint) => Promise<void>
   initialAgentProfile?: string
 }
 
@@ -143,8 +139,6 @@ export function SettingsView({
   onDeleteProfile,
   onProfileModelChanged,
   onClearAgentContext,
-  openCodeEndpoint,
-  onSaveOpenCode,
   initialAgentProfile,
 }: SettingsViewProps) {
   const [section, setSection] = useState<SettingsSection>(initialAgentProfile ? 'agents' : 'connection')
@@ -254,10 +248,6 @@ export function SettingsView({
                     onTokenChange(envToken)
                   }}
                 />
-              ) : null}
-
-              {section === 'connection' ? (
-                <OpenCodeConnectionPanel endpoint={openCodeEndpoint} onSave={onSaveOpenCode} />
               ) : null}
 
               {section === 'models' ? (

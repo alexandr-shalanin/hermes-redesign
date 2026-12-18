@@ -1,34 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Archive, PanelLeft, Search } from 'lucide-react'
+import { PanelLeft } from 'lucide-react'
 import { useTheme } from '../lib/useTheme'
 import { useAppearance } from '../lib/useAppearance'
 import { usePearlLight } from './PearlWord'
 import { useWallpapers } from '../lib/useWallpapers'
 import {
   AGENTS,
-  LOOSE_CHATS,
   ORCHESTRATOR_PROVIDER,
-  PROJECTS,
-  THREADS,
 } from './data'
-import type { Agent, Chat, ChatAttachment, ChatMessage, ChatModel, ChatRun, ChatRunResult, MessageBlock, MessageQuote, MessageReaction, ModelGroup, Project } from './data'
-import { AppNavigation } from './AppRail'
-import type { AppTab } from './AppRail'
-import { ChatsSidebar } from './ChatsSidebar'
+import type { Agent, ChatAttachment, ChatMessage, ChatModel, ChatRun, ChatRunResult, MessageBlock, MessageQuote, MessageReaction, ModelGroup } from './data'
 import { AgentsSidebar } from './AgentsSidebar'
 import { AgentInspector } from './AgentInspector'
 import { AgentCreateDialog } from './AgentCreateDialog'
 import type { CreateAgentInput } from './AgentCreateDialog'
-import { ProjectCreateDialog } from './ProjectCreateDialog'
-import type { CreateProjectInput } from './ProjectCreateDialog'
 import { ChatView } from './ChatView'
 import { VoiceCall } from './VoiceCall'
-import { ChatsView } from './ChatsView'
-import { OpenCodeFiles, OpenCodeFolderDialog, OpenCodeQuestionDialog } from './OpenCodePanels'
-import { useOpenCodeWorkspace } from './useOpenCodeWorkspace'
-import { openCodeRequest, readOpenCodeEndpoint, saveOpenCodeEndpoint } from '../lib/openCode'
-import type { OpenCodeEndpoint } from '../lib/openCode'
 import {
   approvalKey,
   approvalResult,
@@ -38,9 +25,7 @@ import type { ApprovalChoice, ApprovalPayload, ApprovalRequest } from '../lib/ap
 import { toChatAttachments } from './attachments'
 import { BootScreen } from './BootScreen'
 import { ImageLightbox, isImageAttachment } from './FileAttachment'
-import { ChatWorkspace, workspaceUrl } from './ChatWorkspace'
-import { DEMO_CHAT_MODELS, demoReply } from './chatDemo'
-import { RenameChatDialog } from './ChatActions'
+import { DEMO_CHAT_MODELS } from './chatDemo'
 import { isWorking, statusForTool } from './agentStatus'
 import type { AgentActivity, AgentStatus } from './agentStatus'
 import type { MessageSegment } from './chatGroups'
@@ -51,23 +36,17 @@ import { playAgentReplySound } from '../lib/notificationSound'
 import { SettingsView } from './SettingsView'
 import { SidebarResizeHandle, useSidebarWidth } from './SidebarResizeHandle'
 import type { ConnectionState } from './SettingsView'
-import { filesFromHistory, filesFromTool, mergeWorkspaceFiles } from './workspaceFiles'
-import type { WorkspaceFile } from './workspaceFiles'
 import { ConfirmDialog } from '../ui/Dialog'
 import { IconButton } from '../ui/IconButton'
 import {
   HermesGateway,
-  basename,
   describeHermesError,
   fetchHistory,
   fetchModelOptions,
-  fetchProjectTree,
   fetchSessions,
   formatClock,
-  formatSessionTime,
   isLoopbackUrl,
   normalizeUrl,
-  readContextUsage,
   request,
   stageChatAttachment,
   testConnection as testHermesConnection,
@@ -85,22 +64,17 @@ import { AGENT_PROFILE_NAME, AGENT_TEMPLATE_NAME, ensureAgentProfile, provisionN
 import { agentReasoning, isAgentWorkMode } from '../lib/agentMode'
 import type { AgentReasoning, AgentWorkMode } from '../lib/agentMode'
 import type {
-  ContextUsage,
   HermesEndpoint,
   HermesHistoryMessage,
   HermesLiveSessionItem,
   HermesModelOptions,
-  HermesProjectTree,
   HermesServerRequest,
-  HermesSessionPreview,
   HermesSessionRecord,
 } from '../lib/hermes'
 
 const NARROW = '(max-width: 900px)'
 const CONNECTION_KEY = 'hermes-connection'
 const LEGACY_SERVER_KEY = 'hermes-server'
-const SESSION_PROJECT_KEY = 'hermes-session-projects'
-const PROJECT_PROFILES_KEY = 'hermes-project-profiles'
 const SESSION_PROFILES_KEY = 'hermes-session-profiles'
 const MESSAGE_REACTIONS_KEY = 'hermes-message-reactions'
 const AGENT_OVERRIDES_KEY = 'hermes-agent-overrides'
@@ -108,7 +82,7 @@ const LOCAL_AGENTS_KEY = 'hermes-local-agents'
 const AGENT_SESSION_OWNERS_KEY = 'hermes-agent-session-owners'
 const AGENT_ORDER_KEY = 'hermes-agent-order'
 const AGENT_CONTEXT_KEY = 'hermes-agent-contexts'
-const LAST_TAB_KEY = 'hermes-last-tab'
+type AppTab = 'agents' | 'settings'
 const CHAT_DRAFTS_KEY = 'hermes-chat-drafts'
 const UNREAD_AGENTS_KEY = 'hermes-unread-agents'
 const CALL_SUMMARIES_KEY = 'hermes-call-summaries'
@@ -119,8 +93,6 @@ const PROXY_URL = !DESKTOP && PROXY_TARGET ? `${window.location.origin}/hermes` 
 const ENV_TOKEN = !DESKTOP && typeof __HERMES_DEFAULT_TOKEN__ === 'string' ? __HERMES_DEFAULT_TOKEN__ : ''
 /** The packaged desktop app only ever shows data from a real gateway. */
 const USE_DEMO = !DESKTOP
-const DRAFT_ID = '__draft__'
-const DRAFT_CHAT: Chat = { id: DRAFT_ID, title: 'New chat', time: '' }
 /** Keep in sync with --agent-panel-motion in app.css (plus a small buffer). */
 const INSPECTOR_CLOSE_MS = 280
 /** Per-turn model note for voice calls: answer fast and briefly, without tool/memory detours. */
@@ -347,23 +319,6 @@ function storedAgents() {
   return applyAgentOrder(applyAgentOverrides([...AGENTS, ...local], readAgentOverrides()))
 }
 
-function readLastTab(): 'chats' | 'agents' | null {
-  try {
-    const value = localStorage.getItem(LAST_TAB_KEY)
-    return value === 'agents' || value === 'chats' ? value : null
-  } catch {
-    return null
-  }
-}
-
-function writeLastTab(tab: 'chats' | 'agents') {
-  try {
-    localStorage.setItem(LAST_TAB_KEY, tab)
-  } catch {
-    /* storage may be unavailable */
-  }
-}
-
 interface ChatTurn extends ChatRun {
   chatId: string
   threadKey: string
@@ -477,12 +432,6 @@ function writeMessageReactions(value: Record<string, MessageReaction>) {
   }
 }
 
-interface ModelConfirmation {
-  chatId: string
-  model: ChatModel
-  message: string
-}
-
 function isBusyLiveStatus(status?: string) {
   return status === 'working' || status === 'waiting' || status === 'starting' || status === 'streaming'
 }
@@ -574,16 +523,6 @@ function withCallSummaries(threadKey: string, messages: ChatMessage[]): ChatMess
   return combined.sort((a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0))
 }
 
-function moveStoredCallSummaries(fromKey: string, toKey: string) {
-  if (fromKey === toKey) return
-  const map = readCallSummaries()
-  const entries = map[fromKey]
-  if (!entries?.length) return
-  map[toKey] = [...(map[toKey] ?? []), ...entries]
-  delete map[fromKey]
-  writeCallSummaries(map)
-}
-
 function opensDemo() {
   return new URLSearchParams(window.location.search).get('demo') === '1'
 }
@@ -606,71 +545,6 @@ function readStoredConnection(): HermesEndpoint | null {
     /* storage may be unavailable */
   }
   return null
-}
-
-const jsonBody = (method: string, body: unknown): RequestInit => ({
-  method,
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(body),
-})
-
-async function ensureServerProjectFolder(
-  endpoint: HermesEndpoint,
-  name: string,
-): Promise<string> {
-  const trimmed = name.trim()
-  if (!trimmed) throw new Error('Project name is required.')
-  if (/[\\/]/.test(trimmed)) throw new Error('Project names cannot contain slashes.')
-  const base = await request<{ path: string }>(
-    endpoint,
-    '/api/files/mkdir',
-    jsonBody('POST', { path: '~/User_Projects' }),
-  )
-  const listing = await request<{
-    entries?: { name?: string; is_directory?: boolean }[]
-  }>(endpoint, `/api/files?path=${encodeURIComponent(base.path)}`)
-  const exists = (listing.entries ?? []).some(
-    (entry) => entry.is_directory && entry.name?.toLowerCase() === trimmed.toLowerCase(),
-  )
-  if (exists) {
-    throw new Error(`A folder named “${trimmed}” already exists in ~/User_Projects.`)
-  }
-  const made = await request<{ path: string }>(
-    endpoint,
-    '/api/files/mkdir',
-    jsonBody('POST', { path: `${base.path}/${trimmed}` }),
-  )
-  return made.path
-}
-
-async function deleteServerProjectFolder(endpoint: HermesEndpoint, path: string) {
-  if (!path || !path.includes('/User_Projects/')) return
-  await request(endpoint, '/api/files', jsonBody('DELETE', { path, recursive: true }))
-}
-
-function readSessionProjects(): Record<string, string> {
-  try {
-    const raw = localStorage.getItem(SESSION_PROJECT_KEY)
-    const parsed = raw ? JSON.parse(raw) : null
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return Object.fromEntries(
-        Object.entries(parsed).filter(
-          ([key, value]) => typeof key === 'string' && typeof value === 'string',
-        ),
-      ) as Record<string, string>
-    }
-  } catch {
-    /* storage may be unavailable */
-  }
-  return {}
-}
-
-function writeSessionProjects(value: Record<string, string>) {
-  try {
-    localStorage.setItem(SESSION_PROJECT_KEY, JSON.stringify(value))
-  } catch {
-    /* storage may be unavailable */
-  }
 }
 
 function readStringMap(key: string): Record<string, string> {
@@ -707,48 +581,6 @@ function writeUnreadAgents(value: Record<string, boolean>) {
     UNREAD_AGENTS_KEY,
     Object.fromEntries(Object.entries(value).filter(([, flag]) => flag).map(([id]) => [id, '1'])),
   )
-}
-
-function regroupBySessionProject(
-  projects: Project[],
-  loose: Chat[],
-  mapping: Record<string, string>,
-): { projects: Project[]; loose: Chat[] } {
-  const byId = new Map<string, Project>(
-    projects.map((project) => [project.id, { ...project, chats: [] as Chat[] }]),
-  )
-  const nextLoose: Chat[] = []
-  const all = [...loose, ...projects.flatMap((project) => project.chats)]
-  const seen = new Set<string>()
-  for (const chat of all) {
-    if (seen.has(chat.id)) continue
-    seen.add(chat.id)
-    const mapped = mapping[chat.id] ? byId.get(mapping[chat.id]) : undefined
-    if (mapped) {
-      mapped.chats.push(chat)
-      continue
-    }
-    const owner = projects.find((project) => project.chats.some((item) => item.id === chat.id))
-    if (owner) byId.get(owner.id)?.chats.push(chat)
-    else nextLoose.push(chat)
-  }
-  return { projects: [...byId.values()], loose: nextLoose }
-}
-
-function makeInitialThreads(): Record<string, ChatMessage[]> {
-  const initial: Record<string, ChatMessage[]> = {}
-  for (const [id, messages] of Object.entries(THREADS)) {
-    initial[`chat:${id}`] = messages
-  }
-  return initial
-}
-
-function sessionTitle(session: HermesSessionPreview): string {
-  const title = session.title?.trim()
-  if (title) return title
-  const preview = session.preview?.trim().split('\n')[0]
-  if (preview) return preview.slice(0, 60)
-  return 'Untitled chat'
 }
 
 const NON_AGENT_PROFILES = new Set(['default', 'mac', AGENT_TEMPLATE_NAME])
@@ -814,95 +646,6 @@ function isAgentSession(
 ): boolean {
   const profile = session.profile_name || session.profile || 'default'
   return agentProfiles.has(profile)
-}
-
-function mapRoster(
-  tree: HermesProjectTree,
-  sessionsById: Map<string, HermesSessionRecord>,
-  projectProfiles: Record<string, string>,
-  agentProfiles: Set<string>,
-) {
-  const meta: Record<string, HermesSessionPreview> = {}
-  const agentMeta: Record<string, HermesSessionRecord> = {}
-  const projects: Project[] = []
-  const agentSessions: HermesSessionRecord[] = []
-  let loose: Chat[] = []
-
-  for (const project of tree.projects ?? []) {
-    const sessions = [...(project.previewSessions ?? [])]
-      .filter((session) => !(session as { archived?: boolean }).archived)
-      .sort(
-        (a, b) =>
-          (b.last_active ?? b.started_at ?? 0) -
-          (a.last_active ?? a.started_at ?? 0),
-      )
-
-    const chats: Chat[] = []
-    for (const session of sessions) {
-      if (!isUserSessionSource(session)) continue
-      const merged: HermesSessionRecord = {
-        ...session,
-        ...(sessionsById.get(session.id) ?? {}),
-        cwd:
-          sessionsById.get(session.id)?.cwd ??
-          session.cwd ??
-          (project.isNoProject || project.id === '__no_project__'
-            ? undefined
-            : project.path),
-      }
-
-      if (isAgentSession(merged, agentProfiles)) {
-        agentSessions.push(merged)
-        agentMeta[merged.id] = merged
-        continue
-      }
-
-      meta[session.id] = merged
-      chats.push({
-        id: session.id,
-        title: sessionTitle(merged),
-        time: formatSessionTime(merged.last_active ?? merged.started_at),
-      })
-    }
-
-    if (project.isNoProject || project.id === '__no_project__') {
-      loose = chats
-      continue
-    }
-    // Keep explicitly created projects even when they have no chats yet; hide
-    // empty auto-discovered repos so the sidebar does not fill with noise.
-    if (chats.length === 0 && project.isAuto) continue
-    projects.push({
-      id: project.id,
-      name:
-        project.label?.trim() || basename(project.path) || 'Project',
-      chats,
-      path: project.path ?? undefined,
-      profile: projectProfiles[project.id],
-      location: project.path && /^[A-Za-z]:[\\/]|^\/(Users|Volumes)\//.test(project.path)
-        ? 'device'
-        : 'cloud',
-    })
-  }
-
-  agentSessions.sort(
-    (a, b) => (b.last_active ?? b.started_at ?? 0) - (a.last_active ?? a.started_at ?? 0),
-  )
-
-  return { projects, loose, meta, agentSessions, agentMeta }
-}
-
-function mostRecentChat(
-  projects: Project[],
-  loose: Chat[],
-  meta: Record<string, HermesSessionPreview>,
-): string | null {
-  const all = [...projects.flatMap((project) => project.chats), ...loose]
-  all.sort(
-    (a, b) =>
-      (meta[b.id]?.last_active ?? 0) - (meta[a.id]?.last_active ?? 0),
-  )
-  return all[0]?.id ?? null
 }
 
 function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
@@ -997,46 +740,10 @@ export function Workbench() {
   const [bootPhase, setBootPhase] = useState('Connecting to Hermes')
   const [bootDetail, setBootDetail] = useState('Preparing your workspace')
   const [bootProgress, setBootProgress] = useState({ done: 0, total: 0 })
-  const lastAppTabRef = useRef<AppTab>(readLastTab() ?? 'chats')
-  const [tab, setTab] = useState<AppTab>(() => {
-    if (opensDemo()) return 'chats'
-    const remembered = readLastTab()
-    if (remembered) return remembered
-    return DESKTOP && !readStoredConnection() ? 'settings' : 'chats'
-  })
+  const [tab, setTab] = useState<AppTab>(() => DESKTOP && !readStoredConnection() ? 'settings' : 'agents')
   const [sidebarOpen, setSidebarOpen] = useState(() => !isNarrow())
-  const [workspaceOpen, setWorkspaceOpen] = useState(false)
   const [settingsAgentProfile, setSettingsAgentProfile] = useState<string>()
-  const [openCodeEndpoint, setOpenCodeEndpoint] = useState(readOpenCodeEndpoint)
-  const [openCodeFolderOpen, setOpenCodeFolderOpen] = useState(false)
-  const [openCodeRename, setOpenCodeRename] = useState<Chat>()
-  const [openCodeDelete, setOpenCodeDelete] = useState<Chat>()
-  const [openCodeRemoveFolder, setOpenCodeRemoveFolder] = useState<Project>()
-  const [hermesArchive, setHermesArchive] = useState(false)
-  const openCodeEnabled = DESKTOP || openCodeEndpoint.password !== '' || openCodeEndpoint.url !== 'http://127.0.0.1:4096'
-  const workChats = tab === 'chats' && openCodeEnabled && !hermesArchive
-  const openCode = useOpenCodeWorkspace(openCodeEndpoint, workChats)
-  const sidebar = useSidebarWidth(tab === 'chats' && workspaceOpen, appearance.uiScale / 100)
-  const [searchOpen, setSearchOpen] = useState(false)
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({
-    desktop: true,
-  })
-  const [projects, setProjects] = useState<Project[]>(() => USE_DEMO ? PROJECTS : [])
-  const [looseChats, setLooseChats] = useState<Chat[]>(() => USE_DEMO ? LOOSE_CHATS : [])
-  const looseChatsRef = useRef(looseChats)
-  looseChatsRef.current = looseChats
-  const [selectedChatId, setSelectedChatId] = useState<string | null>(() =>
-    USE_DEMO ? (opensDemo() ? null : 'nav') : null,
-  )
-  const [draftProject, setDraftProject] = useState<Project | null>(null)
-  const [sessionProjects, setSessionProjects] = useState<Record<string, string>>(readSessionProjects)
-  const sessionProjectsRef = useRef(sessionProjects)
-  sessionProjectsRef.current = sessionProjects
-  const [projectProfiles, setProjectProfiles] = useState<Record<string, string>>(
-    () => readStringMap(PROJECT_PROFILES_KEY),
-  )
-  const projectProfilesRef = useRef(projectProfiles)
-  projectProfilesRef.current = projectProfiles
+  const sidebar = useSidebarWidth(false, appearance.uiScale / 100)
   const [sessionProfiles, setSessionProfiles] = useState<Record<string, string>>(
     () => readStringMap(SESSION_PROFILES_KEY),
   )
@@ -1047,8 +754,6 @@ export function Workbench() {
     () => storedAgents()[0]?.id ?? AGENTS[0].id,
   )
   const [creatingAgent, setCreatingAgent] = useState(false)
-  const [creatingProject, setCreatingProject] = useState(false)
-  const [attachmentPreview, setAttachmentPreview] = useState<{ chatId: string; items: ChatAttachment[]; index: number } | null>(null)
   const [imageLightbox, setImageLightbox] = useState<ChatAttachment | null>(null)
   const [inspectorAgentId, setInspectorAgentId] = useState<string | null>(null)
   const [inspectorClosing, setInspectorClosing] = useState(false)
@@ -1061,40 +766,27 @@ export function Workbench() {
   const [messageReactions, setMessageReactions] = useState<Record<string, MessageReaction>>(readMessageReactions)
   const [chatDrafts, setChatDrafts] = useState<Record<string, string>>(() => readStringMap(CHAT_DRAFTS_KEY))
   const [unreadAgents, setUnreadAgents] = useState<Record<string, boolean>>(readUnreadAgents)
-  const [chatFiles, setChatFiles] = useState<Record<string, File[]>>({})
   const [chatModelPicks, setChatModelPicks] = useState<Record<string, ChatModel>>({})
-  const [changingModel, setChangingModel] = useState<string | null>(null)
   const [refreshingModels, setRefreshingModels] = useState(false)
-  const [modelConfirmation, setModelConfirmation] = useState<ModelConfirmation | null>(null)
-  const [renameTarget, setRenameTarget] = useState<Chat | null>(null)
-  const [deleteTarget, setDeleteTarget] = useState<Chat | null>(null)
-  const [deleteProjectTarget, setDeleteProjectTarget] = useState<Project | null>(null)
   const [chatActionError, setChatActionError] = useState('')
   const [threads, setThreads] = useState<Record<string, ChatMessage[]>>(
-    () => USE_DEMO ? makeInitialThreads() : {},
+    () => ({}),
   )
 
   const [live, setLive] = useState(false)
   const [endpoint, setEndpoint] = useState<HermesEndpoint | null>(null)
-  const [liveMeta, setLiveMeta] = useState<
-    Record<string, HermesSessionPreview>
-  >({})
   const [agentMeta, setAgentMeta] = useState<Record<string, HermesSessionRecord>>({})
   const [profileModels, setProfileModels] = useState<Record<string, ChatModel>>({})
   const [agentSessionIds, setAgentSessionIds] = useState<Record<string, string>>({})
   const [agentSessionId, setAgentSessionId] = useState<string | null>(null)
   const resettingAgentSessions = useRef(new Set<string>())
   const [liveModels, setLiveModels] = useState<HermesModelOptions | null>(null)
-  const [contextByChat, setContextByChat] = useState<Record<string, ContextUsage>>({})
-  const [workspaceFiles, setWorkspaceFiles] = useState<Record<string, WorkspaceFile[]>>({})
-  const [workspacePreviews, setWorkspacePreviews] = useState<Record<string, string>>({})
   const [chatTurns, setChatTurns] = useState<Record<string, ChatTurn>>({})
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([])
   const [liveSessions, setLiveSessions] = useState<Record<string, LiveSessionInfo>>({})
   const [callOpen, setCallOpen] = useState(false)
   const [historyLoading, setHistoryLoading] = useState<Record<string, boolean>>({})
   const [historyError, setHistoryError] = useState<{ id: string; message: string } | null>(null)
-  const [historyAttempt, setHistoryAttempt] = useState(0)
 
   const [serverUrl, setServerUrl] = useState(
     () => readStoredConnection()?.url ?? (PROXY_URL || DEFAULT_SERVER),
@@ -1113,10 +805,7 @@ export function Workbench() {
   const gatewayRef = useRef<HermesGateway | null>(null)
   const runtimeRef = useRef<Map<string, string>>(new Map())
   const reasoningRef = useRef(new Map<string, AgentReasoning>())
-  const contextReads = useRef(new Map<string, symbol>())
-  const unpublishedChatIds = useRef(new Set<string>())
   const rosterRequest = useRef(0)
-  const localProjects = useRef<Project[]>([])
   const historyLoadedRef = useRef<Set<string>>(new Set())
   const turnsRef = useRef<Map<string, ChatTurn>>(new Map())
   const agentSessionOwnersRef = useRef<Record<string, string>>(
@@ -1125,7 +814,7 @@ export function Workbench() {
   const eventHandlerRef = useRef<(params: unknown) => void>(() => {})
   const serverRequestHandlerRef = useRef<(request: HermesServerRequest) => void>(() => {})
   const liveSessionRefreshTimer = useRef(0)
-  const activeViewRef = useRef<{ tab: AppTab; agentId: string | null }>({ tab: 'chats', agentId: null })
+  const activeViewRef = useRef<{ tab: AppTab; agentId: string | null }>({ tab: 'agents', agentId: null })
   const callOpenRef = useRef(false)
   const voiceCallThreadKeyRef = useRef<string | null>(null)
   const voiceCallStartedAtRef = useRef(0)
@@ -1155,12 +844,6 @@ export function Workbench() {
       gatewayRef.current?.close()
     }
   }, [])
-
-  useEffect(() => {
-    if (tab === 'settings') return
-    lastAppTabRef.current = tab
-    writeLastTab(tab)
-  }, [tab])
 
   useEffect(() => {
     writeStringMap(CHAT_DRAFTS_KEY, chatDrafts)
@@ -1228,11 +911,11 @@ export function Workbench() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !event.defaultPrevented && !searchOpen && isNarrow()) setSidebarOpen(false)
+      if (event.key === 'Escape' && !event.defaultPrevented && isNarrow()) setSidebarOpen(false)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [searchOpen])
+  }, [])
 
   useEffect(() => {
     setAgentSessionId(agentSessionIds[selectedAgentId] ?? null)
@@ -1266,21 +949,6 @@ export function Workbench() {
     }
   }, [agents, selectedAgentId])
 
-  const allChats = useMemo<(Chat & { project?: string })[]>(
-    () => [
-      ...projects.flatMap((project) =>
-        project.chats.map((chat) => ({ ...chat, project: project.name })),
-      ),
-      ...looseChats,
-    ],
-    [projects, looseChats],
-  )
-
-  const draftChat: Chat = DRAFT_CHAT
-  const activeChat: Chat & { project?: string } = selectedChatId
-    ? allChats.find((chat) => chat.id === selectedChatId) ?? allChats[0] ?? draftChat
-    : draftChat
-
   const activeAgent =
     agents.find((agent) => agent.id === selectedAgentId) ?? agents[0]
   activeViewRef.current = { tab, agentId: activeAgent?.id ?? null }
@@ -1289,7 +957,6 @@ export function Workbench() {
     (inspectorAgentId &&
       agents.find((agent) => agent.id === inspectorAgentId)) ||
     null
-  const chatAgent = agents.find((agent) => agent.id === 'hermes') ?? agents[0]
   const agentPreviews = useMemo(
     () =>
       Object.fromEntries(
@@ -1300,30 +967,16 @@ export function Workbench() {
       ) as Record<string, string>,
     [threads, agents],
   )
-  const threadKey =
-    tab === 'agents'
-      ? `agent:${activeAgent.id}`
-      : `chat:${activeChat.id}`
+  const threadKey = `agent:${activeAgent.id}`
   const agentSession = agentSessionId ? agentMeta[agentSessionId] : undefined
-  const historyId = live
-    ? tab === 'agents'
-      ? agentSessionId
-      : activeChat.id !== DRAFT_ID
-        ? activeChat.id
-        : null
-    : null
-  const historyKey = historyId && (tab === 'agents' ? `${threadKey}:${historyId}` : threadKey)
+  const historyId = live && tab === 'agents' ? agentSessionId : null
+  const historyKey = historyId && `${threadKey}:${historyId}`
   const messages = threads[threadKey] ?? []
   const agentSessionModel = agentSessionId ? chatModelPicks[agentSessionId]?.id : undefined
   const activeAgentProfileModel = live ? profileModels[profileForAgent(activeAgent)] : undefined
   const model = live
-    ? tab === 'agents'
-      ? activeAgentProfileModel?.id || agentSession?.model || agentSessionModel || liveModels?.model || 'hermes-agent'
-      : liveMeta[activeChat.id]?.model || liveModels?.model || 'hermes-agent'
-    : chatModels[threadKey] ??
-      (tab === 'agents' && activeAgent.local
-        ? 'local/qwen3-8b'
-        : 'hermes-agent')
+    ? activeAgentProfileModel?.id || agentSession?.model || agentSessionModel || liveModels?.model || 'hermes-agent'
+    : chatModels[threadKey] ?? (activeAgent.local ? 'local/qwen3-8b' : 'hermes-agent')
   const modelGroups = useMemo<ModelGroup[]>(() => {
     if (!live) return DEMO_CHAT_MODELS
     return (liveModels?.providers ?? []).flatMap((provider) => {
@@ -1339,19 +992,6 @@ export function Workbench() {
       }]
     })
   }, [live, liveModels])
-  const storedProvider = liveMeta[activeChat.id]?.provider
-    ?? (liveMeta[activeChat.id]?.model ? undefined : liveModels?.provider)
-  const matchingGroups = storedProvider ? [] : modelGroups.filter((group) => group.models.some((option) => option.id === model))
-  const selectedModel = chatModelPicks[activeChat.id] ?? {
-    id: model,
-    provider: live ? storedProvider ?? (matchingGroups.length === 1 ? matchingGroups[0].providerId : undefined) : undefined,
-    label: model === 'hermes-agent' ? 'Default model' : displayModelName(model),
-  }
-
-  function profileForSession(id: string): string {
-    return sessionProfiles[id] || liveMeta[id]?.profile_name || liveMeta[id]?.profile || 'default'
-  }
-
   /** Agent sessions live in their own map; the selected agent profile wins. */
   function agentProfileForSession(id: string): string {
     return agentMeta[id]?.profile_name || agentMeta[id]?.profile || sessionProfiles[id] || 'default'
@@ -1373,43 +1013,6 @@ export function Workbench() {
     ...agent,
     currentModel: currentModel(agent),
   }))
-
-  function saveContext(chatId: string, usage: ContextUsage) {
-    setContextByChat((current) => {
-      const previous = current[chatId]
-      if (previous?.used === usage.used && previous.limit === usage.limit && previous.estimated === usage.estimated) return current
-      return { ...current, [chatId]: usage }
-    })
-  }
-
-  function clearContext(chatId: string) {
-    contextReads.current.delete(chatId)
-    setContextByChat((current) => {
-      if (!(chatId in current)) return current
-      const next = { ...current }
-      delete next[chatId]
-      return next
-    })
-  }
-
-  async function inspectContext(chatId: string) {
-    if (!endpoint || contextByChat[chatId] || contextReads.current.has(chatId)) return
-    const gateway = ensureGateway()
-    const request = Symbol()
-    contextReads.current.set(chatId, request)
-    try {
-      const runtime = runtimeRef.current.get(chatId) ?? chatId
-      const result = await gateway.request<unknown>('session.context_breakdown', { session_id: runtime }, 4_000)
-      const usage = readContextUsage(result)
-      if (usage && gatewayRef.current === gateway && contextReads.current.get(chatId) === request) {
-        setContextByChat((current) => current[chatId] ? current : { ...current, [chatId]: usage })
-      }
-    } catch {
-      // Some gateways only expose context for attached sessions. Usage events can fill it in later.
-    } finally {
-      if (contextReads.current.get(chatId) === request) contextReads.current.delete(chatId)
-    }
-  }
 
   function turnIsCurrent(turn: ChatTurn) {
     return turnsRef.current.get(turn.threadKey) === turn
@@ -1573,12 +1176,6 @@ export function Workbench() {
         setChatDrafts((current) => ({
           ...current,
           [chatId]: [firstBlock.text, current[chatId]].filter(Boolean).join('\n\n'),
-        }))
-      }
-      if (turn.files.length) {
-        setChatFiles((current) => ({
-          ...current,
-          [chatId]: [...turn.files, ...(current[chatId] ?? [])],
         }))
       }
     }
@@ -1921,7 +1518,7 @@ export function Workbench() {
       return
     }
     const location = threadLocationForRuntime(runtime) ?? {
-      chatId: activeChat.id,
+      chatId: agentSessionId ?? activeAgent.id,
       threadKey,
     }
     addApprovalFromPayload(payload, runtime, location, request.id)
@@ -2050,7 +1647,7 @@ export function Workbench() {
           })
         }
       } else {
-        updateAgentStatus(chatAgent.id, 'error')
+        updateAgentStatus(activeAgent.id, 'error')
           }
       setConnection((current) =>
         current.kind === 'checking'
@@ -2060,35 +1657,7 @@ export function Workbench() {
       return
     }
 
-    if (type === 'session.title') {
-      if (typeof payload.session_id === 'string' && typeof payload.title === 'string' && payload.title) {
-        applyTitle(payload.session_id, payload.title)
-      }
-      return
-    }
-
-    const chatId = sessionId
-      ? turn?.runtime === sessionId ? turn.chatId : [...runtimeRef.current].find(([, runtime]) => runtime === sessionId)?.[0]
-      : undefined
-
-    if (chatId && (type === 'session.usage' || type === 'session.info' || type === 'message.complete')) {
-      const usage = readContextUsage(payload.usage) ?? readContextUsage(payload)
-      if (usage) saveContext(chatId, usage)
-    }
-
-    if (chatId && type === 'tool.complete') {
-      const changes = filesFromTool(payload)
-      if (changes.length) setWorkspaceFiles((current) => ({
-        ...current, [chatId]: mergeWorkspaceFiles(current[chatId] ?? [], changes),
-      }))
-    }
-
-    if (type === 'preview.open' && typeof payload.url === 'string') {
-      const owner = chatId ?? (!sessionId ? turn?.chatId : undefined)
-      const url = /^https?:\/\//i.test(payload.url.trim()) ? workspaceUrl(payload.url) : undefined
-      if (owner && url) setWorkspacePreviews((current) => ({ ...current, [owner]: url }))
-      return
-    }
+    if (type === 'preview.open') return
 
     if (type === 'request.cancel') {
       const id = typeof payload.id === 'string' ? payload.id : ''
@@ -2111,7 +1680,7 @@ export function Workbench() {
       const parsed = parseApprovalPayload(payload)
       if (runtime && parsed) {
         const location = threadLocationForRuntime(runtime) ?? {
-          chatId: activeChat.id,
+          chatId: agentSessionId ?? activeAgent.id,
           threadKey,
         }
         addApprovalFromPayload(parsed, runtime, location)
@@ -2198,7 +1767,6 @@ export function Workbench() {
     publishTurn(turn)
   }
 
-
   useEffect(() => {
     eventHandlerRef.current = handleGatewayEvent
     serverRequestHandlerRef.current = handleGatewayServerRequest
@@ -2281,92 +1849,28 @@ export function Workbench() {
   }
 
   function applyRoster(
-    tree: HermesProjectTree,
     sessionList: HermesSessionRecord[],
-    selectFirst: boolean,
-    profiles: HermesProfile[] = [],
-    source?: HermesEndpoint,
+    profiles: HermesProfile[],
+    source: HermesEndpoint,
   ) {
     applyServerProfiles(profiles)
     const agentProfiles = new Set([
       AGENT_PROFILE_NAME,
-      ...profiles
-        .filter((profile) => !NON_AGENT_PROFILES.has(profile.name))
-        .map((profile) => profile.name),
+      ...profiles.filter((profile) => !NON_AGENT_PROFILES.has(profile.name)).map((profile) => profile.name),
     ])
-    const sessionsById = new Map(sessionList.map((session) => [session.id, session]))
-    const {
-      projects: nextProjects,
-      loose,
-      meta,
-      agentSessions: nextAgentSessions,
-      agentMeta: nextAgentMeta,
-    } = mapRoster(tree, sessionsById, projectProfilesRef.current, agentProfiles)
-    // Sessions from other profiles (the `mac` SSH profile) are not in the
-    // default project tree. Merge them in by project mapping or workspace path.
-    const knownChats = new Set([
-      ...nextProjects.flatMap((project) => project.chats.map((chat) => chat.id)),
-      ...loose.map((chat) => chat.id),
-    ])
-    const projectByPath = new Map(
-      nextProjects
-        .filter((project) => project.path)
-        .map((project) => [project.path as string, project.id]),
-    )
-    const profileUpdates: Record<string, string> = {}
-    for (const session of sessionList) {
-      if (!isUserSessionSource(session)) continue
-      const sessionProfile = session.profile_name || session.profile || 'default'
-      if (knownChats.has(session.id) && !agentProfiles.has(sessionProfile)) continue
-      const merged: HermesSessionRecord = { ...session }
-      if (isAgentSession(merged, agentProfiles)) {
-        nextAgentSessions.push(merged)
-        nextAgentMeta[merged.id] = merged
-      } else {
-        const projectId =
-          sessionProjectsRef.current[session.id] ||
-          projectByPath.get(merged.cwd ?? '')
-        const target = projectId
-          ? nextProjects.find((project) => project.id === projectId)
-          : undefined
-        const chat: Chat = {
-          id: session.id,
-          title: sessionTitle(merged),
-          time: formatSessionTime(merged.last_active ?? merged.started_at),
-        }
-        if (target) target.chats.push(chat)
-        else loose.push(chat)
-        meta[session.id] = merged
-        knownChats.add(session.id)
-      }
-      if (sessionProfile && sessionProfile !== 'default') {
-        profileUpdates[session.id] = sessionProfile
-      }
-    }
-    if (Object.keys(profileUpdates).length) {
-      setSessionProfiles((current) => {
-        const next = { ...current, ...profileUpdates }
-        sessionProfilesRef.current = next
-        writeStringMap(SESSION_PROFILES_KEY, next)
-        return next
-      })
-    }
-    // A turn can finish before its newly created session appears in the REST tree.
-    for (const id of Object.keys(meta)) unpublishedChatIds.current.delete(id)
-    const unpublished = new Set(unpublishedChatIds.current)
-    const seen = new Set(nextProjects.map((project) => project.id))
-    const kept = localProjects.current.filter((project) => !seen.has(project.id))
-    localProjects.current = kept
-    const localLoose = looseChatsRef.current.filter((chat) => unpublished.has(chat.id))
-    const grouped = regroupBySessionProject(
-      [...kept, ...nextProjects],
-      [...localLoose, ...loose],
-      sessionProjectsRef.current,
-    )
-    setProjects(grouped.projects)
-    setLooseChats(grouped.loose)
-    setLiveMeta(meta)
+    const nextAgentSessions = sessionList.filter((session) =>
+      isUserSessionSource(session) && isAgentSession(session, agentProfiles))
+    const nextAgentMeta = Object.fromEntries(nextAgentSessions.map((session) => [session.id, session]))
     setAgentMeta(nextAgentMeta)
+    setSessionProfiles((current) => {
+      const next = { ...current }
+      for (const session of nextAgentSessions) {
+        next[session.id] = session.profile_name || session.profile || AGENT_PROFILE_NAME
+      }
+      sessionProfilesRef.current = next
+      writeStringMap(SESSION_PROFILES_KEY, next)
+      return next
+    })
     const latestAgentSessions: Record<string, string> = {}
     const latestAgentTimes: Record<string, number> = {}
     const sessionOwners = agentSessionOwnersRef.current
@@ -2397,19 +1901,7 @@ export function Workbench() {
       }
       return next
     })
-    setExpanded((current) => {
-      const next = { ...current }
-      for (const project of nextProjects) next[project.id] ??= true
-      return next
-    })
-    if (selectFirst) {
-      setSelectedChatId(mostRecentChat(nextProjects, loose, meta))
-    }
-    return {
-      projects: grouped.projects,
-      loose: grouped.loose,
-      agentSessions: latestAgentSessions,
-    }
+    return { agentSessions: latestAgentSessions }
   }
 
   async function fetchAgentSessions(
@@ -2424,7 +1916,11 @@ export function Workbench() {
     ])
     const lists = await Promise.all(
       [...names].map((name) =>
-        fetchSessions(source, 100, name).catch(() => ({ sessions: [] })),
+        fetchSessions(source, 100, name)
+          .then((list) => ({ sessions: list.sessions.map((session) => ({
+            ...session, profile_name: session.profile_name || session.profile || name,
+          })) }))
+          .catch(() => ({ sessions: [] })),
       ),
     )
     return lists.flatMap((list) => list.sessions)
@@ -2438,20 +1934,9 @@ export function Workbench() {
     try {
       const profileList = await fetchProfiles(source)
         .catch(() => ({ profiles: [] as HermesProfile[] }))
-      const [tree, sessionList, macSessions, agentSessions] = await Promise.all([
-        fetchProjectTree(source),
-        fetchSessions(source).catch(() => ({ sessions: [] })),
-        fetchSessions(source, 100, 'mac').catch(() => ({ sessions: [] })),
-        fetchAgentSessions(source, profileList.profiles),
-      ])
+      const agentSessions = await fetchAgentSessions(source, profileList.profiles)
       if (gatewayRef.current === gateway && rosterRequest.current === requestId) {
-        applyRoster(
-          tree,
-          [...sessionList.sessions, ...macSessions.sessions, ...agentSessions],
-          false,
-          profileList.profiles,
-          source,
-        )
+        applyRoster(agentSessions, profileList.profiles, source)
       }
     } catch {
       /* keep the current sidebar */
@@ -2461,8 +1946,6 @@ export function Workbench() {
   async function preloadWorkspace(
     source: HermesEndpoint,
     roster: {
-      projects: Project[]
-      loose: Chat[]
       agentSessions: Record<string, string>
     },
     sessions: HermesSessionRecord[],
@@ -2481,20 +1964,6 @@ export function Workbench() {
       tasks.set(label, { key, historyId, profile, label })
     }
 
-    for (const chat of [
-      ...roster.loose,
-      ...roster.projects.flatMap((project) => project.chats),
-    ]) {
-      const session = sessionById.get(chat.id)
-      add(
-        `chat:${chat.id}`,
-        chat.id,
-        session?.profile_name ||
-          session?.profile ||
-          sessionProfilesRef.current[chat.id] ||
-          'default',
-      )
-    }
     for (const [agentId, sessionId] of Object.entries(roster.agentSessions)) {
       const session = sessionById.get(sessionId)
       add(
@@ -2539,7 +2008,6 @@ export function Workbench() {
     input: HermesEndpoint,
     options: {
       persist?: boolean
-      select?: boolean
       preload?: boolean
       onPhase?: (phase: string) => void
       onProgress?: (done: number, total: number) => void
@@ -2558,12 +2026,9 @@ export function Workbench() {
       const next: HermesEndpoint = { url, token: workingToken }
       const profileList = await fetchProfiles(next)
         .catch(() => ({ profiles: [] as HermesProfile[] }))
-      const agentSessionList = await fetchAgentSessions(next, profileList.profiles)
-      const [tree, models, sessionList, macSessions] = await Promise.all([
-        fetchProjectTree(next),
+      const [agentSessionList, models] = await Promise.all([
+        fetchAgentSessions(next, profileList.profiles),
         fetchModelOptions(next).catch(() => null),
-        fetchSessions(next).catch(() => ({ sessions: [] })),
-        fetchSessions(next, 100, 'mac').catch(() => ({ sessions: [] })),
       ])
 
       gatewayRef.current?.close()
@@ -2573,8 +2038,6 @@ export function Workbench() {
       gatewayRef.current = gateway
       runtimeRef.current = new Map()
       reasoningRef.current.clear()
-      contextReads.current.clear()
-      unpublishedChatIds.current.clear()
       historyLoadedRef.current = new Set()
       setApprovals([])
       setLiveSessions({})
@@ -2590,40 +2053,25 @@ export function Workbench() {
       setAgentSessionIds({})
       setAgentSessionId(null)
       resetAgentActivity()
-      setContextByChat({})
-      setWorkspaceFiles({})
-      setWorkspacePreviews({})
-      setChangingModel(null)
       setRefreshingModels(false)
-      setModelConfirmation(null)
 
       setEndpoint(next)
       setServerUrl(url)
       setToken(workingToken)
       setLiveModels(models)
       setLive(true)
-      const roster = applyRoster(
-        tree,
-        [...sessionList.sessions, ...macSessions.sessions, ...agentSessionList],
-        options.select ?? true,
-        profileList.profiles,
-        next,
-      )
+      const roster = applyRoster(agentSessionList, profileList.profiles, next)
       setConnection({
         kind: 'ok',
         detail: `Gateway ${tested.version} · ${tested.sessions} sessions`,
       })
 
       if (options.preload) {
-        options.onPhase?.('Loading chats')
+        options.onPhase?.('Loading agents')
         await preloadWorkspace(
           next,
           roster,
-          [
-            ...sessionList.sessions,
-            ...macSessions.sessions,
-            ...agentSessionList,
-          ],
+          agentSessionList,
           options.onProgress,
         )
       }
@@ -2694,7 +2142,7 @@ export function Workbench() {
     bootedRef.current = true
     const bootWasSettings = tab === 'settings'
     const leaveSettings = () => {
-      if (bootWasSettings) setTab(lastAppTabRef.current)
+      if (bootWasSettings) setTab('agents')
     }
     const onPhase = (phase: string) => setBootPhase(phase)
     const onProgress = (done: number, total: number) => {
@@ -2714,7 +2162,6 @@ export function Workbench() {
     const saved = readStoredConnection()
     if (saved) {
       void connectLive(saved, {
-        select: true,
         preload: true,
         onPhase,
         onProgress,
@@ -2722,7 +2169,7 @@ export function Workbench() {
     } else if (PROXY_URL) {
       void connectLive(
         { url: PROXY_URL, token: ENV_TOKEN },
-        { select: true, preload: true, onPhase, onProgress },
+        { preload: true, onPhase, onProgress },
       ).then(complete)
     } else if (DESKTOP) {
       void (async () => {
@@ -2735,8 +2182,7 @@ export function Workbench() {
           const connected = await connectLive(
             { url, token: '' },
             {
-              select: true,
-              persist: true,
+                    persist: true,
               preload: true,
               onPhase,
               onProgress,
@@ -2748,8 +2194,7 @@ export function Workbench() {
         const connected = await connectLive(
           { url: DEFAULT_SERVER, token: '' },
           {
-            select: true,
-            persist: true,
+                persist: true,
             preload: true,
             onPhase,
             onProgress,
@@ -2764,7 +2209,7 @@ export function Workbench() {
   }, [])
 
   useEffect(() => {
-    if (!endpoint || !historyId || !historyKey || workChats) return
+    if (!endpoint || !historyId || !historyKey) return
     if (historyLoadedRef.current.has(historyKey)) return
     let cancelled = false
     setHistoryError(null)
@@ -2772,16 +2217,12 @@ export function Workbench() {
       current[historyKey] ? current : { ...current, [historyKey]: true },
     )
 
-    const profile = tab === 'agents' ? agentProfileForSession(historyId) : profileForSession(historyId)
-    const archived = tab === 'agents' ? archivedAgentHistory(endpoint, activeAgent.id, historyId, profile) : []
+    const profile = agentProfileForSession(historyId)
+    const archived = archivedAgentHistory(endpoint, activeAgent.id, historyId, profile)
     Promise.all([fetchHistory(endpoint, historyId, profile), ...archived])
       .then(([history, ...earlier]) => {
         if (cancelled) return
         historyLoadedRef.current.add(historyKey)
-        const files = filesFromHistory(history.messages)
-        if (files.length) setWorkspaceFiles((current) => ({
-          ...current, [historyId]: mergeWorkspaceFiles(files, current[historyId] ?? []),
-        }))
         setThreads((current) => ({
           ...current,
           [threadKey]: withCallSummaries(threadKey, [
@@ -2807,7 +2248,7 @@ export function Workbench() {
     return () => {
       cancelled = true
     }
-  }, [endpoint, historyId, historyKey, historyAttempt, threadKey, workChats])
+  }, [endpoint, historyId, historyKey, threadKey])
 
   useEffect(() => {
     if (!live || tab !== 'agents' || !endpoint || !agentSessionId) return
@@ -2824,8 +2265,7 @@ export function Workbench() {
       .then((result) => {
         if (cancelled || gatewayRef.current !== gateway) return
         runtimeRef.current.set(agentSessionId, result.session_id)
-        const usage = readContextUsage(result.info?.usage)
-        if (usage) saveContext(agentSessionId, usage)
+
         const ownerId =
           agentSessionOwnersRef.current[agentSessionId] ??
           Object.entries(agentSessionIds).find(([, sessionId]) => sessionId === agentSessionId)?.[0]
@@ -2859,38 +2299,6 @@ export function Workbench() {
   }, [live, tab, endpoint, agentSessionId])
 
   useEffect(() => {
-    if (!live || tab !== 'chats' || !endpoint) return
-    const chatId = activeChat.id
-    if (chatId === DRAFT_ID) return
-    const liveInfo = liveSessions[chatId]
-    if (!liveInfo || !isBusyLiveStatus(liveInfo.status)) return
-    if (turnsRef.current.has(`chat:${chatId}`)) return
-    let cancelled = false
-    const gateway = ensureGateway()
-    const profile = profileForSession(chatId)
-    gateway
-      .request<ResumeSnapshot>('session.resume', {
-        session_id: chatId,
-        source: 'desktop',
-        ...(profile !== 'default' ? { profile } : {}),
-        omit_messages: true,
-      })
-      .then((result) => {
-        if (cancelled || gatewayRef.current !== gateway) return
-        runtimeRef.current.set(chatId, result.session_id)
-        const usage = readContextUsage(result.info?.usage)
-        if (usage) saveContext(chatId, usage)
-        restoreLiveTurnFromResume(result, chatId, `chat:${chatId}`, profile)
-        restoreApprovalsFromResume(result, chatId, `chat:${chatId}`)
-      })
-      .catch(() => undefined)
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, tab, endpoint, activeChat.id, liveSessions[activeChat.id]?.status])
-
-  useEffect(() => {
     if (!live || !endpoint) {
       setLiveSessions({})
       return
@@ -2914,27 +2322,11 @@ export function Workbench() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, endpoint])
 
-  useEffect(() => {
-    if (tab !== 'chats' || renameTarget || deleteTarget || modelConfirmation) return
-
-    function focusSearch(event: KeyboardEvent) {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'k') return
-      event.preventDefault()
-      setSearchOpen(true)
-      document.getElementById('chat-search-input')?.focus()
-    }
-
-    window.addEventListener('keydown', focusSearch)
-    return () => window.removeEventListener('keydown', focusSearch)
-  }, [tab, renameTarget, deleteTarget, modelConfirmation])
-
   function closeSidebarIfNarrow() {
     if (isNarrow()) setSidebarOpen(false)
   }
 
   function changeTab(next: AppTab) {
-    setSearchOpen(false)
-    if (next !== 'chats') setWorkspaceOpen(false)
     if (next !== 'agents') {
       if (inspectorTimer.current) window.clearTimeout(inspectorTimer.current)
       inspectorTimer.current = 0
@@ -2948,16 +2340,6 @@ export function Workbench() {
       return
     }
     if (isNarrow()) setSidebarOpen(true)
-  }
-
-  function selectChat(id: string) {
-    const project = projects.find((entry) => entry.chats.some((chat) => chat.id === id))
-    if (project) setExpanded((current) => ({ ...current, [project.id]: true }))
-    setDraftProject(null)
-    setSelectedChatId(id)
-    setTab('chats')
-    setSearchOpen(false)
-    closeSidebarIfNarrow()
   }
 
   function openInspector(id: string) {
@@ -3217,7 +2599,6 @@ export function Workbench() {
       if (runtime) reasoningRef.current.delete(runtime)
       runtimeRef.current.delete(sessionId)
       historyLoadedRef.current.delete(`${key}:${sessionId}`)
-      clearContext(sessionId)
     }
     historyLoadedRef.current.delete(key)
     if (endpoint) forgetAgentContexts(endpoint, id)
@@ -3247,15 +2628,7 @@ export function Workbench() {
 
     setAgentMeta(dropSessionKeys)
     setChatModelPicks(dropSessionKeys)
-    setWorkspaceFiles(dropSessionKeys)
-    setWorkspacePreviews(dropSessionKeys)
     setChatDrafts((current) => {
-      if (!(key in current)) return current
-      const next = { ...current }
-      delete next[key]
-      return next
-    })
-    setChatFiles((current) => {
       if (!(key in current)) return current
       const next = { ...current }
       delete next[key]
@@ -3340,20 +2713,6 @@ export function Workbench() {
     await deleteServerProfile(name, { removeSessions: name !== 'mac' })
     for (const agent of linked) removeAgentLocally(agent)
     if (name === 'mac') {
-      setProjectProfiles((current) => {
-        const next = { ...current }
-        let changed = false
-        for (const [key, value] of Object.entries(next)) {
-          if (value === 'mac') {
-            next[key] = 'default'
-            changed = true
-          }
-        }
-        if (!changed) return current
-        projectProfilesRef.current = next
-        writeStringMap(PROJECT_PROFILES_KEY, next)
-        return next
-      })
       setSessionProfiles((current) => {
         const next = { ...current }
         let changed = false
@@ -3407,10 +2766,6 @@ export function Workbench() {
     if (live && endpoint) void refreshRoster(endpoint)
   }
 
-  function toggleProject(id: string) {
-    setExpanded((current) => ({ ...current, [id]: !current[id] }))
-  }
-
   async function applyAgentProfileModel(profile: string, choice: ChatModel) {
     setProfileModels((current) => ({ ...current, [profile]: choice }))
     if (!live || !endpoint) return
@@ -3437,7 +2792,6 @@ export function Workbench() {
         throw new Error(switched.confirm_message || 'The gateway refused to switch models.')
       }
       reasoningRef.current.delete(runtime)
-      clearContext(sessionId)
       setChatModelPicks((current) => {
         if (!(sessionId in current)) return current
         const next = { ...current }
@@ -3465,111 +2819,13 @@ export function Workbench() {
     await applyAgentProfileModel(profile, choice)
   }
 
-  function openAttachment(item: ChatAttachment, items?: ChatAttachment[]) {
-    if (isImageAttachment(item)) {
-      setImageLightbox(item)
-      return
-    }
-    const list = items?.length ? items : [item]
-    setAttachmentPreview({ chatId: activeChat.id, items: list, index: Math.max(0, list.indexOf(item)) })
-    setWorkspaceOpen(true)
-  }
-
-  async function createProject(input: CreateProjectInput) {
-    const name = input.name.trim()
-    let folder = input.location === 'device' ? input.path.trim() : ''
-    const runtimeProfile = input.runtime === 'mac' ? 'mac' : 'default'
-    if (!name) return
-    if (input.location === 'device' && !folder) return
-    if (!live) {
-      const id = `project-${Date.now()}`
-      setProjects((current) => [{ id, name, chats: [], location: input.location, path: folder || undefined, profile: runtimeProfile }, ...current])
-      const nextProfiles = { ...projectProfilesRef.current, [id]: runtimeProfile }
-      projectProfilesRef.current = nextProfiles
-      setProjectProfiles(nextProfiles)
-      writeStringMap(PROJECT_PROFILES_KEY, nextProfiles)
-      setExpanded((current) => ({ ...current, [id]: true }))
-      return
-    }
-    const gateway = ensureGateway()
-    if (!endpoint) throw new Error('Connect to the gateway first.')
-    let createdFolder = ''
-    if (input.location === 'cloud') {
-      try {
-        createdFolder = await ensureServerProjectFolder(endpoint, name)
-        folder = createdFolder
-      } catch (error) {
-        throw new Error(describeHermesError(error))
-      }
-    }
-    let created: { project?: { id?: string; name?: string | null } | null }
-    try {
-      created = await gateway.request('projects.create', {
-        name,
-        folders: folder ? [folder] : [],
-        ...(folder ? { primary_path: folder } : {}),
-      })
-    } catch (error) {
-      if (createdFolder) {
-        await deleteServerProjectFolder(endpoint, createdFolder).catch(() => undefined)
-      }
-      throw new Error(describeHermesError(error))
-    }
-    const id = created.project?.id
-    if (!id) throw new Error('The gateway did not return the new project.')
-    const project: Project = {
-      id,
-      name: created.project?.name?.trim() || name,
-      chats: [],
-      location: input.location,
-      path: folder || undefined,
-      profile: runtimeProfile,
-    }
-    const nextProfiles = { ...projectProfilesRef.current, [id]: runtimeProfile }
-    projectProfilesRef.current = nextProfiles
-    setProjectProfiles(nextProfiles)
-    writeStringMap(PROJECT_PROFILES_KEY, nextProfiles)
-    localProjects.current = [project, ...localProjects.current.filter((item) => item.id !== id)]
-    setProjects((current) => [project, ...current.filter((item) => item.id !== id)])
-    setExpanded((current) => ({ ...current, [id]: true }))
-    await refreshRoster()
-  }
-
-  function newChat() {
-    setDraftProject(null)
-    setSelectedChatId(null)
-    setTab('chats')
-    setSearchOpen(false)
-    closeSidebarIfNarrow()
-    window.requestAnimationFrame(() => {
-      document.querySelector<HTMLTextAreaElement>('.chats-main .composer-input')?.focus()
-    })
-  }
-
-  function newChatInProject(project: Project) {
-    setDraftProject(project)
-    setExpanded((current) => ({ ...current, [project.id]: true }))
-    setSelectedChatId(null)
-    setTab('chats')
-    setSearchOpen(false)
-    closeSidebarIfNarrow()
-    window.requestAnimationFrame(() => {
-      document.querySelector<HTMLTextAreaElement>('.chats-main .composer-input')?.focus()
-    })
+  function openAttachment(item: ChatAttachment) {
+    if (isImageAttachment(item)) setImageLightbox(item)
   }
 
   function setChatDraft(id: string, value: string) {
     setChatDrafts((current) => {
       if (value) return { ...current, [id]: value }
-      if (!(id in current)) return current
-      const { [id]: removed, ...remaining } = current
-      return remaining
-    })
-  }
-
-  function setChatAttachments(id: string, files: File[]) {
-    setChatFiles((current) => {
-      if (files.length) return { ...current, [id]: files }
       if (!(id in current)) return current
       const { [id]: removed, ...remaining } = current
       return remaining
@@ -3584,7 +2840,7 @@ export function Workbench() {
   ): Promise<string> {
     const cached = runtimeRef.current.get(chatId)
     if (cached) return cached
-    const profile = profileOverride ?? profileForSession(chatId)
+    const profile = profileOverride ?? agentProfileForSession(chatId)
     const result = await gateway.request<ResumeSnapshot>('session.resume', {
       session_id: chatId,
       source: 'desktop',
@@ -3593,8 +2849,7 @@ export function Workbench() {
     })
     if (gatewayRef.current !== gateway) throw new Error('The active gateway changed.')
     runtimeRef.current.set(chatId, result.session_id)
-    const usage = readContextUsage(result.info?.usage)
-    if (usage) saveContext(chatId, usage)
+
     const ownerId =
       agentSessionOwnersRef.current[chatId] ??
       Object.entries(agentSessionIds).find(([, sessionId]) => sessionId === chatId)?.[0]
@@ -3642,7 +2897,6 @@ export function Workbench() {
       runtimeRef.current.set(id, created.session_id)
       if (threads[key]) historyLoadedRef.current.add(`${key}:${id}`)
       setAgentSessionIds((current) => ({ ...current, [agent.id]: id }))
-      clearContext(sessionId)
       return 'Контекст очищен. История чата и память агента сохранены.'
     } finally {
       resettingAgentSessions.current.delete(sessionId)
@@ -3665,241 +2919,6 @@ export function Workbench() {
     }
   }
 
-  async function pickChatModel(chatId: string, choice: ChatModel, confirmed = false) {
-    if (changingModel || turnsRef.current.has(`chat:${chatId}`)) return
-    setChatActionError('')
-    if (!live || chatId === DRAFT_ID) {
-      setChatModelPicks((current) => ({ ...current, [chatId]: choice }))
-      return
-    }
-
-    setChangingModel(chatId)
-    try {
-      if (/(^|\s)--|[\u2012-\u2015]/u.test(choice.id) || !choice.provider || /\s/u.test(choice.provider)) {
-        throw new Error('The gateway returned an invalid model or provider identifier.')
-      }
-      const gateway = ensureGateway()
-      const runtime = await getChatRuntime(gateway, chatId)
-      const switched = await gateway.request<{
-        value?: string
-        confirm_required?: boolean
-        confirm_message?: string
-        scope?: string
-      }>('config.set', {
-        session_id: runtime,
-        key: 'model',
-        value: `${choice.id} --provider ${choice.provider} --session`,
-        ...(confirmed ? { confirm_expensive_model: true } : {}),
-      })
-      if (gatewayRef.current !== gateway) return
-      if (switched.confirm_required) {
-        if (confirmed) throw new Error(switched.confirm_message || 'The gateway refused to switch models.')
-        setModelConfirmation({
-          chatId,
-          model: choice,
-          message: switched.confirm_message || `Switch to ${choice.label || choice.id}?`,
-        })
-        return
-      }
-      const applied = switched.value && switched.value !== choice.id
-        ? { id: switched.value, provider: choice.provider }
-        : choice
-      setChatModelPicks((current) => ({ ...current, [chatId]: applied }))
-      reasoningRef.current.delete(runtime)
-      clearContext(chatId)
-    } catch (error) {
-      setChatActionError(`Couldn’t switch models. ${describeHermesError(error)}`)
-    } finally {
-      setChangingModel((current) => current === chatId ? null : current)
-    }
-  }
-
-  function applyTitle(id: string, title: string) {
-    setProjects((current) =>
-      current.map((project) => ({
-        ...project,
-        chats: project.chats.map((chat) =>
-          chat.id === id ? { ...chat, title } : chat,
-        ),
-      })),
-    )
-    setLooseChats((current) =>
-      current.map((chat) => (chat.id === id ? { ...chat, title } : chat)),
-    )
-  }
-
-  async function renameLive(id: string, title: string) {
-    if (!endpoint) return
-    const profile = profileForSession(id)
-    try {
-      const gateway = ensureGateway()
-      let runtime = runtimeRef.current.get(id)
-      let resumed = false
-      if (!runtime) {
-        const result = await gateway.request<{ session_id: string }>(
-          'session.resume',
-          { session_id: id, source: 'desktop', ...(profile !== 'default' ? { profile } : {}), omit_messages: true },
-        )
-        runtime = result.session_id
-        runtimeRef.current.set(id, runtime)
-        resumed = true
-      }
-      await gateway.request('session.title', {
-        session_id: runtime,
-        title,
-        ...(profile !== 'default' ? { profile } : {}),
-      })
-      applyTitle(id, title)
-      if (resumed) {
-        await gateway
-          .request('session.close', { session_id: runtime, ...(profile !== 'default' ? { profile } : {}) })
-          .catch(() => undefined)
-        runtimeRef.current.delete(id)
-      }
-      void refreshRoster()
-    } catch (error) {
-      setChatActionError(`Couldn’t rename chat. ${describeHermesError(error)}`)
-    }
-  }
-
-  function renameChat(id: string, title: string) {
-    setChatActionError('')
-    if (live) {
-      void renameLive(id, title)
-    } else {
-      applyTitle(id, title)
-    }
-  }
-
-  async function forkLive(id: string) {
-    const source = allChats.find((chat) => chat.id === id)
-    if (!source || !endpoint) return
-    const profile = profileForSession(id)
-
-    try {
-      const gateway = ensureGateway()
-      let runtime = runtimeRef.current.get(id)
-      if (!runtime) {
-        const result = await gateway.request<{ session_id: string }>(
-          'session.resume',
-          { session_id: id, source: 'desktop', ...(profile !== 'default' ? { profile } : {}), omit_messages: true },
-        )
-        runtime = result.session_id
-        runtimeRef.current.set(id, runtime)
-      }
-      const branch = await gateway.request<{
-        session_id: string
-        stored_session_id: string
-        title?: string
-      }>('session.branch_whole', {
-        session_id: runtime,
-        name: `${source.title} (fork)`,
-        ...(profile !== 'default' ? { profile } : {}),
-      })
-      runtimeRef.current.set(branch.stored_session_id, branch.session_id)
-      unpublishedChatIds.current.add(branch.stored_session_id)
-      if (profile !== 'default') {
-        setSessionProfiles((current) => {
-          const next = { ...current, [branch.stored_session_id]: profile }
-          sessionProfilesRef.current = next
-          writeStringMap(SESSION_PROFILES_KEY, next)
-          return next
-        })
-      }
-      const projectId = sessionProjectsRef.current[id]
-      if (projectId) {
-        setSessionProjects((current) => {
-          const next = { ...current, [branch.stored_session_id]: projectId }
-          sessionProjectsRef.current = next
-          writeSessionProjects(next)
-          return next
-        })
-      }
-      setLooseChats((current) => [
-        {
-          id: branch.stored_session_id,
-          title: branch.title || `${source.title} (fork)`,
-          time: '',
-        },
-        ...current,
-      ])
-      setSelectedChatId(branch.stored_session_id)
-      setTab('chats')
-      void refreshRoster()
-    } catch (error) {
-      setChatActionError(`Couldn’t fork chat. ${describeHermesError(error)}`)
-    }
-  }
-
-  function forkChat(id: string) {
-    setChatActionError('')
-    if (live) {
-      void forkLive(id)
-      return
-    }
-
-    const source = allChats.find((chat) => chat.id === id)
-    if (!source) return
-
-    const fork: Chat = {
-      id: `fork-${Date.now()}`,
-      title: `${source.title} (fork)`,
-      time: '',
-    }
-    const parent = projects.find((project) =>
-      project.chats.some((chat) => chat.id === id),
-    )
-
-    if (parent) {
-      const index = parent.chats.findIndex((chat) => chat.id === id)
-      setProjects((current) =>
-        current.map((project) =>
-          project.id === parent.id
-            ? {
-                ...project,
-                chats: [
-                  ...project.chats.slice(0, index + 1),
-                  fork,
-                  ...project.chats.slice(index + 1),
-                ],
-              }
-            : project,
-        ),
-      )
-      setExpanded((current) => ({ ...current, [parent.id]: true }))
-    } else {
-      const index = looseChats.findIndex((chat) => chat.id === id)
-      setLooseChats((current) => [
-        ...current.slice(0, index + 1),
-        fork,
-        ...current.slice(index + 1),
-      ])
-    }
-
-    setThreads((current) => ({
-      ...current,
-      [`chat:${fork.id}`]: (current[`chat:${id}`] ?? []).map(
-        (message, index) => ({
-          ...message,
-          id: `${fork.id}-${index}`,
-        }),
-      ),
-    }))
-    setChatModelPicks((current) => current[id] ? { ...current, [fork.id]: current[id] } : current)
-    setSelectedChatId(fork.id)
-    setTab('chats')
-  }
-
-  function requestDelete(id: string) {
-    const chat = allChats.find((entry) => entry.id === id)
-    if (chat) setDeleteTarget(chat)
-  }
-
-  function requestRename(id: string) {
-    const chat = allChats.find((entry) => entry.id === id)
-    if (chat) setRenameTarget(chat)
-  }
-
   async function runScopedMemoryCommand(args: string[]) {
     const gateway = ensureGateway()
     const result = await gateway.request<{
@@ -3914,154 +2933,9 @@ export function Workbench() {
     return result.output ?? ''
   }
 
-  async function deleteLive(id: string) {
-    const profile = profileForSession(id)
-    try {
-      const gateway = ensureGateway()
-      const runtime = runtimeRef.current.get(id)
-      if (runtime) {
-        await gateway
-          .request('session.close', { session_id: runtime, ...(profile !== 'default' ? { profile } : {}) })
-          .catch(() => undefined)
-        runtimeRef.current.delete(id)
-      }
-      await gateway.request('session.delete', { session_id: id, ...(profile !== 'default' ? { profile } : {}) })
-      await runScopedMemoryCommand(['delete-chat', id]).catch((error) => {
-        setChatActionError(`Chat deleted, but its memory could not be removed. ${describeHermesError(error)}`)
-      })
-    } catch (error) {
-      setChatActionError(`Couldn’t delete chat. ${describeHermesError(error)}`)
-      void refreshRoster()
-      return
-    }
-    void refreshRoster()
-  }
-
   /** Hide the project and its chats before the server confirms the delete. */
-  function removeProjectLocally(project: Project, removedChatIds: Set<string>) {
-    for (const id of removedChatIds) removeChatLocally(id)
-    setProjects((current) => current.filter((item) => item.id !== project.id))
-    localProjects.current = localProjects.current.filter((item) => item.id !== project.id)
-    setExpanded((current) => {
-      if (!(project.id in current)) return current
-      const next = { ...current }
-      delete next[project.id]
-      return next
-    })
-    setSelectedChatId((current) => {
-      if (!current || !removedChatIds.has(current)) return current
-      return allChats.find((chat) => !removedChatIds.has(chat.id))?.id ?? null
-    })
-    setDeleteProjectTarget(null)
-  }
-
-  async function deleteProject(project: Project) {
-    setChatActionError('')
-    const removedChatIds = new Set(project.chats.map((chat) => chat.id))
-    removeProjectLocally(project, removedChatIds)
-    if (live) {
-      const gateway = ensureGateway()
-      if (!endpoint) throw new Error('Connect to the gateway first.')
-      try {
-        for (const chat of project.chats) {
-          const profile = profileForSession(chat.id)
-          const runtime = runtimeRef.current.get(chat.id)
-          if (runtime) {
-            await gateway
-              .request('session.close', { session_id: runtime, ...(profile !== 'default' ? { profile } : {}) }, 12_000)
-              .catch(() => undefined)
-            runtimeRef.current.delete(chat.id)
-          }
-          await gateway.request(
-            'session.delete',
-            { session_id: chat.id, ...(profile !== 'default' ? { profile } : {}) },
-            12_000,
-          )
-        }
-        if (removedChatIds.size) {
-          await runScopedMemoryCommand(['delete-chat', ...removedChatIds])
-        }
-        await gateway.request('projects.delete', { id: project.id }, 12_000)
-        if (project.path) {
-          await runScopedMemoryCommand(['delete-project', project.path])
-        }
-        if (project.path?.includes('/User_Projects/')) {
-          await deleteServerProjectFolder(endpoint, project.path)
-        }
-      } catch (error) {
-        setChatActionError(`Couldn’t delete project. ${describeHermesError(error)}`)
-        void refreshRoster()
-        return
-      }
-    }
-
-    if (live) void refreshRoster()
-  }
 
   /** Drop a chat from the UI immediately; the server catches up afterwards. */
-  function removeChatLocally(id: string) {
-    const next = allChats.find((chat) => chat.id !== id)
-    const parent = next
-      ? projects.find((project) => project.chats.some((chat) => chat.id === next.id))
-      : undefined
-    historyLoadedRef.current.delete(`chat:${id}`)
-    unpublishedChatIds.current.delete(id)
-    clearContext(id)
-    setWorkspaceFiles((current) => {
-      const updated = { ...current }
-      delete updated[id]
-      return updated
-    })
-    setWorkspacePreviews((current) => {
-      const updated = { ...current }
-      delete updated[id]
-      return updated
-    })
-    setChatDraft(id, '')
-    setChatAttachments(id, [])
-    setProjects((current) =>
-      current.map((project) => ({
-        ...project,
-        chats: project.chats.filter((chat) => chat.id !== id),
-      })),
-    )
-    setLooseChats((current) => current.filter((chat) => chat.id !== id))
-    setThreads((current) => {
-      const updated = { ...current }
-      delete updated[`chat:${id}`]
-      return updated
-    })
-    setChatModelPicks((current) => {
-      const updated = { ...current }
-      delete updated[id]
-      return updated
-    })
-    setSessionProjects((current) => {
-      if (!(id in current)) return current
-      const updated = { ...current }
-      delete updated[id]
-      sessionProjectsRef.current = updated
-      writeSessionProjects(updated)
-      return updated
-    })
-    setSessionProfiles((current) => {
-      if (!(id in current)) return current
-      const updated = { ...current }
-      delete updated[id]
-      sessionProfilesRef.current = updated
-      writeStringMap(SESSION_PROFILES_KEY, updated)
-      return updated
-    })
-    setSelectedChatId((current) => (current === id ? next?.id ?? null : current))
-    if (parent) setExpanded((current) => ({ ...current, [parent.id]: true }))
-  }
-
-  function deleteChat(id: string) {
-    setChatActionError('')
-    setDeleteTarget(null)
-    removeChatLocally(id)
-    if (live) void deleteLive(id)
-  }
 
   function setMessageReaction(id: string, reaction?: MessageReaction) {
     setMessageReactions((current) => {
@@ -4170,7 +3044,7 @@ export function Workbench() {
         replyTo,
       },
       files,
-      orchestrating: selectedModel.provider === ORCHESTRATOR_PROVIDER,
+      orchestrating: currentModel(activeAgent)?.provider === ORCHESTRATOR_PROVIDER,
       text: '',
       tools: [],
       segments: [],
@@ -4190,45 +3064,14 @@ export function Workbench() {
       timers.current.push(timer)
     }
     setChatDraft(chatId, '')
-    setChatAttachments(chatId, [])
     setThreads((current) => ({ ...current, [threadKey]: [...(current[threadKey] ?? []), turn.userMessage] }))
     turnsRef.current.set(turn.threadKey, turn)
     publishTurn(turn)
     return turn
   }
 
-  function moveDraftThread(turn: ChatTurn, chatId: string) {
-    const draftKey = turn.threadKey
-    const nextKey = `chat:${chatId}`
-    turn.chatId = chatId
-    turn.threadKey = nextKey
-    if (voiceCallThreadKeyRef.current === draftKey) voiceCallThreadKeyRef.current = nextKey
-    moveStoredCallSummaries(draftKey, nextKey)
-    if (turnsRef.current.get(draftKey) === turn) {
-      turnsRef.current.delete(draftKey)
-      turnsRef.current.set(nextKey, turn)
-    }
-    setChatTurns((current) => {
-      if (!(draftKey in current)) return current
-      const next = { ...current }
-      delete next[draftKey]
-      next[nextKey] = { ...turn }
-      return next
-    })
-    setSelectedChatId((current) => current === null ? chatId : current)
-    setThreads((current) => {
-      const next = {
-        ...current,
-        [nextKey]: [...(current[nextKey] ?? []), ...(current[draftKey] ?? [])],
-      }
-      delete next[draftKey]
-      return next
-    })
-  }
-
-  async function sendLiveTurn(turn: ChatTurn, text: string, modelChoice?: ChatModel) {
+  async function sendLiveTurn(turn: ChatTurn, text: string) {
     const gateway = ensureGateway()
-    const projectForTurn = draftProject
     const statusAgentId = agentIdForTurn(turn)
     if (statusAgentId) updateAgentStatus(statusAgentId, 'thinking')
     const stagedImages: string[] = []
@@ -4237,56 +3080,10 @@ export function Workbench() {
     }
 
     try {
-      if (turn.chatId === DRAFT_ID) {
-        const projectPath = draftProject?.path?.trim()
-        const runtimeProfile = projectForTurn?.profile || 'default'
-        turn.sessionProfile = runtimeProfile
-        const created = await gateway.request<{
-          session_id: string
-          stored_session_id: string
-          info?: { usage?: unknown }
-        }>('session.create', {
-          source: 'desktop',
-          ...(runtimeProfile !== 'default' ? { profile: runtimeProfile } : {}),
-          ...(projectPath ? { cwd: projectPath, cwd_explicit: true } : {}),
-          ...(modelChoice ? { model: modelChoice.id, provider: modelChoice.provider } : {}),
-        })
-        if (!turnIsCurrent(turn) || gatewayRef.current !== gateway) return
-        if (turn.stage === 'Stopping') {
-          await gateway.request('session.close', { session_id: created.session_id }, 8000).catch(() => undefined)
-          finishTurn(turn, 'Stopped', { restoreDraft: true })
-          return
-        }
-        const newId = created.stored_session_id
-        turn.runtime = created.session_id
-        runtimeRef.current.set(newId, created.session_id)
-        if (projectForTurn) {
-          const next = { ...sessionProjectsRef.current, [newId]: projectForTurn.id }
-          sessionProjectsRef.current = next
-          setSessionProjects(next)
-          writeSessionProjects(next)
-        }
-        if (runtimeProfile !== 'default') {
-          const next = { ...sessionProfilesRef.current, [newId]: runtimeProfile }
-          sessionProfilesRef.current = next
-          setSessionProfiles(next)
-          writeStringMap(SESSION_PROFILES_KEY, next)
-        }
-        const usage = readContextUsage(created.info?.usage)
-        if (usage) saveContext(newId, usage)
-        historyLoadedRef.current.add(`chat:${newId}`)
-        unpublishedChatIds.current.add(newId)
-        setDraftProject(null)
-        setLooseChats((current) => [{ id: newId, title: 'New chat', time: '' }, ...current])
-        moveDraftThread(turn, newId)
-        if (modelChoice) setChatModelPicks((current) => ({ ...current, [newId]: modelChoice }))
-        publishTurn(turn)
-      } else {
-        turn.runtime = await getChatRuntime(gateway, turn.chatId, turn.profile, turn.threadKey)
-        turn.sessionProfile = turn.profile || profileForSession(turn.chatId)
-      }
+      const runtime = await getChatRuntime(gateway, turn.chatId, turn.profile, turn.threadKey)
+      turn.runtime = runtime
+      turn.sessionProfile = turn.profile || agentProfileForSession(turn.chatId)
       checkTurn()
-      const runtime = turn.runtime
       const sessionProfile = turn.sessionProfile || 'default'
       if (turn.reasoning && reasoningRef.current.get(runtime) !== turn.reasoning) {
         const applied = await gateway.request<{ value?: string }>('config.set', {
@@ -4347,46 +3144,6 @@ export function Workbench() {
         error: stopped ? undefined : message,
         restoreDraft: !unknownDelivery,
       })
-    }
-  }
-
-  function playPreviewTurn(turn: ChatTurn) {
-    const preview = demoReply(selectedModel, turn.files.length)
-    const words = preview.text.match(/\S+\s*/g) ?? []
-    let index = 0
-
-    function write() {
-      if (!turnIsCurrent(turn)) return
-      turn.stage = 'Writing'
-      appendTurnText(turn, words.slice(index, index + 2).join(''))
-      index += 2
-      publishTurn(turn)
-      if (index >= words.length) {
-        turn.timer = window.setTimeout(() => finishTurn(turn, 'Completed'), 280)
-      } else {
-        turn.timer = window.setTimeout(write, preview.interval)
-      }
-    }
-
-    if (turn.orchestrating) {
-      const total = 2
-      let done = 0
-      function collectReview() {
-        if (!turnIsCurrent(turn)) return
-        done += 1
-        turn.references = { done, total }
-        if (done === total) turn.stage = 'Combining responses'
-        publishTurn(turn)
-        turn.timer = window.setTimeout(done === total ? write : collectReview, 460)
-      }
-      turn.stage = 'Consulting models'
-      turn.references = { done, total }
-      publishTurn(turn)
-      turn.timer = window.setTimeout(collectReview, 460)
-    } else {
-      turn.stage = 'Thinking'
-      publishTurn(turn)
-      turn.timer = window.setTimeout(write, 400)
     }
   }
 
@@ -4469,11 +3226,7 @@ export function Workbench() {
     if (callOpen) return
     const gateway = ensureGateway()
     const callThreadKey = threadKey
-    const callProfile = tab === 'agents'
-      ? profileForAgent(activeAgent)
-      : activeChat.id !== DRAFT_ID
-        ? profileForSession(activeChat.id)
-        : draftProject?.profile || 'default'
+    const callProfile = profileForAgent(activeAgent)
     voiceCallThreadKeyRef.current = callThreadKey
     callOpenRef.current = true
     setCallOpen(true)
@@ -4583,56 +3336,6 @@ export function Workbench() {
         }
       })()
     })
-  }
-
-  function sendChat(text: string, files: File[], replyTo?: MessageQuote) {
-    if (
-      turnsRef.current.has(`chat:${activeChat.id}`) ||
-      changingModel === activeChat.id ||
-      (!text && !files.length)
-    ) {
-      return
-    }
-    setChatActionError('')
-    const turn = beginTurn(activeChat.id, text, files, undefined, replyTo)
-    if (live) {
-      void sendLiveTurn(turn, text, chatModelPicks[activeChat.id])
-      return
-    }
-    if (activeChat.id === DRAFT_ID) {
-      const id = 'chat-' + Date.now()
-      const title = (text.split('\n')[0] || files[0]?.name || 'New chat').slice(0, 72)
-      if (draftProject) {
-        const projectId = draftProject.id
-        setProjects((current) =>
-          current.map((project) =>
-            project.id === projectId
-              ? { ...project, chats: [{ id, title, time: '' }, ...project.chats] }
-              : project,
-          ),
-        )
-        setSelectedChatId(id)
-        setDraftProject(null)
-      } else {
-        setLooseChats((current) => [{ id, title, time: '' }, ...current])
-      }
-      setChatModelPicks((current) => ({ ...current, [id]: selectedModel }))
-      moveDraftThread(turn, id)
-    }
-    if (turn.reaction?.reactionOnly && !turn.files.length) {
-      // A closing thank-you can be acknowledged with a reaction alone.
-      turn.timer = window.setTimeout(() => {
-        if (!turnIsCurrent(turn)) return
-        turnsRef.current.delete(turn.threadKey)
-        setChatTurns((current) => {
-          const next = { ...current }
-          delete next[turn.threadKey]
-          return next
-        })
-      }, 900)
-      return
-    }
-    playPreviewTurn(turn)
   }
 
   function markPending(key: string, active: boolean) {
@@ -4865,25 +3568,8 @@ export function Workbench() {
     timers.current.push(timer)
   }
 
-
   function testLiveConnection() {
     void connectLive({ url: serverUrl, token })
-  }
-
-  async function connectOpenCode(value: OpenCodeEndpoint) {
-    const url = new URL(value.url.trim())
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
-      throw new Error('Enter an HTTP or HTTPS OpenCode server address.')
-    }
-    if (value.password && url.protocol !== 'https:' && !isLoopbackUrl(url.href)) {
-      throw new Error('Use HTTPS for a password-protected remote OpenCode server.')
-    }
-    const candidate = { ...value, url: url.href.replace(/\/+$/, ''), username: value.username.trim() || 'opencode' }
-    const result = await openCodeRequest<{ healthy?: boolean }>(candidate, '/global/health')
-    if (!result.healthy) throw new Error('The OpenCode server did not report a healthy connection.')
-    await openCodeRequest(candidate, '/path')
-    const saved = saveOpenCodeEndpoint(candidate)
-    setOpenCodeEndpoint({ ...saved, address: candidate.address })
   }
 
   function saveConnection() {
@@ -4906,8 +3592,6 @@ export function Workbench() {
     gatewayRef.current = null
     runtimeRef.current.clear()
     reasoningRef.current.clear()
-    contextReads.current.clear()
-    unpublishedChatIds.current.clear()
     historyLoadedRef.current.clear()
     for (const active of turnsRef.current.values()) {
       window.clearTimeout(active.timer)
@@ -4920,35 +3604,22 @@ export function Workbench() {
     setEndpoint(null)
     setLive(false)
     setLiveModels(null)
-    setLiveMeta({})
     setAgentMeta({})
     setAgentSessionIds({})
     setAgentSessionId(null)
-    setContextByChat({})
-    setWorkspaceFiles({})
-    setWorkspacePreviews({})
     setConnection({ kind: 'idle' })
     setSavedAt(null)
     resetAgentActivity()
     setAgents(storedAgents())
     setInspectorAgentId(null)
     setDeleteAgentTarget(null)
-    localProjects.current = []
-    setProjects(USE_DEMO ? PROJECTS : [])
-    setLooseChats(USE_DEMO ? LOOSE_CHATS : [])
-    setSelectedChatId(USE_DEMO ? 'nav' : null)
-    setDraftProject(null)
-    setThreads(USE_DEMO ? makeInitialThreads() : {})
+    setThreads({})
     setChatDrafts({})
-    setChatFiles({})
     setChatModelPicks({})
-    setChangingModel(null)
     setRefreshingModels(false)
-    setModelConfirmation(null)
     setChatActionError('')
     setHistoryError(null)
-    setExpanded({ desktop: true })
-    setTab(USE_DEMO ? 'chats' : 'settings')
+    setTab(USE_DEMO ? 'agents' : 'settings')
     try {
       localStorage.removeItem(CONNECTION_KEY)
       localStorage.removeItem(LEGACY_SERVER_KEY)
@@ -4957,21 +3628,8 @@ export function Workbench() {
     }
   }
 
-  const isNewChat = activeChat.id === DRAFT_ID
-  const activeChatTurn = chatTurns[`chat:${activeChat.id}`]
   const activeAgentTurn = tab === 'agents' ? chatTurns[threadKey] : undefined
   const activeApprovals = approvals.filter((item) => item.threadKey === threadKey)
-  const busyChatIds = [
-    ...new Set([
-      ...Object.keys(chatTurns)
-        .filter((key) => key.startsWith('chat:'))
-        .map((key) => key.slice(5)),
-      ...Object.entries(liveSessions)
-        .filter(([, info]) => isBusyLiveStatus(info.status))
-        .map(([id]) => id),
-      ...(changingModel ? [changingModel] : []),
-    ]),
-  ]
   const localAgentTurnIds = new Set(
     Object.keys(chatTurns)
       .filter((key) => key.startsWith('agent:'))
@@ -4999,10 +3657,8 @@ export function Workbench() {
   )
   const hasSidebar = tab !== 'settings'
   const sidebarVisible = hasSidebar && sidebarOpen
-  const toggleSidebarLabel = tab === 'agents'
-    ? sidebarVisible ? 'Hide sidebar' : 'Show sidebar'
-    : sidebarVisible ? 'Hide chat list' : 'Show chat list'
-  const sidebarId = tab === 'agents' ? 'agents-sidebar' : 'chats-sidebar'
+  const toggleSidebarLabel = sidebarVisible ? 'Hide sidebar' : 'Show sidebar'
+  const sidebarId = 'agents-sidebar'
 
   if (!bootReady) {
     if (commandMode) {
@@ -5033,20 +3689,12 @@ export function Workbench() {
     >
       <div className="app-titlebar" data-tauri-drag-region />
       <div className="app-left-toolbar">
-        <AppNavigation
-          tab={tab}
-          resolved={resolved}
-          onTabChange={(next) => {
-            setSettingsAgentProfile(undefined)
-            changeTab(next)
-          }}
-          onToggleTheme={() => setPref(resolved === 'dark' ? 'light' : 'dark')}
-        />
+        {hasSidebar ? <span className="agents-toolbar-title">Agents</span> : null}
         {hasSidebar ? (
           <div className="app-left-toolbar-actions">
             <IconButton
               small
-              id={tab === 'chats' ? 'chats-sidebar-toggle' : 'agents-sidebar-toggle'}
+              id="agents-sidebar-toggle"
               label={toggleSidebarLabel}
               title={toggleSidebarLabel}
               aria-expanded={sidebarVisible}
@@ -5055,75 +3703,11 @@ export function Workbench() {
             >
               <PanelLeft size={18} strokeWidth={1.5} />
             </IconButton>
-            {tab === 'chats' ? (
-              <IconButton
-                small
-                label="Search chats"
-                title="Search chats (Ctrl / ⌘ K)"
-                aria-haspopup="dialog"
-                aria-expanded={searchOpen}
-                aria-controls="chat-search-dialog"
-                aria-keyshortcuts="Control+K Meta+K"
-                onClick={() => setSearchOpen(true)}
-              >
-                <Search size={17} strokeWidth={1.65} />
-              </IconButton>
-            ) : null}
-            {tab === 'chats' && openCodeEnabled && live ? (
-              <IconButton small label={hermesArchive ? 'Back to OpenCode chats' : 'Open Hermes chat archive'}
-                aria-pressed={hermesArchive} onClick={() => {
-                  setHermesArchive((current) => !current)
-                  setWorkspaceOpen(false)
-                  setSearchOpen(false)
-                }}>
-                <Archive size={16} strokeWidth={1.6} />
-              </IconButton>
-            ) : null}
           </div>
         ) : null}
       </div>
 
-      {workChats ? (
-        <ChatsSidebar
-          open={sidebarVisible}
-          newChatActive={openCode.isNew}
-          projects={openCode.projects}
-          looseChats={openCode.looseChats}
-          selectedChatId={openCode.selectedId}
-          busyChatIds={openCode.busyIds}
-          projectActionLabel="Remove project from sidebar"
-          expanded={openCode.expanded}
-          onToggleProject={openCode.toggleFolder}
-          onSelectChat={(id) => { openCode.select(id); closeSidebarIfNarrow() }}
-          onNewChat={() => openCode.newChat()}
-          onNewChatInProject={(project) => openCode.newChat(project.path)}
-          onNewProject={() => setOpenCodeFolderOpen(true)}
-          onRequestDeleteProject={setOpenCodeRemoveFolder}
-          onRequestRename={(id) => setOpenCodeRename([...openCode.looseChats, ...openCode.projects.flatMap((project) => project.chats)].find((chat) => chat.id === id))}
-          onForkChat={(id) => void openCode.editSession(id, 'fork')}
-          onRequestDelete={(id) => setOpenCodeDelete([...openCode.looseChats, ...openCode.projects.flatMap((project) => project.chats)].find((chat) => chat.id === id))}
-        />
-      ) : tab === 'chats' ? (
-        <ChatsSidebar
-          open={sidebarVisible}
-          newChatActive={isNewChat}
-          projects={projects}
-          looseChats={looseChats}
-          selectedChatId={activeChat.id}
-          busyChatIds={busyChatIds}
-          readOnly={hermesArchive}
-          expanded={expanded}
-          onToggleProject={toggleProject}
-          onSelectChat={selectChat}
-          onNewChat={newChat}
-          onNewChatInProject={newChatInProject}
-          onNewProject={() => setCreatingProject(true)}
-          onRequestDeleteProject={setDeleteProjectTarget}
-          onRequestRename={requestRename}
-          onForkChat={forkChat}
-          onRequestDelete={requestDelete}
-        />
-      ) : tab === 'agents' ? (
+      {tab === 'agents' ? (
         <AgentsSidebar
           open={sidebarVisible}
           agents={agentRoster}
@@ -5142,6 +3726,10 @@ export function Workbench() {
             setDeleteAgentTarget(agent)
           }}
           onCreateAgent={() => setCreatingAgent(true)}
+          onOpenSettings={() => {
+            setSettingsAgentProfile(undefined)
+            changeTab('settings')
+          }}
         />
       ) : null}
 
@@ -5158,7 +3746,7 @@ export function Workbench() {
 
       <main
         key={tab}
-        className={`app-main${tab === 'chats' ? ' chats-main' : ''}${
+        className={`app-main${
           inspectedAgent && tab === 'agents' ? ' is-inspecting' : ''
         }`}
       >
@@ -5187,7 +3775,7 @@ export function Workbench() {
             onTest={testLiveConnection}
             onSave={saveConnection}
             onDisconnect={disconnect}
-            onBackToApp={() => changeTab(lastAppTabRef.current)}
+            onBackToApp={() => changeTab('agents')}
             onDeleteProfile={removeProfile}
             onProfileModelChanged={(change) => applyAgentProfileModel(change.profile, {
               id: change.model,
@@ -5195,105 +3783,7 @@ export function Workbench() {
               label: displayModelName(change.model),
             })}
             onClearAgentContext={clearAgentContext}
-            openCodeEndpoint={openCodeEndpoint}
-            onSaveOpenCode={connectOpenCode}
             initialAgentProfile={settingsAgentProfile}
-          />
-        ) : workChats ? (
-          <ChatsView
-            key={openCode.selectedId}
-            title={openCode.room?.title ?? 'New chat'}
-            wallpaper={wallpaper}
-            project={openCode.projects.find((project) => project.path === openCode.directory ||
-              project.chats.some((chat) => chat.id === openCode.selectedId))?.name}
-            isNew={openCode.isNew}
-            preview={false}
-            messages={openCode.messages}
-            run={openCode.run}
-            approvals={openCode.approvals}
-            onApprovalRespond={openCode.respondApproval}
-            busyElsewhere={!openCode.ready || (!openCode.run && openCode.busyIds.includes(openCode.selectedId))}
-            loadingHistory={openCode.historyLoading}
-            historyError={openCode.historyError}
-            actionError={openCode.error}
-            model={openCode.selectedModel}
-            modelGroups={openCode.modelGroups}
-            changingModel={false}
-            refreshingModels={openCode.loading}
-            sidebarOpen={sidebarVisible}
-            workspaceOpen={workspaceOpen}
-            searchOpen={searchOpen}
-            chats={[...openCode.looseChats, ...openCode.projects.flatMap((project) => project.chats.map((chat) => ({ ...chat, project: project.name })))]}
-            draft={openCode.draft?.text ?? ''}
-            attachments={openCode.draft?.files ?? []}
-            appIcon={appearance.appIcon}
-            onDraftChange={(text) => openCode.updateDraft(openCode.selectedId, { text })}
-            onFilesChange={(files) => openCode.updateDraft(openCode.selectedId, { files })}
-            onCloseSearch={() => setSearchOpen(false)}
-            onToggleWorkspace={() => setWorkspaceOpen((current) => !current)}
-            onSelectChat={openCode.select}
-            onNewChat={() => openCode.newChat()}
-            onRename={() => openCode.room && setOpenCodeRename({ ...openCode.room, time: '' })}
-            onFork={() => void openCode.editSession(openCode.selectedId, 'fork')}
-            onDelete={() => openCode.room && setOpenCodeDelete({ ...openCode.room, time: '' })}
-            onDismissError={() => openCode.setError('')}
-            onRetryHistory={openCode.retryHistory}
-            onModelChange={openCode.setModel}
-            onRefreshModels={() => void openCode.refresh()}
-            onSend={(text, quote, files) => void openCode.send(text, quote, files)}
-            onStop={() => void openCode.stop()}
-            onOpenAttachment={openAttachment}
-          />
-        ) : tab === 'chats' ? (
-          <ChatsView
-            key={threadKey}
-            title={activeChat.title}
-            readOnly={hermesArchive}
-            wallpaper={wallpaper}
-            project={activeChat.project ?? draftProject?.name}
-            isNew={isNewChat}
-            preview={!live}
-            messages={messages}
-            run={activeChatTurn}
-            approvals={activeApprovals}
-            onApprovalRespond={respondApproval}
-            busyElsewhere={false}
-            loadingHistory={loadingHistory}
-            historyError={activeHistoryError}
-            actionError={chatActionError}
-            model={selectedModel}
-            modelGroups={modelGroups}
-            changingModel={changingModel === activeChat.id}
-            refreshingModels={refreshingModels}
-            sidebarOpen={sidebarVisible}
-            workspaceOpen={workspaceOpen}
-            searchOpen={searchOpen}
-            chats={allChats}
-            context={contextByChat[activeChat.id]}
-            draft={chatDrafts[activeChat.id] ?? ''}
-            attachments={chatFiles[activeChat.id] ?? []}
-            appIcon={appearance.appIcon}
-            onDraftChange={(value) => setChatDraft(activeChat.id, value)}
-            onFilesChange={(files) => setChatAttachments(activeChat.id, files)}
-            onCloseSearch={() => setSearchOpen(false)}
-            onToggleWorkspace={() => setWorkspaceOpen((current) => !current)}
-            onSelectChat={selectChat}
-            onInspectContext={endpoint && historyId ? () => inspectContext(historyId) : undefined}
-            onNewChat={newChat}
-            onRename={() => requestRename(activeChat.id)}
-            onFork={() => forkChat(activeChat.id)}
-            onDelete={() => requestDelete(activeChat.id)}
-            onDismissError={() => setChatActionError('')}
-            onRetryHistory={() => {
-              setHistoryError(null)
-              setHistoryAttempt((current) => current + 1)
-            }}
-            onModelChange={(choice) => void pickChatModel(activeChat.id, choice)}
-            onRefreshModels={live ? () => void refreshModelCatalog() : undefined}
-            onSend={(text, replyTo, files) => sendChat(text, files ?? chatFiles[activeChat.id] ?? [], replyTo)}
-            onSteer={(text, replyTo) => steerTurn(threadKey, text, replyTo)}
-            onStartCall={openVoiceCall}
-            onOpenAttachment={openAttachment}
           />
         ) : (
           <div className="agent-screen">
@@ -5361,134 +3851,11 @@ export function Workbench() {
         )}
       </main>
 
-      {workChats ? (
-        <OpenCodeFiles key={openCode.directory} endpoint={openCodeEndpoint} directory={openCode.directory}
-          open={workspaceOpen} onClose={() => {
-            setWorkspaceOpen(false)
-            document.getElementById('chat-workspace-toggle')?.focus()
-          }} />
-      ) : tab === 'chats' && !hermesArchive ? (
-        <ChatWorkspace
-          open={workspaceOpen}
-          chatId={activeChat.id}
-          cwd={liveMeta[activeChat.id]?.cwd ?? undefined}
-          files={workspaceFiles[activeChat.id] ?? []}
-          attachments={attachmentPreview?.chatId === activeChat.id ? attachmentPreview.items : null}
-          attachmentIndex={attachmentPreview?.chatId === activeChat.id ? attachmentPreview.index : 0}
-          onSelectAttachment={(index) => {
-            setAttachmentPreview((current) => current && current.chatId === activeChat.id ? { ...current, index } : current)
-          }}
-          onClearAttachment={() => setAttachmentPreview(null)}
-          agentUrl={workspacePreviews[activeChat.id]}
-          endpoint={endpoint}
-          light={resolved === 'light'}
-          onClose={() => {
-            setWorkspaceOpen(false)
-            document.getElementById('chat-workspace-toggle')?.focus()
-          }}
-        />
-      ) : null}
-
-      {workChats && openCodeFolderOpen ? (
-        <OpenCodeFolderDialog onClose={() => setOpenCodeFolderOpen(false)} onSave={openCode.addFolder} />
-      ) : null}
-
-      {workChats && openCode.question ? (
-        <OpenCodeQuestionDialog key={openCode.question.id} question={openCode.question}
-          onRespond={(answers) => openCode.respondQuestion(openCode.question!.id, answers)} />
-      ) : null}
-
-      {workChats && openCodeRename ? (
-        <RenameChatDialog key={openCodeRename.id} title={openCodeRename.title}
-          onCancel={() => setOpenCodeRename(undefined)} onRename={(title) => {
-            void openCode.editSession(openCodeRename.id, 'rename', title)
-            setOpenCodeRename(undefined)
-          }} />
-      ) : null}
-
-      {workChats && openCodeDelete ? (
-        <ConfirmDialog title="Delete this OpenCode chat?" confirmLabel="Delete chat"
-          onCancel={() => setOpenCodeDelete(undefined)} onConfirm={() => {
-            void openCode.editSession(openCodeDelete.id, 'delete')
-            setOpenCodeDelete(undefined)
-          }}>
-          The OpenCode session “{openCodeDelete.title}” and its messages will be deleted.
-        </ConfirmDialog>
-      ) : null}
-
-      {workChats && openCodeRemoveFolder ? (
-        <ConfirmDialog title="Remove project from sidebar?" confirmLabel="Remove project"
-          onCancel={() => setOpenCodeRemoveFolder(undefined)} onConfirm={() => {
-            openCode.removeFolder(openCodeRemoveFolder)
-            setOpenCodeRemoveFolder(undefined)
-          }}>
-          “{openCodeRemoveFolder.name}” will be removed from the sidebar. Its files stay in the server folder and its chats appear in Recent.
-        </ConfirmDialog>
-      ) : null}
-
       {imageLightbox ? (
         <ImageLightbox
           item={imageLightbox}
           onClose={() => setImageLightbox(null)}
         />
-      ) : null}
-
-      {renameTarget ? (
-        <RenameChatDialog
-          key={renameTarget.id}
-          title={renameTarget.title}
-          onCancel={() => setRenameTarget(null)}
-          onRename={(title) => {
-            renameChat(renameTarget.id, title)
-            setRenameTarget(null)
-          }}
-        />
-      ) : null}
-
-      {deleteTarget ? (
-        <ConfirmDialog
-          title="Delete this chat?"
-          confirmLabel="Delete"
-          onConfirm={() => deleteChat(deleteTarget.id)}
-          onCancel={() => setDeleteTarget(null)}
-        >
-          {live
-            ? `“${deleteTarget.title}” and its history will be deleted from the gateway.`
-            : `“${deleteTarget.title}” will be removed from this preview.`}
-        </ConfirmDialog>
-      ) : null}
-
-      {deleteProjectTarget ? (
-        <ConfirmDialog
-          title="Delete this project?"
-          confirmLabel="Delete project"
-          onConfirm={() => {
-            const project = deleteProjectTarget
-            setDeleteProjectTarget(null)
-            void deleteProject(project)
-          }}
-          onCancel={() => setDeleteProjectTarget(null)}
-        >
-          {deleteProjectTarget.location === 'cloud'
-            ? `“${deleteProjectTarget.name}”, all of its chats, project memory and the server folder “${deleteProjectTarget.path ?? `~/User_Projects/${deleteProjectTarget.name}`}” with all files will be deleted. This cannot be undone.`
-            : `“${deleteProjectTarget.name}” and all of its chats and project memory will be deleted. Files in “${deleteProjectTarget.path ?? 'the device folder'}” stay on your device.`}
-        </ConfirmDialog>
-      ) : null}
-
-      {modelConfirmation ? (
-        <ConfirmDialog
-          title="Switch model?"
-          confirmLabel="Switch model"
-          confirmVariant="primary"
-          onCancel={() => setModelConfirmation(null)}
-          onConfirm={() => {
-            const { chatId, model } = modelConfirmation
-            setModelConfirmation(null)
-            void pickChatModel(chatId, model, true)
-          }}
-        >
-          {modelConfirmation.message}
-        </ConfirmDialog>
       ) : null}
 
       {creatingAgent ? (
@@ -5501,17 +3868,10 @@ export function Workbench() {
         />
       ) : null}
 
-      {creatingProject ? (
-        <ProjectCreateDialog
-          onClose={() => setCreatingProject(false)}
-          onCreate={createProject}
-        />
-      ) : null}
-
       {callOpen ? (
         <VoiceCall
-          agent={(tab === 'agents' ? activeAgent : chatAgent) ?? AGENTS[0]}
-          activity={tab === 'agents' ? agentActivityView[activeAgent.id] : undefined}
+          agent={activeAgent}
+          activity={agentActivityView[activeAgent.id]}
           busy={false}
           streamingTranscription={DESKTOP && live && Boolean(endpoint)}
           transcribe={live && endpoint
@@ -5519,11 +3879,7 @@ export function Workbench() {
                 endpoint,
                 recording,
                 signal,
-                tab === 'agents'
-                  ? profileForAgent(activeAgent)
-                  : activeChat.id !== DRAFT_ID
-                    ? profileForSession(activeChat.id)
-                    : draftProject?.profile || 'default',
+                profileForAgent(activeAgent),
                 options,
               )
             : undefined}

@@ -11,6 +11,7 @@ import {
   PinOff,
   Plus,
   Search,
+  Settings,
   Trash2,
 } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
@@ -35,6 +36,7 @@ interface AgentsSidebarProps {
   onToggleHidden: (id: string) => void
   onRequestDeleteAgent: (agent: Agent) => void
   onCreateAgent: () => void
+  onOpenSettings: () => void
 }
 
 interface MenuState {
@@ -81,6 +83,7 @@ export function AgentsSidebar({
   onToggleHidden,
   onRequestDeleteAgent,
   onCreateAgent,
+  onOpenSettings,
 }: AgentsSidebarProps) {
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState<MenuState | null>(null)
@@ -568,6 +571,13 @@ export function AgentsSidebar({
         ) : null}
       </div>
 
+
+      <div className="side-foot">
+        <button type="button" className="side-link agent-settings-link" onClick={onOpenSettings}>
+          <Settings size={17} strokeWidth={1.6} aria-hidden="true" />
+          Settings
+        </button>
+      </div>
 
       {menu ? createPortal(
         <div
