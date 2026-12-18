@@ -22,6 +22,8 @@ interface ChatsSidebarProps {
   looseChats: Chat[]
   selectedChatId: string
   busyChatIds?: string[]
+  readOnly?: boolean
+  projectActionLabel?: string
   expanded: Record<string, boolean>
   onToggleProject: (id: string) => void
   onSelectChat: (id: string) => void
@@ -41,6 +43,8 @@ export function ChatsSidebar({
   looseChats,
   selectedChatId,
   busyChatIds = [],
+  readOnly = false,
+  projectActionLabel = 'Delete project',
   expanded,
   onToggleProject,
   onSelectChat,
@@ -141,12 +145,12 @@ export function ChatsSidebar({
           className={`tree-item chat-item${selected ? ' is-selected' : ''}${busy ? ' is-busy' : ''}`}
           aria-current={selected ? 'page' : undefined}
           aria-busy={busy || undefined}
-          aria-keyshortcuts="Shift+F10 ContextMenu"
+          aria-keyshortcuts={readOnly ? undefined : 'Shift+F10 ContextMenu'}
           title={chat.title}
           onClick={() => onSelectChat(chat.id)}
-          onContextMenu={(event) => openChatMenu(event, chat.id)}
+          onContextMenu={readOnly ? undefined : (event) => openChatMenu(event, chat.id)}
           onKeyDown={(event) => {
-            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+            if (!readOnly && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
               event.preventDefault()
               const { left, bottom } = event.currentTarget.getBoundingClientRect()
               showChatMenu(chat.id, event.currentTarget, left, bottom)
@@ -174,7 +178,7 @@ export function ChatsSidebar({
       inert={!open}
     >
       <div className="sidebar-head" aria-hidden="true" />
-      <div className="chats-sidebar-controls">
+      {readOnly ? <h3 className="t-eyebrow side-label">Hermes archive</h3> : <div className="chats-sidebar-controls">
         <button
           type="button"
           className={`chats-new${newChatActive ? ' is-active' : ''}`}
@@ -187,7 +191,7 @@ export function ChatsSidebar({
           <FolderPlus size={17} strokeWidth={1.6} />
           New project
         </button>
-      </div>
+      </div>}
 
       <div className="sidebar-body">
         {projects.length > 0 ? (
@@ -200,18 +204,18 @@ export function ChatsSidebar({
                   <li key={project.id} className="chats-project-group">
                     <div
                       className="chats-project-row"
-                      onContextMenu={(event) => openProjectMenu(event, project)}
+                      onContextMenu={readOnly ? undefined : (event) => openProjectMenu(event, project)}
                     >
                       <button
                         type="button"
                         className="tree-item chats-project"
                         aria-expanded={isOpen}
-                        aria-haspopup="menu"
-                        aria-controls={projectMenuId}
+                        aria-haspopup={readOnly ? undefined : 'menu'}
+                        aria-controls={readOnly ? undefined : projectMenuId}
                         title={project.name}
                         onClick={() => onToggleProject(project.id)}
                         onKeyDown={(event) => {
-                          if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+                          if (!readOnly && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
                             event.preventDefault()
                             const { left, bottom } = event.currentTarget.getBoundingClientRect()
                             showProjectMenu(project, event.currentTarget, left, bottom)
@@ -232,7 +236,7 @@ export function ChatsSidebar({
                           className={`tree-chevron${isOpen ? '' : ' is-closed'}`}
                         />
                       </button>
-                      <button
+                      {!readOnly ? <button
                         type="button"
                         className="chats-project-add"
                         aria-label={`New chat in ${project.name}`}
@@ -240,7 +244,7 @@ export function ChatsSidebar({
                         onClick={() => onNewChatInProject(project)}
                       >
                         <Plus size={14} strokeWidth={2} />
-                      </button>
+                      </button> : null}
                     </div>
                     <div
                       className={`chats-project-body${isOpen ? ' is-open' : ''}`}
@@ -296,7 +300,7 @@ export function ChatsSidebar({
           onClick={() => runProjectAction(onRequestDeleteProject)}
         >
           <Trash2 size={15} strokeWidth={1.5} />
-          Delete project
+          {projectActionLabel}
         </button>
       </div>
     </aside>

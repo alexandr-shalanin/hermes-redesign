@@ -19,7 +19,7 @@ interface ChatSearchDialogProps {
   prompts: ChatPrompt[]
   onSelectChat: (id: string) => void
   onSelectPrompt: (id: string) => void
-  onNewChat: () => void
+  onNewChat?: () => void
   onClose: () => void
 }
 
@@ -38,7 +38,7 @@ export function ChatSearchDialog({ chats, prompts, onSelectChat, onSelectPrompt,
   const groups: { label: string; icon: typeof Search; items: SearchResult[] }[] = [
     {
       label: 'Quick actions', icon: SquarePen,
-      items: scope === 'All' && matches('New chat') ? [{ id: 'new', title: 'New chat', run: onNewChat }] : [],
+      items: onNewChat && scope === 'All' && matches('New chat') ? [{ id: 'new', title: 'New chat', run: onNewChat }] : [],
     },
     {
       label: 'Chats', icon: MessageSquare,

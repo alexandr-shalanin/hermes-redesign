@@ -2163,7 +2163,7 @@ body.is-agent-dragging * {
   object-fit: contain;
 }
 
-.model-mark:is([alt="OpenAI"], [alt="xAI"]) {
+.model-mark:is([alt="OpenAI"], [alt="xAI"], [alt="OpenCode"]) {
   padding: 1px;
   border-radius: 50%;
   background: white;
@@ -2595,6 +2595,83 @@ body.is-agent-dragging * {
   justify-content: flex-end;
   gap: 8px;
   padding: 20px 20px 20px 24px;
+}
+
+.agent-create-config {
+  display: grid;
+  gap: 18px;
+  padding: 18px 24px 0;
+  min-width: 0;
+}
+
+.agent-create-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.agent-create-identity strong {
+  overflow-wrap: anywhere;
+}
+
+.agent-create-identity p {
+  color: var(--text-2);
+  font-size: 0.8rem;
+  margin: 3px 0 0;
+}
+
+.agent-create-config-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-create-models {
+  max-height: 220px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.agent-create-model-group > .t-caption {
+  display: block;
+  padding: 8px 8px 3px;
+  color: var(--text-2);
+}
+
+.agent-create-model {
+  display: flex;
+  width: 100%;
+  min-height: 34px;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-1);
+  text-align: left;
+  font: inherit;
+}
+
+.agent-create-model:hover,
+.agent-create-model[aria-pressed="true"] {
+  background: var(--surface-2);
+}
+
+.agent-create-model > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-create-model > svg,
+.agent-create-model > img {
+  flex: none;
 }
 
 @media (max-height: 730px) {

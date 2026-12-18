@@ -30,9 +30,9 @@ Hermes Desktop is a client: it needs a running Hermes backend. See
 
 ## What it does
 
-Hermes Desktop mirrors the Hermes dashboard and gateway in a native shell. It
-talks to `hermes serve` directly over REST and WebSocket — no browser proxy,
-no CORS, no bundled credentials.
+Hermes Desktop connects the Agents tab to `hermes serve` over REST and
+WebSocket. In the packaged desktop app, work chats and projects connect to a
+separate OpenCode Server over its HTTP API.
 
 - **Projects and chats** — projects group sessions; loose chats stay in
   **Recent**. Server projects get a managed folder under
@@ -65,6 +65,18 @@ no CORS, no bundled credentials.
 - **Desktop details** — native HTTP/WebSocket transport, an overlay title
   bar on macOS, a draggable top strip, sidebar resizing and keyboard
   shortcuts.
+
+## Connect OpenCode for work chats
+
+Start `opencode serve` on the machine that holds the repositories. In
+**Settings → Connection → OpenCode**, enter its server address and, if
+configured, its server username and password. Use a protected HTTPS endpoint
+for a remote server or forward its loopback port through SSH. Configure the
+model provider in OpenCode on that machine.
+
+Open a project with an absolute path on the OpenCode machine. OpenCode owns
+the work sessions, reads and edits files, runs commands and sends requests
+for approval. Existing Hermes chats remain stored on the Hermes Gateway.
 
 ## Connect Hermes
 
@@ -117,8 +129,14 @@ editable name, description and avatar.
 
 ### Create an agent
 
-Pick a name, one of 15 silhouettes and a color from the Maskot palette. The
-preview updates immediately. Preview-created agents live for the session.
+Pick a name, one of 15 silhouettes and a color from the Maskot palette. Next,
+select a model from the live provider catalog and choose a work mode. The
+connected desktop creates a dedicated Hermes profile before adding the agent
+to the sidebar. Its mode can be changed in the agent inspector.
+
+- **Fast** requests low reasoning for quick and routine tasks.
+- **Auto** requests low reasoning for simple greetings and medium reasoning for tasks.
+- **Deep** requests high reasoning for complex work.
 
 <img src="docs/create-agent.png" alt="Create a new agent" width="100%">
 
@@ -184,7 +202,14 @@ repository to the server.
 | `default` | local `hermes-server` | server projects, always-on work |
 | `mac` | SSH to the Mac | Mac projects and their real stack |
 
-Both profiles share the same scoped-memory database and second-brain vault.
+Each profile can have its own scoped-memory database and second-brain vault.
+To split an existing shared database, run
+`python3 integrations/hermes-scoped-memory/isolate_profiles.py` on the
+Hermes host for a dry run, then add `--apply`. The migration copies chat and
+agent facts with identifiable owners, rebuilds their search indexes, and
+preserves the original database and copies of the previous profile settings.
+Previously shared project facts stay in the original database. An already
+running session must reload its memory provider to pick up the new path.
 
 ## Scoped memory
 
@@ -196,7 +221,7 @@ active; `session_search` remains the transcript archive.
 | Scope | Key | Contents |
 |---|---|---|
 | `chat` | session / gateway chat | current task state, todos |
-| `project` | git root or explicit `cwd` | decisions, conventions, facts, pitfalls |
+| `project` | git root or explicit `cwd` within the configured profile store | decisions, conventions, facts, pitfalls |
 | `agent` | Hermes profile | stable preferences and insights |
 
 Storage on the server:
@@ -213,6 +238,18 @@ Extraction is asynchronous, every 5 turns or on an explicit “remember” /
 “запомни”, and at session end. It uses
 `opencode-go/deepseek-v4.1-flash` with `reasoning_effort: low` by default.
 Free models are opt-in through `$HERMES_HOME/scoped-memory.json`.
+
+In **Settings → Agents**, **Очистить контекст** starts a fresh working
+session for an idle agent. This Mac still displays the earlier messages in
+the same conversation. Automatic Hermes compaction runs independently.
+
+On a server configured with scoped memory, the desktop can provision new
+agents from the dedicated `desktop-agent-template` profile. The template's
+description must be `Desktop agent template (private memory)` after its empty
+memory and profile-relative memory paths have been prepared. The server
+administrator can use `integrations/hermes-scoped-memory/tune_desktop_agents.py`
+in dry-run mode or with `--apply` to tune messenger profiles and prepare the
+unused template. Existing agent configuration and SOUL changes are backed up.
 
 Deletion is part of the contract:
 
@@ -328,9 +365,6 @@ scripts/                   connect and asset export helpers
   socket surfaces an error in the thread.
 - **Slash commands and message-history search** are not implemented. The
   project list is read-only apart from creating projects.
-- **Agent profiles** are partly wired: the default Hermes profile is live,
-  while creating agents is a preview feature and extra profiles are not routed
-  through their own event streams yet.
 - **Tokens** are kept in browser storage, not the OS keychain.
 - **Builds are unsigned**. macOS and Windows will show their usual warnings.
 - **Demo data** is browser-preview only. The packaged desktop app shows real

@@ -6,6 +6,7 @@ import { MonoTag, StatusDot } from '../../ui/Badge'
 import { fetchModelOptions } from '../../lib/hermes'
 import type { HermesEndpoint, HermesModelOptions } from '../../lib/hermes'
 import { displayModelName } from '../../lib/models'
+import { AGENT_TEMPLATE_NAME } from '../../lib/agentProfile'
 import {
   fetchProfiles,
   fetchSoul,
@@ -34,9 +35,11 @@ interface AgentsSectionProps {
   onAgentsChanged?: () => void
   onProfileModelChanged?: (change: AgentProfileModelChange) => void | Promise<void>
   onDeleteProfile?: (name: string) => Promise<void>
+  onClearContext: (name: string) => Promise<string>
+  initialProfile?: string
 }
 
-export function AgentsSection({ endpoint, onAgentsChanged, onProfileModelChanged, onDeleteProfile }: AgentsSectionProps) {
+export function AgentsSection({ endpoint, onAgentsChanged, onProfileModelChanged, onDeleteProfile, onClearContext, initialProfile }: AgentsSectionProps) {
   const profiles = useAsyncResource<{ profiles: HermesProfile[] }>(
     () => fetchProfiles(endpoint),
     [endpoint.url, endpoint.token],
@@ -45,9 +48,9 @@ export function AgentsSection({ endpoint, onAgentsChanged, onProfileModelChanged
     () => fetchModelOptions(endpoint),
     [endpoint.url, endpoint.token],
   )
-  const [expanded, setExpanded] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState<string | null>(initialProfile ?? null)
 
-  const list = [...(profiles.data?.profiles ?? [])].sort((a, b) => {
+  const list = (profiles.data?.profiles ?? []).filter((profile) => profile.name !== AGENT_TEMPLATE_NAME).sort((a, b) => {
     if (a.is_default !== b.is_default) return a.is_default ? -1 : 1
     return a.name.localeCompare(b.name)
   })
@@ -105,6 +108,7 @@ export function AgentsSection({ endpoint, onAgentsChanged, onProfileModelChanged
                   onAgentsChanged?.()
                 }
               : undefined}
+            onClearContext={() => onClearContext(profile.name)}
           />
         ))}
       </div>
@@ -120,6 +124,7 @@ function ProfileRow({
   onToggle,
   onSaved,
   onDelete,
+  onClearContext,
 }: {
   endpoint: HermesEndpoint
   profile: HermesProfile
@@ -128,6 +133,7 @@ function ProfileRow({
   onToggle: () => void
   onSaved: (model?: { provider: string; model: string }) => void | Promise<void>
   onDelete?: () => Promise<void>
+  onClearContext: () => Promise<string>
 }) {
   const [model, setModel] = useState(() => profile.model ?? '')
   const [provider, setProvider] = useState(() => profile.provider ?? '')
@@ -140,6 +146,20 @@ function ProfileRow({
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [clearing, setClearing] = useState(false)
+
+  async function clearContext() {
+    setClearing(true)
+    setError('')
+    setNotice('')
+    try {
+      setNotice(await onClearContext())
+    } catch (reason) {
+      setError(errorMessage(reason))
+    } finally {
+      setClearing(false)
+    }
+  }
 
   const modelValue =
     providers
@@ -301,6 +321,16 @@ function ProfileRow({
                   The system prompt for this agent. Load it to inspect or edit.
                 </p>
               )}
+            </div>
+
+            <div className="settings-field">
+              <div className="settings-label-row">
+                <span className="settings-label">Контекст чата</span>
+                <Button size="sm" variant="ghost" loading={clearing} onClick={() => void clearContext()}>
+                  Очистить контекст
+                </Button>
+              </div>
+              <p className="field-hint">Следующий ответ начнётся с чистого контекста. Переписка и личная память останутся.</p>
             </div>
 
             {notice ? <SettingsNotice tone="ok">{notice}</SettingsNotice> : null}

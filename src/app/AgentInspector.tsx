@@ -19,6 +19,9 @@ import { SHAPE_LABELS } from '../mascot/mascot-catalog'
 import type { Agent } from './data'
 import { AgentAvatar } from './AgentAvatar'
 import { AutoSizeInput } from './AutoSizeInput'
+import { Segmented } from '../ui/Segmented'
+import { AGENT_WORK_MODES, AGENT_MODE_DESCRIPTIONS } from '../lib/agentMode'
+import type { AgentWorkMode } from '../lib/agentMode'
 import {
   AGENT_SHAPES,
   agentRoleStyle,
@@ -31,6 +34,7 @@ interface AgentInspectorProps {
   onUpdate: (id: string, patch: Partial<Agent>) => void
   onClose: () => void
   onOpenSettings: () => void
+  onWorkModeChange: (id: string, mode: AgentWorkMode) => Promise<void>
   closing?: boolean
 }
 
@@ -49,11 +53,27 @@ export function AgentInspector({
   onUpdate,
   onClose,
   onOpenSettings,
+  onWorkModeChange,
   closing = false,
 }: AgentInspectorProps) {
   const [tab, setTab] = useState<'activity' | 'library'>('activity')
   const [editor, setEditor] = useState<EditorAnchor | null>(null)
   const [libraryQuery, setLibraryQuery] = useState('')
+  const [changingMode, setChangingMode] = useState(false)
+  const [modeError, setModeError] = useState('')
+
+  async function changeMode(mode: AgentWorkMode) {
+    if (changingMode || mode === (agent.workMode ?? 'auto')) return
+    setChangingMode(true)
+    setModeError('')
+    try {
+      await onWorkModeChange(agent.id, mode)
+    } catch (reason) {
+      setModeError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setChangingMode(false)
+    }
+  }
 
   useEffect(() => {
     if (!editor) return
@@ -209,7 +229,14 @@ export function AgentInspector({
                     onSave={(tagline) => update({ tagline })}
                   />
                 </div>
-
+                <div className="agent-panel-section agent-create-config-field">
+                  <span className="settings-label">Work mode</span>
+                  <Segmented label="Agent work mode" full options={AGENT_WORK_MODES}
+                    value={agent.workMode ?? 'auto'} onChange={(workMode) => void changeMode(workMode)} />
+                  <p className="field-hint">{AGENT_MODE_DESCRIPTIONS[agent.workMode ?? 'auto']}</p>
+                  {changingMode ? <p className="field-hint" role="status">Saving…</p> : null}
+                  {modeError ? <p className="settings-row-danger" role="alert">{modeError}</p> : null}
+                </div>
               </>
             ) : (
               <>

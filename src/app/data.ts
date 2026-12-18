@@ -3,6 +3,7 @@ import type { ExpressionId, EyeStyle } from '../mascot/engine/bot-types'
 import type { MascotShapeId } from '../mascot/figures'
 import type { MascotLook } from '../mascot/mascot-types'
 import type { AgentStatus } from './agentStatus'
+import type { AgentWorkMode } from '../lib/agentMode'
 
 export interface Chat {
   id: string
@@ -32,6 +33,7 @@ export interface Agent {
   /** Hermes profile that backs this agent. */
   profile?: string
   currentModel?: ChatModel
+  workMode?: AgentWorkMode
   /** True when the agent mirrors a profile created on the server. */
   server?: boolean
   local?: boolean

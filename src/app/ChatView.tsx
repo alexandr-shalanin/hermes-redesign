@@ -1,6 +1,7 @@
 import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, CircleAlert, X } from 'lucide-react'
+import { IconButton } from '../ui/IconButton'
 import {
   AssistantMessage,
   ChatLoadingSkeleton,
@@ -61,6 +62,8 @@ interface ChatViewProps {
   busyElsewhere?: boolean
   model: string
   modelGroups?: ModelGroup[]
+  actionError?: string
+  onDismissError?: () => void
   reactions?: Record<string, MessageReaction>
   onReactMessage?: (id: string, emoji: string) => void
   onOpenAgent?: () => void
@@ -88,6 +91,8 @@ export function ChatView({
   busyElsewhere = false,
   model,
   modelGroups,
+  actionError,
+  onDismissError,
   reactions,
   onReactMessage,
   onOpenAgent,
@@ -363,6 +368,13 @@ export function ChatView({
 
       <div className="chat-foot" style={bubbleTone}>
         <div className="chat-compose">
+          {actionError ? (
+            <div className="chats-error chats-action-error" role="alert">
+              <CircleAlert size={16} />
+              <p>{actionError}</p>
+              <IconButton small label="Dismiss error" onClick={onDismissError}><X size={15} /></IconButton>
+            </div>
+          ) : null}
           <ChatComposer
             previous={customTheme === 'command-98' ? previousRequest(messages) : undefined}
             value={draft}

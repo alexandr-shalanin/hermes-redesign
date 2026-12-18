@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { PanelLeft, Search } from 'lucide-react'
+import { Archive, PanelLeft, Search } from 'lucide-react'
 import { useTheme } from '../lib/useTheme'
 import { useAppearance } from '../lib/useAppearance'
 import { usePearlLight } from './PearlWord'
@@ -25,6 +25,10 @@ import type { CreateProjectInput } from './ProjectCreateDialog'
 import { ChatView } from './ChatView'
 import { VoiceCall } from './VoiceCall'
 import { ChatsView } from './ChatsView'
+import { OpenCodeFiles, OpenCodeFolderDialog, OpenCodeQuestionDialog } from './OpenCodePanels'
+import { useOpenCodeWorkspace } from './useOpenCodeWorkspace'
+import { openCodeRequest, readOpenCodeEndpoint, saveOpenCodeEndpoint } from '../lib/openCode'
+import type { OpenCodeEndpoint } from '../lib/openCode'
 import {
   approvalKey,
   approvalResult,
@@ -77,7 +81,9 @@ import {
 } from '../lib/gatewayHistory'
 import { deleteProfile as deleteHermesProfile, fetchProfiles, saveProfileModel } from '../lib/hermesSettings'
 import type { HermesProfile } from '../lib/hermesSettings'
-import { AGENT_PROFILE_NAME, ensureAgentProfile } from '../lib/agentProfile'
+import { AGENT_PROFILE_NAME, AGENT_TEMPLATE_NAME, ensureAgentProfile, provisionNamedAgent, provisionDesktopAgent, setAgentProfileMode } from '../lib/agentProfile'
+import { agentReasoning, isAgentWorkMode } from '../lib/agentMode'
+import type { AgentReasoning, AgentWorkMode } from '../lib/agentMode'
 import type {
   ContextUsage,
   HermesEndpoint,
@@ -126,6 +132,19 @@ interface ReactionHint {
   reactionOnly: boolean
 }
 
+interface AgentContext {
+  active: string
+  archived: { id: string; profile: string }[]
+}
+
+function agentContexts(endpoint: HermesEndpoint): Record<string, AgentContext> {
+  try {
+    return JSON.parse(localStorage.getItem(`${AGENT_CONTEXT_KEY}:${endpoint.url}`) ?? '{}') ?? {}
+  } catch {
+    return {}
+  }
+}
+
 /** User-editable fields that survive a restart. `avatar: null` clears a photo. */
 interface AgentOverride {
   name?: string
@@ -136,6 +155,7 @@ interface AgentOverride {
   pinned?: boolean
   avatar?: string | null
   mascot?: Agent['mascot']
+  workMode?: AgentWorkMode
 }
 
 function readAgentOverrides(): Record<string, AgentOverride> {
@@ -157,6 +177,7 @@ function readAgentOverrides(): Record<string, AgentOverride> {
       if (typeof source.greeting === 'string') override.greeting = source.greeting
       if (typeof source.hidden === 'boolean') override.hidden = source.hidden
       if (typeof source.pinned === 'boolean') override.pinned = source.pinned
+      if (isAgentWorkMode(source.workMode)) override.workMode = source.workMode
       if (typeof source.avatar === 'string') override.avatar = source.avatar
       else if (source.avatar === null) override.avatar = null
       if (source.mascot && typeof source.mascot === 'object') {
@@ -192,6 +213,7 @@ function applyAgentOverrides(
     if (typeof override.greeting === 'string') next.greeting = override.greeting
     if (typeof override.hidden === 'boolean') next.hidden = override.hidden
     if (typeof override.pinned === 'boolean') next.pinned = override.pinned
+    if (override.workMode) next.workMode = override.workMode
     if (override.avatar === null) next.avatar = undefined
     else if (typeof override.avatar === 'string') next.avatar = override.avatar
     if (override.mascot) next.mascot = override.mascot
@@ -208,6 +230,7 @@ function rememberAgentOverride(id: string, patch: Partial<Agent>) {
   if (typeof patch.greeting === 'string') next.greeting = patch.greeting
   if (typeof patch.hidden === 'boolean') next.hidden = patch.hidden
   if (typeof patch.pinned === 'boolean') next.pinned = patch.pinned
+  if (patch.workMode) next.workMode = patch.workMode
   if ('avatar' in patch) {
     next.avatar = typeof patch.avatar === 'string' ? patch.avatar : null
   }
@@ -257,8 +280,7 @@ function writeLocalAgents(agents: Agent[]) {
   }
 }
 
-/** Local agents share the `agent` profile, so remember which UI agent owns
- *  each server session. Without this all their sessions look like Hermes. */
+/** Keep the local ownership of legacy conversations on the shared profile. */
 function readAgentSessionOwners(): Record<string, string> {
   try {
     const parsed = JSON.parse(
@@ -346,8 +368,9 @@ interface ChatTurn extends ChatRun {
   chatId: string
   threadKey: string
   replyId: string
-  /** Agent whose turn this is; local agents share the `agent` profile. */
+  /** Agent whose turn this is. */
   agentId?: string
+  reasoning?: AgentReasoning
   /** Agent profile used for status, when the turn belongs to an agent. */
   profile?: string
   /** Hermes profile that owns the session (chat projects may use `mac`). */
@@ -728,7 +751,7 @@ function sessionTitle(session: HermesSessionPreview): string {
   return 'Untitled chat'
 }
 
-const NON_AGENT_PROFILES = new Set(['default', 'mac'])
+const NON_AGENT_PROFILES = new Set(['default', 'mac', AGENT_TEMPLATE_NAME])
 const USER_SESSION_SOURCES = new Set([
   'desktop',
   'webapp',
@@ -768,7 +791,7 @@ function initialAgentActivity(): Record<string, AgentActivity> {
 }
 
 function profileForAgent(agent: Agent): string {
-  return agent.profile || (agent.local ? AGENT_PROFILE_NAME : agent.id)
+  return agent.profile || agent.id
 }
 
 function agentDisplayName(name: string, displayName?: string | null): string {
@@ -983,6 +1006,16 @@ export function Workbench() {
   })
   const [sidebarOpen, setSidebarOpen] = useState(() => !isNarrow())
   const [workspaceOpen, setWorkspaceOpen] = useState(false)
+  const [settingsAgentProfile, setSettingsAgentProfile] = useState<string>()
+  const [openCodeEndpoint, setOpenCodeEndpoint] = useState(readOpenCodeEndpoint)
+  const [openCodeFolderOpen, setOpenCodeFolderOpen] = useState(false)
+  const [openCodeRename, setOpenCodeRename] = useState<Chat>()
+  const [openCodeDelete, setOpenCodeDelete] = useState<Chat>()
+  const [openCodeRemoveFolder, setOpenCodeRemoveFolder] = useState<Project>()
+  const [hermesArchive, setHermesArchive] = useState(false)
+  const openCodeEnabled = DESKTOP || openCodeEndpoint.password !== '' || openCodeEndpoint.url !== 'http://127.0.0.1:4096'
+  const workChats = tab === 'chats' && openCodeEnabled && !hermesArchive
+  const openCode = useOpenCodeWorkspace(openCodeEndpoint, workChats)
   const sidebar = useSidebarWidth(tab === 'chats' && workspaceOpen, appearance.uiScale / 100)
   const [searchOpen, setSearchOpen] = useState(false)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
@@ -1050,6 +1083,7 @@ export function Workbench() {
   const [profileModels, setProfileModels] = useState<Record<string, ChatModel>>({})
   const [agentSessionIds, setAgentSessionIds] = useState<Record<string, string>>({})
   const [agentSessionId, setAgentSessionId] = useState<string | null>(null)
+  const resettingAgentSessions = useRef(new Set<string>())
   const [liveModels, setLiveModels] = useState<HermesModelOptions | null>(null)
   const [contextByChat, setContextByChat] = useState<Record<string, ContextUsage>>({})
   const [workspaceFiles, setWorkspaceFiles] = useState<Record<string, WorkspaceFile[]>>({})
@@ -1078,6 +1112,7 @@ export function Workbench() {
   const statusTimers = useRef<Record<string, number>>({})
   const gatewayRef = useRef<HermesGateway | null>(null)
   const runtimeRef = useRef<Map<string, string>>(new Map())
+  const reasoningRef = useRef(new Map<string, AgentReasoning>())
   const contextReads = useRef(new Map<string, symbol>())
   const unpublishedChatIds = useRef(new Set<string>())
   const rosterRequest = useRef(0)
@@ -1330,6 +1365,7 @@ export function Workbench() {
     return profileModel
       ?? (session ? chatModelPicks[session] : undefined)
       ?? (info?.model ? { id: info.model, provider: info.provider || undefined } : undefined)
+      ?? agent.currentModel
       ?? (liveModels?.model ? { id: liveModels.model, provider: liveModels.provider } : undefined)
   }
 
@@ -2004,6 +2040,7 @@ export function Workbench() {
       setApprovals([])
       setLiveSessions({})
       runtimeRef.current.clear()
+      reasoningRef.current.clear()
       const activeTurns = [...turnsRef.current.values()]
       if (live && activeTurns.length) {
         for (const active of activeTurns) {
@@ -2184,8 +2221,10 @@ export function Workbench() {
         ? [[profile.name, { id: profile.model, provider: profile.provider || undefined }]]
         : []
     ))))
+    const localIds = new Set(readLocalAgents().map((agent) => agent.id))
     const serverAgents = profiles
       .filter((profile) => !NON_AGENT_PROFILES.has(profile.name) && profile.name !== AGENT_PROFILE_NAME)
+      .filter((profile) => !localIds.has(profile.name))
       .map((profile) => ({
         id: profile.name,
         name: agentDisplayName(profile.name, profile.display_name),
@@ -2246,6 +2285,7 @@ export function Workbench() {
     sessionList: HermesSessionRecord[],
     selectFirst: boolean,
     profiles: HermesProfile[] = [],
+    source?: HermesEndpoint,
   ) {
     applyServerProfiles(profiles)
     const agentProfiles = new Set([
@@ -2330,30 +2370,23 @@ export function Workbench() {
     const latestAgentSessions: Record<string, string> = {}
     const latestAgentTimes: Record<string, number> = {}
     const sessionOwners = agentSessionOwnersRef.current
-    const localAgentStarts = agents
-      .filter((agent) => agent.local)
-      .map((agent) => {
-        const created = Number(agent.id.replace(/^agent-/, ''))
-        return { id: agent.id, at: Number.isFinite(created) ? created / 1000 : 0 }
-      })
-      .filter((entry) => entry.at > 0)
-      .sort((a, b) => b.at - a.at)
     for (const session of nextAgentSessions) {
       const profile = session.profile_name || session.profile || AGENT_PROFILE_NAME
-      // A local agent and Hermes share the `agent` profile; the owner map
-      // keeps their sessions apart after a reload. Older sessions without an
-      // owner fall back to the newest local agent created before them.
       const ownedBy =
         profile === AGENT_PROFILE_NAME ? sessionOwners[session.id] : undefined
       const sessionTime = session.last_active ?? session.started_at ?? 0
-      const inferredOwner =
-        profile === AGENT_PROFILE_NAME && !ownedBy
-          ? localAgentStarts.find((entry) => entry.at <= sessionTime)?.id
-          : undefined
-      const agentId = ownedBy || inferredOwner || agentIdForProfile(profile)
-      if (!latestAgentSessions[agentId] || sessionTime > (latestAgentTimes[agentId] ?? -Infinity)) {
+      const agentId = ownedBy || agentIdForProfile(profile)
+      const existing = nextAgentMeta[latestAgentSessions[agentId]]
+      const existingIsLegacy = (existing?.profile_name || existing?.profile) === AGENT_PROFILE_NAME && agentId !== 'hermes'
+      if (!latestAgentSessions[agentId] || (existingIsLegacy && !ownedBy) ||
+        (Boolean(ownedBy) === existingIsLegacy && sessionTime > (latestAgentTimes[agentId] ?? -Infinity))) {
         latestAgentSessions[agentId] = session.id
         latestAgentTimes[agentId] = sessionTime
+      }
+    }
+    if (source) {
+      for (const [agentId, context] of Object.entries(agentContexts(source))) {
+        latestAgentSessions[agentId] = context.active
       }
     }
     setAgentSessionIds((current) => {
@@ -2417,6 +2450,7 @@ export function Workbench() {
           [...sessionList.sessions, ...macSessions.sessions, ...agentSessions],
           false,
           profileList.profiles,
+          source,
         )
       }
     } catch {
@@ -2466,7 +2500,7 @@ export function Workbench() {
       add(
         `agent:${agentId}`,
         sessionId,
-        session?.profile_name || session?.profile || 'agent',
+        session?.profile_name || session?.profile || sessionProfilesRef.current[sessionId] || 'agent',
       )
     }
 
@@ -2479,12 +2513,18 @@ export function Workbench() {
     let done = 0
     await mapWithLimit(queue, 6, async (task) => {
       try {
-        const history = await fetchHistory(source, task.historyId, task.profile)
+        const [history, ...earlier] = await Promise.all([
+          fetchHistory(source, task.historyId, task.profile),
+          ...(task.key.startsWith('agent:') ? archivedAgentHistory(source, task.key.slice(6), task.historyId, task.profile) : []),
+        ])
         historyLoadedRef.current.add(task.label)
         setThreads((current) =>
           current[task.key]
             ? current
-            : { ...current, [task.key]: withCallSummaries(task.key, mapHistory(history.messages)) },
+            : { ...current, [task.key]: withCallSummaries(task.key, [
+              ...earlier.flatMap((item) => item ? mapHistory(item.messages) : []),
+              ...mapHistory(history.messages),
+            ]) },
         )
       } catch {
         /* A chat that fails here can still load on demand. */
@@ -2532,6 +2572,7 @@ export function Workbench() {
       gateway.onServerRequest((request) => serverRequestHandlerRef.current(request))
       gatewayRef.current = gateway
       runtimeRef.current = new Map()
+      reasoningRef.current.clear()
       contextReads.current.clear()
       unpublishedChatIds.current.clear()
       historyLoadedRef.current = new Set()
@@ -2566,6 +2607,7 @@ export function Workbench() {
         [...sessionList.sessions, ...macSessions.sessions, ...agentSessionList],
         options.select ?? true,
         profileList.profiles,
+        next,
       )
       setConnection({
         kind: 'ok',
@@ -2722,7 +2764,7 @@ export function Workbench() {
   }, [])
 
   useEffect(() => {
-    if (!endpoint || !historyId || !historyKey) return
+    if (!endpoint || !historyId || !historyKey || workChats) return
     if (historyLoadedRef.current.has(historyKey)) return
     let cancelled = false
     setHistoryError(null)
@@ -2730,12 +2772,10 @@ export function Workbench() {
       current[historyKey] ? current : { ...current, [historyKey]: true },
     )
 
-    fetchHistory(
-      endpoint,
-      historyId,
-      tab === 'agents' ? agentProfileForSession(historyId) : profileForSession(historyId),
-    )
-      .then((history) => {
+    const profile = tab === 'agents' ? agentProfileForSession(historyId) : profileForSession(historyId)
+    const archived = tab === 'agents' ? archivedAgentHistory(endpoint, activeAgent.id, historyId, profile) : []
+    Promise.all([fetchHistory(endpoint, historyId, profile), ...archived])
+      .then(([history, ...earlier]) => {
         if (cancelled) return
         historyLoadedRef.current.add(historyKey)
         const files = filesFromHistory(history.messages)
@@ -2744,7 +2784,10 @@ export function Workbench() {
         }))
         setThreads((current) => ({
           ...current,
-          [threadKey]: withCallSummaries(threadKey, mapHistory(history.messages)),
+          [threadKey]: withCallSummaries(threadKey, [
+            ...earlier.flatMap((item) => item ? mapHistory(item.messages) : []),
+            ...mapHistory(history.messages),
+          ]),
         }))
       })
       .catch((error) => {
@@ -2764,7 +2807,7 @@ export function Workbench() {
     return () => {
       cancelled = true
     }
-  }, [endpoint, historyId, historyKey, historyAttempt, threadKey])
+  }, [endpoint, historyId, historyKey, historyAttempt, threadKey, workChats])
 
   useEffect(() => {
     if (!live || tab !== 'agents' || !endpoint || !agentSessionId) return
@@ -2991,6 +3034,17 @@ export function Workbench() {
     rememberAgentOverride(id, patch)
   }
 
+  async function changeAgentWorkMode(id: string, workMode: AgentWorkMode) {
+    const agent = agents.find((item) => item.id === id)
+    if (!agent) return
+    if (live && endpoint) {
+      const profile = profileForAgent(agent)
+      if (agent.local && !profileModels[profile]) await provisionNamedAgent(endpoint, profile, agent.name, agent.role)
+      await setAgentProfileMode(ensureGateway(), profile, workMode)
+    }
+    updateAgent(id, { workMode })
+  }
+
   function toggleAgentHidden(id: string) {
     const target = agents.find((agent) => agent.id === id)
     if (!target) return
@@ -3034,6 +3088,13 @@ export function Workbench() {
     }
     for (const [sessionId, meta] of Object.entries(agentMeta)) {
       if ((meta.profile_name || meta.profile) === profile) ids.add(sessionId)
+    }
+    if (agentId && endpoint) {
+      const contexts = agentContexts(endpoint)[agentId]
+      if (contexts?.active) ids.add(contexts.active)
+      for (const archived of contexts?.archived ?? []) {
+        if (archived?.id) ids.add(archived.id)
+      }
     }
     return ids
   }
@@ -3081,6 +3142,7 @@ export function Workbench() {
             .request('session.close', { session_id: runtime, ...profileParams }, 12_000)
             .catch(() => undefined)
           runtimeRef.current.delete(sessionId)
+          reasoningRef.current.delete(runtime)
         }
         await gateway
           .request('session.delete', { session_id: sessionId, ...profileParams }, 15_000)
@@ -3151,6 +3213,8 @@ export function Workbench() {
     }
 
     for (const sessionId of removedSessions) {
+      const runtime = runtimeRef.current.get(sessionId)
+      if (runtime) reasoningRef.current.delete(runtime)
       runtimeRef.current.delete(sessionId)
       historyLoadedRef.current.delete(`${key}:${sessionId}`)
       clearContext(sessionId)
@@ -3308,8 +3372,13 @@ export function Workbench() {
     await refreshRoster()
   }
 
-  function createAgent(input: CreateAgentInput) {
-    const id = `agent-${Date.now()}`
+  async function createAgent(input: CreateAgentInput) {
+    const id = input.id
+    if (DESKTOP && (!live || !endpoint)) throw new Error('Connect to Hermes before creating an agent.')
+    if (live && endpoint) {
+      await provisionDesktopAgent(endpoint, ensureGateway(), id, input.name, input.role, input.model, input.workMode)
+      setProfileModels((current) => ({ ...current, [id]: input.model }))
+    }
     const agent: Agent = {
       id,
       name: input.name,
@@ -3317,20 +3386,25 @@ export function Workbench() {
       tagline: 'A fresh agent, ready for a task.',
       greeting: 'A fresh agent, ready for a task.',
       local: true,
+      server: live,
+      profile: id,
+      workMode: input.workMode,
+      currentModel: input.model,
       initialStatus: 'idle',
       mascot: input.mascot,
     }
     setAgents((current) => {
-      const next = [...current, agent]
+      const next = [...current.filter((item) => item.id !== id), agent]
       writeLocalAgents(next)
       return next
     })
-    if (agent.role) rememberAgentOverride(id, { role: agent.role })
+    rememberAgentOverride(id, { role: agent.role, workMode: input.workMode })
     setAgentActivity((current) => ({ ...current, [id]: { status: 'idle' } }))
     setSelectedAgentId(id)
     setCreatingAgent(false)
     setTab('agents')
     setInspectorAgentId(id)
+    if (live && endpoint) void refreshRoster(endpoint)
   }
 
   function toggleProject(id: string) {
@@ -3362,6 +3436,7 @@ export function Workbench() {
       if (switched.confirm_required) {
         throw new Error(switched.confirm_message || 'The gateway refused to switch models.')
       }
+      reasoningRef.current.delete(runtime)
       clearContext(sessionId)
       setChatModelPicks((current) => {
         if (!(sessionId in current)) return current
@@ -3385,6 +3460,7 @@ export function Workbench() {
   async function pickAgentProfileModel(agent: Agent, choice: ChatModel) {
     if (!endpoint || !live || !choice.provider) return
     const profile = profileForAgent(agent)
+    if (agent.local) await provisionNamedAgent(endpoint, profile, agent.name, agent.role)
     await saveProfileModel(endpoint, profile, choice.provider, choice.id)
     await applyAgentProfileModel(profile, choice)
   }
@@ -3529,6 +3605,51 @@ export function Workbench() {
     return result.session_id
   }
 
+  async function clearAgentContext(profile: string): Promise<string> {
+    if (!endpoint) throw new Error('Подключите Hermes, чтобы очистить контекст.')
+    const agent = agentRoster.find((item) => profileForAgent(item) === profile && agentSessionIds[item.id])
+    const sessionId = agent && agentSessionIds[agent.id]
+    if (!agent || !sessionId) return 'У агента пока нет активного контекста.'
+    if (agentProfileForSession(sessionId) !== profile) return 'Личная сессия появится после следующего сообщения агенту.'
+    const key = `agent:${agent.id}`
+    const liveStatus = liveSessions[sessionId]?.status
+    if (turnsRef.current.has(key) || pendingKeys[key] || voiceCallThreadKeyRef.current === key ||
+        (liveStatus && !['idle', 'ready'].includes(liveStatus)) || resettingAgentSessions.current.has(sessionId)) {
+      throw new Error('Дождитесь завершения текущего ответа.')
+    }
+
+    const gateway = ensureGateway()
+    resettingAgentSessions.current.add(sessionId)
+    markPending(key, true)
+    try {
+      const selected = currentModel(agent)
+      const created = await gateway.request<{ session_id: string; stored_session_id: string }>('session.create', {
+        source: 'desktop',
+        ...(profile !== 'default' ? { profile } : {}),
+        ...(selected?.provider ? { model: selected.id, provider: selected.provider } : {}),
+      }, 30_000)
+      if (gatewayRef.current !== gateway) throw new Error('Подключение к Hermes изменилось.')
+      const id = created.stored_session_id
+      const contexts = agentContexts(endpoint)
+      const archived = contexts[agent.id]?.archived ?? []
+      contexts[agent.id] = { active: id, archived: [...archived, { id: sessionId, profile }] }
+      localStorage.setItem(`${AGENT_CONTEXT_KEY}:${endpoint.url}`, JSON.stringify(contexts))
+      rememberAgentSession(id, agent.id)
+      const profiles = { ...sessionProfilesRef.current, [id]: profile }
+      sessionProfilesRef.current = profiles
+      setSessionProfiles(profiles)
+      writeStringMap(SESSION_PROFILES_KEY, profiles)
+      runtimeRef.current.set(id, created.session_id)
+      if (threads[key]) historyLoadedRef.current.add(`${key}:${id}`)
+      setAgentSessionIds((current) => ({ ...current, [agent.id]: id }))
+      clearContext(sessionId)
+      return 'Контекст очищен. История чата и память агента сохранены.'
+    } finally {
+      resettingAgentSessions.current.delete(sessionId)
+      markPending(key, false)
+    }
+  }
+
   async function refreshModelCatalog() {
     if (!endpoint || refreshingModels) return
     const gateway = gatewayRef.current
@@ -3584,6 +3705,7 @@ export function Workbench() {
         ? { id: switched.value, provider: choice.provider }
         : choice
       setChatModelPicks((current) => ({ ...current, [chatId]: applied }))
+      reasoningRef.current.delete(runtime)
       clearContext(chatId)
     } catch (error) {
       setChatActionError(`Couldn’t switch models. ${describeHermesError(error)}`)
@@ -4166,6 +4288,18 @@ export function Workbench() {
       checkTurn()
       const runtime = turn.runtime
       const sessionProfile = turn.sessionProfile || 'default'
+      if (turn.reasoning && reasoningRef.current.get(runtime) !== turn.reasoning) {
+        const applied = await gateway.request<{ value?: string }>('config.set', {
+          session_id: runtime,
+          profile: sessionProfile,
+          key: 'reasoning',
+          value: turn.reasoning,
+          scope: 'session',
+        }, 12_000)
+        if (applied.value !== turn.reasoning) throw new Error('Hermes did not confirm the reasoning setting.')
+        reasoningRef.current.set(runtime, turn.reasoning)
+        checkTurn()
+      }
       const references: string[] = []
       if (turn.files.length) {
         turn.stage = 'Uploading files'
@@ -4352,6 +4486,8 @@ export function Workbench() {
     const ready = (async () => {
       if (callProfile === AGENT_PROFILE_NAME && endpoint) {
         await ensureAgentProfile(endpoint).catch(() => undefined)
+      } else if (tab === 'agents' && activeAgent.local && endpoint) {
+        await provisionNamedAgent(endpoint, callProfile, activeAgent.name, activeAgent.role)
       }
       const created = await gateway.request<{
         session_id: string
@@ -4519,6 +4655,22 @@ export function Workbench() {
     writeAgentSessionOwners(next)
   }
 
+  function archivedAgentHistory(source: HermesEndpoint, agentId: string, historyId: string, profile: string) {
+    const earlier = new Map<string, string>()
+    if (profile !== AGENT_PROFILE_NAME && readLocalAgents().some((agent) => agent.id === agentId)) {
+      for (const [id, owner] of Object.entries(agentSessionOwnersRef.current)) {
+        if (owner === agentId && (sessionProfilesRef.current[id] || agentProfileForSession(id)) === AGENT_PROFILE_NAME) {
+          earlier.set(id, AGENT_PROFILE_NAME)
+        }
+      }
+    }
+    for (const session of agentContexts(source)[agentId]?.archived ?? []) {
+      earlier.set(session.id, session.profile)
+    }
+    earlier.delete(historyId)
+    return [...earlier].map(([id, profile]) => fetchHistory(source, id, profile).catch(() => undefined))
+  }
+
   async function startAgentProfileTurn(
     text: string,
     key: string,
@@ -4531,13 +4683,14 @@ export function Workbench() {
     }
     const agent = activeAgent
     const profileName = profileForAgent(agent)
+    const reasoning = agentReasoning(agent.workMode, text, agent.name, Boolean(replyTo || files.length))
     const gateway = ensureGateway()
     markPending(key, true)
     updateAgentStatus(agent.id, 'thinking')
     try {
-      // Only the built-in messenger profile needs the on-demand SOUL patch.
-      // Agents created on the server already have their instructions.
+      // Older local cards may not have a real profile until their first turn.
       if (profileName === AGENT_PROFILE_NAME) await ensureAgentProfile(endpoint)
+      else if (agent.local && !profileModels[profileName]) await provisionNamedAgent(endpoint, profileName, agent.name, agent.role)
       if (gatewayRef.current !== gateway) return
       const created = await gateway.request<{
         session_id: string
@@ -4545,24 +4698,27 @@ export function Workbench() {
       }>('session.create', {
         source: 'desktop',
         ...(profileName !== 'default' ? { profile: profileName } : {}),
+        reasoning_effort: reasoning,
       })
       if (gatewayRef.current !== gateway) return
 
       const id = created.stored_session_id
       rememberAgentSession(id, agent.id)
       runtimeRef.current.set(id, created.session_id)
+      reasoningRef.current.set(created.session_id, reasoning)
       const nextProfiles = { ...sessionProfilesRef.current, [id]: profileName }
       sessionProfilesRef.current = nextProfiles
       setSessionProfiles(nextProfiles)
       writeStringMap(SESSION_PROFILES_KEY, nextProfiles)
       historyLoadedRef.current.add(`${key}:${id}`)
-      setThreads((current) => ({ ...current, [key]: withCallSummaries(key, []) }))
+      setThreads((current) => ({ ...current, [key]: current[key] ?? withCallSummaries(key, []) }))
       setAgentSessionIds((current) => ({ ...current, [agent.id]: id }))
       setAgentSessionId(id)
 
       const turn = beginTurn(id, text, files, key, replyTo, true)
       turn.profile = profileName
       turn.agentId = agent.id
+      // The new runtime was created with the selected effort already.
       void sendLiveTurn(turn, text)
       markPending(key, false)
       void refreshRoster(endpoint)
@@ -4580,14 +4736,17 @@ export function Workbench() {
     if (live) {
       if (turnsRef.current.has(key) || pendingKeys[key]) return
       if (!text && !files.length) return
+      setChatActionError('')
       const agent = activeAgent
       const profileName = profileForAgent(agent)
       const sessionId = agentSessionIds[agent.id]
+      if (sessionId && resettingAgentSessions.current.has(sessionId)) return
       if (sessionId && agentProfileForSession(sessionId) === profileName) {
         rememberAgentSession(sessionId, agent.id)
         const turn = beginTurn(sessionId, text, files, key, replyTo, true)
         turn.profile = profileName
         turn.agentId = agent.id
+        turn.reasoning = agentReasoning(agent.workMode, text, agent.name, Boolean(replyTo || files.length))
         void sendLiveTurn(turn, text)
         return
       }
@@ -4711,6 +4870,22 @@ export function Workbench() {
     void connectLive({ url: serverUrl, token })
   }
 
+  async function connectOpenCode(value: OpenCodeEndpoint) {
+    const url = new URL(value.url.trim())
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+      throw new Error('Enter an HTTP or HTTPS OpenCode server address.')
+    }
+    if (value.password && url.protocol !== 'https:' && !isLoopbackUrl(url.href)) {
+      throw new Error('Use HTTPS for a password-protected remote OpenCode server.')
+    }
+    const candidate = { ...value, url: url.href.replace(/\/+$/, ''), username: value.username.trim() || 'opencode' }
+    const result = await openCodeRequest<{ healthy?: boolean }>(candidate, '/global/health')
+    if (!result.healthy) throw new Error('The OpenCode server did not report a healthy connection.')
+    await openCodeRequest(candidate, '/path')
+    const saved = saveOpenCodeEndpoint(candidate)
+    setOpenCodeEndpoint({ ...saved, address: candidate.address })
+  }
+
   function saveConnection() {
     const url = normalizeUrl(serverUrl)
     const persistedToken = isLoopbackUrl(url) ? '' : token
@@ -4730,6 +4905,7 @@ export function Workbench() {
     gatewayRef.current?.close()
     gatewayRef.current = null
     runtimeRef.current.clear()
+    reasoningRef.current.clear()
     contextReads.current.clear()
     unpublishedChatIds.current.clear()
     historyLoadedRef.current.clear()
@@ -4860,7 +5036,10 @@ export function Workbench() {
         <AppNavigation
           tab={tab}
           resolved={resolved}
-          onTabChange={changeTab}
+          onTabChange={(next) => {
+            setSettingsAgentProfile(undefined)
+            changeTab(next)
+          }}
           onToggleTheme={() => setPref(resolved === 'dark' ? 'light' : 'dark')}
         />
         {hasSidebar ? (
@@ -4890,11 +5069,41 @@ export function Workbench() {
                 <Search size={17} strokeWidth={1.65} />
               </IconButton>
             ) : null}
+            {tab === 'chats' && openCodeEnabled && live ? (
+              <IconButton small label={hermesArchive ? 'Back to OpenCode chats' : 'Open Hermes chat archive'}
+                aria-pressed={hermesArchive} onClick={() => {
+                  setHermesArchive((current) => !current)
+                  setWorkspaceOpen(false)
+                  setSearchOpen(false)
+                }}>
+                <Archive size={16} strokeWidth={1.6} />
+              </IconButton>
+            ) : null}
           </div>
         ) : null}
       </div>
 
-      {tab === 'chats' ? (
+      {workChats ? (
+        <ChatsSidebar
+          open={sidebarVisible}
+          newChatActive={openCode.isNew}
+          projects={openCode.projects}
+          looseChats={openCode.looseChats}
+          selectedChatId={openCode.selectedId}
+          busyChatIds={openCode.busyIds}
+          projectActionLabel="Remove project from sidebar"
+          expanded={openCode.expanded}
+          onToggleProject={openCode.toggleFolder}
+          onSelectChat={(id) => { openCode.select(id); closeSidebarIfNarrow() }}
+          onNewChat={() => openCode.newChat()}
+          onNewChatInProject={(project) => openCode.newChat(project.path)}
+          onNewProject={() => setOpenCodeFolderOpen(true)}
+          onRequestDeleteProject={setOpenCodeRemoveFolder}
+          onRequestRename={(id) => setOpenCodeRename([...openCode.looseChats, ...openCode.projects.flatMap((project) => project.chats)].find((chat) => chat.id === id))}
+          onForkChat={(id) => void openCode.editSession(id, 'fork')}
+          onRequestDelete={(id) => setOpenCodeDelete([...openCode.looseChats, ...openCode.projects.flatMap((project) => project.chats)].find((chat) => chat.id === id))}
+        />
+      ) : tab === 'chats' ? (
         <ChatsSidebar
           open={sidebarVisible}
           newChatActive={isNewChat}
@@ -4902,6 +5111,7 @@ export function Workbench() {
           looseChats={looseChats}
           selectedChatId={activeChat.id}
           busyChatIds={busyChatIds}
+          readOnly={hermesArchive}
           expanded={expanded}
           onToggleProject={toggleProject}
           onSelectChat={selectChat}
@@ -4984,11 +5194,61 @@ export function Workbench() {
               provider: change.provider,
               label: displayModelName(change.model),
             })}
+            onClearAgentContext={clearAgentContext}
+            openCodeEndpoint={openCodeEndpoint}
+            onSaveOpenCode={connectOpenCode}
+            initialAgentProfile={settingsAgentProfile}
+          />
+        ) : workChats ? (
+          <ChatsView
+            key={openCode.selectedId}
+            title={openCode.room?.title ?? 'New chat'}
+            wallpaper={wallpaper}
+            project={openCode.projects.find((project) => project.path === openCode.directory ||
+              project.chats.some((chat) => chat.id === openCode.selectedId))?.name}
+            isNew={openCode.isNew}
+            preview={false}
+            messages={openCode.messages}
+            run={openCode.run}
+            approvals={openCode.approvals}
+            onApprovalRespond={openCode.respondApproval}
+            busyElsewhere={!openCode.ready || (!openCode.run && openCode.busyIds.includes(openCode.selectedId))}
+            loadingHistory={openCode.historyLoading}
+            historyError={openCode.historyError}
+            actionError={openCode.error}
+            model={openCode.selectedModel}
+            modelGroups={openCode.modelGroups}
+            changingModel={false}
+            refreshingModels={openCode.loading}
+            sidebarOpen={sidebarVisible}
+            workspaceOpen={workspaceOpen}
+            searchOpen={searchOpen}
+            chats={[...openCode.looseChats, ...openCode.projects.flatMap((project) => project.chats.map((chat) => ({ ...chat, project: project.name })))]}
+            draft={openCode.draft?.text ?? ''}
+            attachments={openCode.draft?.files ?? []}
+            appIcon={appearance.appIcon}
+            onDraftChange={(text) => openCode.updateDraft(openCode.selectedId, { text })}
+            onFilesChange={(files) => openCode.updateDraft(openCode.selectedId, { files })}
+            onCloseSearch={() => setSearchOpen(false)}
+            onToggleWorkspace={() => setWorkspaceOpen((current) => !current)}
+            onSelectChat={openCode.select}
+            onNewChat={() => openCode.newChat()}
+            onRename={() => openCode.room && setOpenCodeRename({ ...openCode.room, time: '' })}
+            onFork={() => void openCode.editSession(openCode.selectedId, 'fork')}
+            onDelete={() => openCode.room && setOpenCodeDelete({ ...openCode.room, time: '' })}
+            onDismissError={() => openCode.setError('')}
+            onRetryHistory={openCode.retryHistory}
+            onModelChange={openCode.setModel}
+            onRefreshModels={() => void openCode.refresh()}
+            onSend={(text, quote, files) => void openCode.send(text, quote, files)}
+            onStop={() => void openCode.stop()}
+            onOpenAttachment={openAttachment}
           />
         ) : tab === 'chats' ? (
           <ChatsView
             key={threadKey}
             title={activeChat.title}
+            readOnly={hermesArchive}
             wallpaper={wallpaper}
             project={activeChat.project ?? draftProject?.name}
             isNew={isNewChat}
@@ -5054,6 +5314,8 @@ export function Workbench() {
                 onApprovalRespond={respondApproval}
                 loadingHistory={loadingHistory}
                 busyElsewhere={false}
+                actionError={chatActionError}
+                onDismissError={() => setChatActionError('')}
                 reactions={messageReactions}
                 onReactMessage={toggleMessageReaction}
                 model={model}
@@ -5080,6 +5342,7 @@ export function Workbench() {
                 key={inspectedAgent.id}
                 agent={inspectedAgent}
                 onUpdate={updateAgent}
+                onWorkModeChange={changeAgentWorkMode}
                 onClose={closeInspector}
                 onOpenSettings={() => {
                   if (inspectorTimer.current) {
@@ -5088,6 +5351,7 @@ export function Workbench() {
                   }
                   setInspectorAgentId(null)
                   setInspectorClosing(false)
+                  setSettingsAgentProfile(profileForAgent(inspectedAgent))
                   changeTab('settings')
                 }}
                 closing={inspectorClosing}
@@ -5097,7 +5361,13 @@ export function Workbench() {
         )}
       </main>
 
-      {tab === 'chats' ? (
+      {workChats ? (
+        <OpenCodeFiles key={openCode.directory} endpoint={openCodeEndpoint} directory={openCode.directory}
+          open={workspaceOpen} onClose={() => {
+            setWorkspaceOpen(false)
+            document.getElementById('chat-workspace-toggle')?.focus()
+          }} />
+      ) : tab === 'chats' && !hermesArchive ? (
         <ChatWorkspace
           open={workspaceOpen}
           chatId={activeChat.id}
@@ -5117,6 +5387,43 @@ export function Workbench() {
             document.getElementById('chat-workspace-toggle')?.focus()
           }}
         />
+      ) : null}
+
+      {workChats && openCodeFolderOpen ? (
+        <OpenCodeFolderDialog onClose={() => setOpenCodeFolderOpen(false)} onSave={openCode.addFolder} />
+      ) : null}
+
+      {workChats && openCode.question ? (
+        <OpenCodeQuestionDialog key={openCode.question.id} question={openCode.question}
+          onRespond={(answers) => openCode.respondQuestion(openCode.question!.id, answers)} />
+      ) : null}
+
+      {workChats && openCodeRename ? (
+        <RenameChatDialog key={openCodeRename.id} title={openCodeRename.title}
+          onCancel={() => setOpenCodeRename(undefined)} onRename={(title) => {
+            void openCode.editSession(openCodeRename.id, 'rename', title)
+            setOpenCodeRename(undefined)
+          }} />
+      ) : null}
+
+      {workChats && openCodeDelete ? (
+        <ConfirmDialog title="Delete this OpenCode chat?" confirmLabel="Delete chat"
+          onCancel={() => setOpenCodeDelete(undefined)} onConfirm={() => {
+            void openCode.editSession(openCodeDelete.id, 'delete')
+            setOpenCodeDelete(undefined)
+          }}>
+          The OpenCode session “{openCodeDelete.title}” and its messages will be deleted.
+        </ConfirmDialog>
+      ) : null}
+
+      {workChats && openCodeRemoveFolder ? (
+        <ConfirmDialog title="Remove project from sidebar?" confirmLabel="Remove project"
+          onCancel={() => setOpenCodeRemoveFolder(undefined)} onConfirm={() => {
+            openCode.removeFolder(openCodeRemoveFolder)
+            setOpenCodeRemoveFolder(undefined)
+          }}>
+          “{openCodeRemoveFolder.name}” will be removed from the sidebar. Its files stay in the server folder and its chats appear in Recent.
+        </ConfirmDialog>
       ) : null}
 
       {imageLightbox ? (
@@ -5188,6 +5495,9 @@ export function Workbench() {
         <AgentCreateDialog
           onClose={() => setCreatingAgent(false)}
           onCreate={createAgent}
+          modelGroups={modelGroups}
+          defaultModel={liveModels?.model ? { id: liveModels.model, provider: liveModels.provider } : undefined}
+          onRefreshModels={live ? () => void refreshModelCatalog() : undefined}
         />
       ) : null}
 
