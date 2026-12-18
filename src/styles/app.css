@@ -1936,19 +1936,23 @@ textarea.settings-yaml {
   border: 0;
   border-radius: var(--r-sm);
   background: transparent;
-  color: var(--text-2);
+  color: var(--text-3);
   font-size: 0.75rem;
   font-weight: var(--weight-label);
   line-height: 1rem;
   text-align: left;
+  opacity: 0.32;
   transition:
     background-color var(--dur-1) var(--ease),
-    color var(--dur-1) var(--ease);
+    color var(--dur-1) var(--ease),
+    opacity var(--dur-1) var(--ease);
 }
 
-.hidden-toggle:hover {
+.hidden-toggle:hover,
+.hidden-toggle:focus-visible {
   background: var(--surface-2);
-  color: var(--text-1);
+  color: var(--text-2);
+  opacity: 0.78;
 }
 
 .hidden-toggle:focus-visible {
@@ -1969,7 +1973,6 @@ textarea.settings-yaml {
   margin-left: auto;
   padding: 1px 6px;
   border-radius: var(--r-full);
-  background: var(--surface-2);
   color: var(--text-3);
   font-size: 0.6875rem;
   line-height: 1rem;
