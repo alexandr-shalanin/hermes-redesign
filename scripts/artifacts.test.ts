@@ -140,5 +140,6 @@ test('strips custom page styling and applies the chat reading theme', () => {
   assert.ok(!doc.includes('bad.css'))
   assert.ok(!doc.includes('color: red'))
   assert.match(doc, /background: #101010/)
-  assert.match(doc, /font-family: AppSerif/)
+  assert.match(doc, /font-family: AppSans/)
+  assert.match(doc, /font-size: 16px/)
 })
