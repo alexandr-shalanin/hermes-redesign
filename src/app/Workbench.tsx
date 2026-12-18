@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { PanelLeft, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useTheme } from '../lib/useTheme'
 import { useAppearance } from '../lib/useAppearance'
 import { usePearlLight } from './PearlWord'
@@ -25,7 +25,7 @@ import {
 import type { ApprovalChoice, ApprovalPayload, ApprovalRequest } from '../lib/approvals'
 import { toChatAttachments } from './attachments'
 import { BootScreen } from './BootScreen'
-import { ImageLightbox, isImageAttachment } from './FileAttachment'
+import { invoke } from '@tauri-apps/api/core'
 import { DEMO_CHAT_MODELS } from './chatDemo'
 import { isWorking, statusForTool } from './agentStatus'
 import type { AgentActivity, AgentStatus } from './agentStatus'
@@ -73,7 +73,6 @@ import type {
   HermesSessionRecord,
 } from '../lib/hermes'
 
-const NARROW = '(max-width: 900px)'
 const CONNECTION_KEY = 'hermes-connection'
 const LEGACY_SERVER_KEY = 'hermes-server'
 const SESSION_PROFILES_KEY = 'hermes-session-profiles'
@@ -445,10 +444,6 @@ function nowTime() {
   })
 }
 
-function isNarrow() {
-  return window.matchMedia(NARROW).matches
-}
-
 function previewOf(
   messages: ChatMessage[] | undefined,
   fallback: string,
@@ -744,7 +739,6 @@ export function Workbench() {
   const [bootDetail, setBootDetail] = useState('Preparing your workspace')
   const [bootProgress, setBootProgress] = useState({ done: 0, total: 0 })
   const [tab, setTab] = useState<AppTab>(() => DESKTOP && !readStoredConnection() ? 'settings' : 'agents')
-  const [sidebarOpen, setSidebarOpen] = useState(() => !isNarrow())
   const [settingsAgentProfile, setSettingsAgentProfile] = useState<string>()
 
   const [sessionProfiles, setSessionProfiles] = useState<Record<string, string>>(
@@ -758,11 +752,9 @@ export function Workbench() {
     () => storedAgents()[0]?.id ?? AGENTS[0].id,
   )
   const [creatingAgent, setCreatingAgent] = useState(false)
-  const [imageLightbox, setImageLightbox] = useState<ChatAttachment | null>(null)
   const [inspectorAgentId, setInspectorAgentId] = useState<string | null>(() =>
     window.innerWidth / (appearance.uiScale / 100) >= 1120 ? selectedAgentId : null)
   const sidebar = useSidebarWidth(tab === 'agents' && Boolean(inspectorAgentId), appearance.uiScale / 100)
-  const [filePreview, setFilePreview] = useState<ChatAttachment | null>(null)
   const [inspectorClosing, setInspectorClosing] = useState(false)
   const [deleteAgentTarget, setDeleteAgentTarget] = useState<Agent | null>(null)
   const [deletingAgent, setDeletingAgent] = useState(false)
@@ -914,14 +906,6 @@ export function Workbench() {
       document.removeEventListener('focusin', onFocus, true)
       document.removeEventListener('contextmenu', onContextMenu)
     }
-  }, [])
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !event.defaultPrevented && isNarrow()) setSidebarOpen(false)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
   useEffect(() => {
@@ -2065,7 +2049,6 @@ export function Workbench() {
       setAgents(storedAgents())
       if (USE_DEMO && opensDemo()) {
         setThreads({})
-        setFilePreview(null)
         setInspectorAgentId(null)
       }
       setAgentMeta({})
@@ -2341,23 +2324,12 @@ export function Workbench() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, endpoint])
 
-  function closeSidebarIfNarrow() {
-    if (isNarrow()) setSidebarOpen(false)
-  }
-
   function changeTab(next: AppTab) {
-    if (next !== 'agents') setFilePreview(null)
     setTab(next)
     if (next === 'agents' && live) void refreshRoster()
-    if (next === 'settings') {
-      if (isNarrow()) setSidebarOpen(false)
-      return
-    }
-    if (isNarrow()) setSidebarOpen(true)
   }
 
   function openInspector(id: string) {
-    setFilePreview(null)
     if (inspectorTimer.current) {
       window.clearTimeout(inspectorTimer.current)
       inspectorTimer.current = 0
@@ -2392,7 +2364,6 @@ export function Workbench() {
     setSelectedAgentId(id)
     setTab('agents')
     if (inspectorAgentId) openInspector(id)
-    closeSidebarIfNarrow()
   }
 
   function reorderAgents(sourceId: string, beforeId: string | null) {
@@ -2419,7 +2390,6 @@ export function Workbench() {
     setSelectedAgentId(id)
     setTab('agents')
     openInspector(id)
-    closeSidebarIfNarrow()
   }
 
   function updateAgent(id: string, patch: Partial<Agent>) {
@@ -2834,13 +2804,23 @@ export function Workbench() {
     await applyAgentProfileModel(profile, choice)
   }
 
-  function openAttachment(item: ChatAttachment) {
-    if (isImageAttachment(item)) {
-      setImageLightbox(item)
-      return
+  async function openAttachment(item: ChatAttachment) {
+    try {
+      if (!item.file) throw new Error('File contents are no longer available.')
+      if (DESKTOP) {
+        // Send the UTF-8 name, a NUL delimiter and the unmodified file bytes.
+        const payload = await new Blob([item.name, '\0', item.file]).arrayBuffer()
+        await invoke('open_chat_attachment', payload)
+      } else {
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(item.file)
+        link.download = item.name
+        link.click()
+        window.setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+      }
+    } catch (error) {
+      setChatActionError(`Couldn’t open ${item.name}. ${String(error)}`)
     }
-    openInspector(activeAgent.id)
-    setFilePreview(item)
   }
 
   function setChatDraft(id: string, value: string) {
@@ -3680,8 +3660,6 @@ export function Workbench() {
         (!historyLoadedRef.current.has(historyKey) && threads[threadKey] === undefined)),
   )
   const hasSidebar = tab !== 'settings'
-  const sidebarVisible = hasSidebar && sidebarOpen
-  const toggleSidebarLabel = sidebarVisible ? 'Hide sidebar' : 'Show sidebar'
   const sidebarId = 'agents-sidebar'
 
   if (!bootReady) {
@@ -3708,37 +3686,26 @@ export function Workbench() {
     <CustomThemeContext.Provider value={appearance.customTheme}>
     <div
       className={`app-shell ${tab}-shell`}
-      data-sidebar-open={sidebarVisible}
+      data-sidebar-open={hasSidebar}
+      data-compact={sidebar.compact}
+      data-snapping={sidebar.snapping}
       style={{ '--chats-sidebar-preferred-width': `${sidebar.width}px` } as CSSProperties}
     >
       <div className="app-titlebar" data-tauri-drag-region />
-      <div className="app-left-toolbar" data-tauri-drag-region>
-        {sidebarVisible ? <span className="agents-toolbar-title">Agents</span> : null}
-        {hasSidebar ? (
-          <div className="app-left-toolbar-actions">
-            {sidebarVisible && (
-              <IconButton small label="Create agent" title="Create agent" onClick={() => setCreatingAgent(true)}>
-                <Plus size={19} strokeWidth={1.7} />
-              </IconButton>
-            )}
-            <IconButton
-              small
-              id="agents-sidebar-toggle"
-              label={toggleSidebarLabel}
-              title={toggleSidebarLabel}
-              aria-expanded={sidebarVisible}
-              aria-controls={sidebarId}
-              onClick={() => setSidebarOpen((open) => !open)}
-            >
-              <PanelLeft size={18} strokeWidth={1.5} />
+      {hasSidebar && (
+        <div className="app-left-toolbar" data-tauri-drag-region>
+          {!sidebar.compact && (
+            <IconButton small label="Create agent" title="Create agent" onClick={() => setCreatingAgent(true)}>
+              <Plus size={19} strokeWidth={1.7} />
             </IconButton>
-          </div>
-        ) : null}
-      </div>
+          )}
+        </div>
+      )}
 
-      {tab === 'agents' ? (
+      {hasSidebar ? (
         <AgentsSidebar
-          open={sidebarVisible}
+          compact={sidebar.compact}
+          onCreateAgent={() => setCreatingAgent(true)}
           agents={agentRoster}
           activity={agentActivityView}
           previews={agentPreviews}
@@ -3762,16 +3729,9 @@ export function Workbench() {
         />
       ) : null}
 
-      {sidebarVisible ? (
+      {hasSidebar ? (
         <SidebarResizeHandle width={sidebar.width} minWidth={sidebar.minWidth} maxWidth={sidebar.maxWidth} onResize={sidebar.setWidth} controls={sidebarId} />
       ) : null}
-
-      <div
-        className="app-scrim"
-        data-open={sidebarVisible}
-        onClick={() => setSidebarOpen(false)}
-        aria-hidden="true"
-      />
 
       <main
         key={tab}
@@ -3863,8 +3823,6 @@ export function Workbench() {
                 agent={{ ...inspectedAgent, currentModel: currentModel(inspectedAgent) }}
                 messages={messages}
                 activity={agentActivityView[inspectedAgent.id]}
-                preview={filePreview}
-                onClosePreview={() => setFilePreview(null)}
                 onOpenAttachment={openAttachment}
                 onUpdate={updateAgent}
                 onWorkModeChange={changeAgentWorkMode}
@@ -3879,13 +3837,6 @@ export function Workbench() {
           </div>
         )}
       </main>
-
-      {imageLightbox ? (
-        <ImageLightbox
-          item={imageLightbox}
-          onClose={() => setImageLightbox(null)}
-        />
-      ) : null}
 
       {creatingAgent ? (
         <AgentCreateDialog

@@ -7,15 +7,7 @@
 
 .agents-shell .app-left-toolbar {
   padding-inline: 12px;
-}
-
-.agents-shell .agents-toolbar-title {
-  font-size: 0.9375rem;
-  padding-inline: 5px;
-}
-
-.agents-shell .app-left-toolbar-actions {
-  gap: 1px;
+  justify-content: flex-end;
 }
 
 /* Leave the system traffic lights clear. Blank areas of the three headers
@@ -23,8 +15,6 @@
 :root.desktop-macos:not([data-custom-theme="command-98"]) .agents-shell {
   --desktop-titlebar-height: 0px;
   --app-toolbar-width: calc(80px / var(--app-scale, 1) + 52px);
-  & .app-left-toolbar { justify-content: flex-end; }
-  & .agents-toolbar-title { display: none; }
   & .panel-title { pointer-events: none; }
 }
 
@@ -60,7 +50,47 @@
 .agents-shell .agent-line { color: var(--text-3); font-size: 0.8125rem; }
 .agents-shell .agent-line-text { overflow: hidden; text-overflow: ellipsis; }
 .agents-shell .agent-settings-link { height: 36px; font-size: 0.8125rem; gap: 10px; }
-.agents-shell .side-foot { padding: 8px 10px; }
+.agents-shell .side-foot { padding: 8px 10px; border-top: 0; }
+.agents-shell .app-sidebar { position: relative; transform: none; }
+.agents-shell .app-sidebar > :is(.sidebar-head, .agents-head, .sidebar-body, .side-foot) {
+  inline-size: 100%;
+}
+.agents-shell .agents-head {
+  flex: none;
+  height: 43px;
+  overflow: hidden;
+  transition: height var(--chats-sidebar-motion), padding-bottom var(--chats-sidebar-motion), opacity 150ms ease, visibility 150ms;
+}
+.agents-shell .sidebar-body { overflow-x: hidden; }
+.agents-shell .agent-item {
+  overflow: hidden;
+  transition: height var(--chats-sidebar-motion), padding var(--chats-sidebar-motion), background-color 140ms ease;
+}
+.agents-shell .agent-item-main {
+  transition: opacity 140ms ease 65ms, transform var(--chats-sidebar-motion);
+}
+.agents-shell .agent-list { transition: gap var(--chats-sidebar-motion); }
+.agents-shell[data-compact="true"] {
+  & .agents-head { height: 0; padding-bottom: 0; opacity: 0; visibility: hidden; }
+  & .agent-item-main { opacity: 0; transform: translateX(-8px); transition-delay: 0s; }
+  & .agent-hidden-section { display: none; }
+  & .agent-list { gap: 5px; }
+  & .agent-item { height: 56px; padding-inline: 9px; gap: 0; }
+  & .side-foot { display: grid; justify-items: center; gap: 4px; padding-bottom: 12px; }
+  & .side-link { width: 40px; height: 40px; justify-content: center; padding: 0; border-radius: 50%; }
+  & .agent-settings-link { background: var(--bg); box-shadow: inset 0 0 0 1px var(--border); }
+  & .side-link:hover { background: var(--surface-2); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agents-shell[data-snapping="true"] :is(.app-left-toolbar, .side-foot) button {
+    animation: sidebar-control-in 200ms ease-out both;
+  }
+}
+@keyframes sidebar-control-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
 
 .agent-last-time, .conversation-time, .recent-requests time {
   flex: none;
@@ -299,8 +329,6 @@
 .recent-requests button:hover { background: var(--surface-1); }
 .recent-requests svg { flex: none; color: var(--text-3); }
 .recent-requests span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-file-view { display: flex; min-height: 0; flex: 1; padding: 0 14px 14px; }
-.agent-file-view .workspace-attachment { width: 100%; min-width: 0; }
 .agents-shell .agent-panel .sent-attachments { flex-direction: column; flex-wrap: nowrap; max-height: none; }
 .agents-shell .agent-panel .chats-attachment { max-width: 100%; width: 100%; }
 

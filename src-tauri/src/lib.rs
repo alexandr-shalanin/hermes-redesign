@@ -1,3 +1,4 @@
+mod attachments;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -725,7 +726,9 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_websocket::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(attachments::OpenFiles::default())
         .invoke_handler(tauri::generate_handler![
+            attachments::open_chat_attachment,
             system_font_families,
             set_app_icon,
             speak_text,

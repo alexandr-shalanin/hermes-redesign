@@ -36,9 +36,12 @@
 }
 
 .sidebar-resize-handle {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: calc(var(--chats-sidebar-width) - 4px);
+  position: relative;
+  flex: none;
+  margin-inline: -4px;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
   z-index: 25;
   inline-size: 8px;
   cursor: col-resize;
@@ -47,16 +50,17 @@
 
 .sidebar-resize-handle::after {
   position: absolute;
-  inset-block: 0;
+  inset-block: 45%;
+  border-radius: 2px;
   inset-inline-start: calc(50% - 1px);
   inline-size: 2px;
-  background: var(--text-4);
+  background: var(--focus-ring);
   content: "";
   opacity: 0;
   transition: opacity var(--dur-1) var(--ease);
 }
 
-.sidebar-resize-handle:is(:hover, :focus-visible, [data-resizing="true"])::after {
+.sidebar-resize-handle:focus-visible[data-resizing="false"]::after {
   opacity: 1;
 }
 
@@ -65,13 +69,13 @@
   user-select: none;
 }
 
-.app-shell:has(> .sidebar-resize-handle[data-resizing="true"]) :is(.app-sidebar, .app-left-toolbar) {
+.app-shell[data-snapping="false"]:has(> .sidebar-resize-handle[data-resizing="true"]) :is(.app-sidebar, .app-left-toolbar) {
   transition: none;
 }
 
 @media (pointer: coarse) {
   .sidebar-resize-handle {
-    inset-inline-start: calc(var(--chats-sidebar-width) - 7px);
+    margin-inline: -7px;
     inline-size: 14px;
   }
 }

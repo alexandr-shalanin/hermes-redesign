@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Pencil,
+  Plus,
   Pin,
   PinOff,
   Search,
@@ -22,7 +23,8 @@ import type { Agent } from './data'
 import { ModelMark } from './ModelMark'
 
 interface AgentsSidebarProps {
-  open: boolean
+  compact: boolean
+  onCreateAgent: () => void
   agents: Agent[]
   activity: Record<string, AgentActivity>
   previews: Record<string, string>
@@ -69,7 +71,8 @@ interface DragSession {
 const DRAG_THRESHOLD = 5
 
 export function AgentsSidebar({
-  open,
+  compact,
+  onCreateAgent,
   agents,
   activity,
   previews,
@@ -308,7 +311,7 @@ export function AgentsSidebar({
     dragRef.current = null
   }, [])
 
-  const q = query.trim().toLowerCase()
+  const q = compact ? '' : query.trim().toLowerCase()
   const plainPreviews = new Map(
     agents.map((agent) => [agent.id, sidebarPreview(previews[agent.id])]),
   )
@@ -444,6 +447,8 @@ export function AgentsSidebar({
         <button
           type="button"
           className={`agent-item${selected ? ' is-selected' : ''}${agent.hidden ? ' is-hidden-agent' : ''}`}
+          title={compact ? agent.name : undefined}
+          aria-label={compact ? agent.name : undefined}
           aria-current={selected ? 'page' : undefined}
           onClick={() => {
             if (suppressClick.current) {
@@ -502,9 +507,8 @@ export function AgentsSidebar({
   return (
     <aside
       id="agents-sidebar"
-      className={`sidebar app-sidebar${open ? ' is-open' : ' is-collapsed'}`}
+      className="sidebar app-sidebar is-open"
       aria-label="Agents"
-      inert={!open}
     >
       <div className="sidebar-head" aria-hidden="true" />
       <div className="agents-head">
@@ -565,9 +569,14 @@ export function AgentsSidebar({
 
 
       <div className="side-foot">
-        <button type="button" className="side-link agent-settings-link" onClick={onOpenSettings}>
+        {compact && (
+          <button type="button" className="side-link" aria-label="Create agent" title="Create agent" onClick={onCreateAgent}>
+            <Plus size={19} strokeWidth={1.7} />
+          </button>
+        )}
+        <button type="button" className="side-link agent-settings-link" title="Settings" aria-label="Settings" onClick={onOpenSettings}>
           <Settings size={17} strokeWidth={1.6} aria-hidden="true" />
-          Settings
+          {!compact && 'Settings'}
         </button>
       </div>
 
