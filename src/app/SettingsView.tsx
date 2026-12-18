@@ -26,6 +26,7 @@ import type { HermesEndpoint } from '../lib/hermes'
 import { openExternalLink } from '../lib/links'
 import { ModelsSection } from './settings/ModelsSection'
 import { AgentsSection } from './settings/AgentsSection'
+import type { AgentProfileModelChange } from './settings/AgentsSection'
 import { CapabilitiesSection } from './settings/CapabilitiesSection'
 import { ServerSection } from './settings/ServerSection'
 import { AdvancedSection } from './settings/AdvancedSection'
@@ -74,6 +75,7 @@ interface SettingsViewProps {
   onDisconnect: () => void
   onBackToApp: () => void
   onDeleteProfile: (name: string) => Promise<void>
+  onProfileModelChanged?: (change: AgentProfileModelChange) => void | Promise<void>
   onClearAgentContext: (name: string) => Promise<string>
   openCodeEndpoint: OpenCodeEndpoint
   onSaveOpenCode: (endpoint: OpenCodeEndpoint) => Promise<void>
@@ -139,6 +141,7 @@ export function SettingsView({
   onDisconnect,
   onBackToApp,
   onDeleteProfile,
+  onProfileModelChanged,
   onClearAgentContext,
   openCodeEndpoint,
   onSaveOpenCode,
@@ -267,7 +270,9 @@ export function SettingsView({
 
               {section === 'agents' ? (
                 liveEndpoint ? (
-                  <AgentsSection endpoint={liveEndpoint} onDeleteProfile={onDeleteProfile} onClearContext={onClearAgentContext}
+                  <AgentsSection endpoint={liveEndpoint} onDeleteProfile={onDeleteProfile}
+                    onProfileModelChanged={onProfileModelChanged}
+                    onClearContext={onClearAgentContext}
                     initialProfile={initialAgentProfile} />
                 ) : (
                   <OfflinePanel section={activeSection.label} onConnect={() => chooseSection('connection')} />

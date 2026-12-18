@@ -62,7 +62,6 @@ interface ChatViewProps {
   busyElsewhere?: boolean
   model: string
   modelGroups?: ModelGroup[]
-  modelNote?: ReactNode
   actionError?: string
   onDismissError?: () => void
   reactions?: Record<string, MessageReaction>
@@ -92,7 +91,6 @@ export function ChatView({
   busyElsewhere = false,
   model,
   modelGroups,
-  modelNote,
   actionError,
   onDismissError,
   reactions,
@@ -377,7 +375,6 @@ export function ChatView({
               <IconButton small label="Dismiss error" onClick={onDismissError}><X size={15} /></IconButton>
             </div>
           ) : null}
-          {modelNote ? <p className="chat-model-note">{modelNote}</p> : null}
           <ChatComposer
             previous={customTheme === 'command-98' ? previousRequest(messages) : undefined}
             value={draft}

@@ -1315,9 +1315,10 @@ export function Workbench() {
   const historyKey = historyId && (tab === 'agents' ? `${threadKey}:${historyId}` : threadKey)
   const messages = threads[threadKey] ?? []
   const agentSessionModel = agentSessionId ? chatModelPicks[agentSessionId]?.id : undefined
+  const activeAgentProfileModel = live ? profileModels[profileForAgent(activeAgent)] : undefined
   const model = live
     ? tab === 'agents'
-      ? agentSessionModel || agentSession?.model || profileModels[profileForAgent(activeAgent)]?.id || liveModels?.model || 'hermes-agent'
+      ? activeAgentProfileModel?.id || agentSession?.model || agentSessionModel || liveModels?.model || 'hermes-agent'
       : liveMeta[activeChat.id]?.model || liveModels?.model || 'hermes-agent'
     : chatModels[threadKey] ??
       (tab === 'agents' && activeAgent.local
@@ -1357,11 +1358,13 @@ export function Workbench() {
   }
 
   function currentModel(agent: Agent): ChatModel | undefined {
+    const profile = profileForAgent(agent)
+    const profileModel = live ? profileModels[profile] : undefined
     const session = agentSessionIds[agent.id]
     const info = session ? agentMeta[session] : undefined
-    return (session ? chatModelPicks[session] : undefined)
+    return profileModel
+      ?? (session ? chatModelPicks[session] : undefined)
       ?? (info?.model ? { id: info.model, provider: info.provider || undefined } : undefined)
-      ?? (live ? profileModels[profileForAgent(agent)] : undefined)
       ?? agent.currentModel
       ?? (liveModels?.model ? { id: liveModels.model, provider: liveModels.provider } : undefined)
   }
@@ -3408,12 +3411,58 @@ export function Workbench() {
     setExpanded((current) => ({ ...current, [id]: !current[id] }))
   }
 
+  async function applyAgentProfileModel(profile: string, choice: ChatModel) {
+    setProfileModels((current) => ({ ...current, [profile]: choice }))
+    if (!live || !endpoint) return
+    if (profile === 'default') void refreshModelCatalog()
+    const linkedAgents = agents.filter((agent) => profileForAgent(agent) === profile)
+    if (!linkedAgents.length) return
+    const gateway = ensureGateway()
+    for (const agent of linkedAgents) {
+      const sessionId = agentSessionIds[agent.id]
+      if (!sessionId) continue
+      const runtime = await getChatRuntime(gateway, sessionId, profile, `agent:${agent.id}`)
+      const switched = await gateway.request<{
+        value?: string
+        confirm_required?: boolean
+        confirm_message?: string
+      }>('config.set', {
+        session_id: runtime,
+        ...(profile !== 'default' ? { profile } : {}),
+        key: 'model',
+        value: 'reset',
+      }, 30_000)
+      if (gatewayRef.current !== gateway) return
+      if (switched.confirm_required) {
+        throw new Error(switched.confirm_message || 'The gateway refused to switch models.')
+      }
+      reasoningRef.current.delete(runtime)
+      clearContext(sessionId)
+      setChatModelPicks((current) => {
+        if (!(sessionId in current)) return current
+        const next = { ...current }
+        delete next[sessionId]
+        return next
+      })
+      setAgentMeta((current) => current[sessionId]
+        ? {
+            ...current,
+            [sessionId]: {
+              ...current[sessionId],
+              model: choice.id,
+              provider: choice.provider,
+            },
+          }
+        : current)
+    }
+  }
+
   async function pickAgentProfileModel(agent: Agent, choice: ChatModel) {
     if (!endpoint || !live || !choice.provider) return
     const profile = profileForAgent(agent)
     if (agent.local) await provisionNamedAgent(endpoint, profile, agent.name, agent.role)
     await saveProfileModel(endpoint, profile, choice.provider, choice.id)
-    setProfileModels((current) => ({ ...current, [profile]: choice }))
+    await applyAgentProfileModel(profile, choice)
   }
 
   function openAttachment(item: ChatAttachment, items?: ChatAttachment[]) {
@@ -5140,6 +5189,11 @@ export function Workbench() {
             onDisconnect={disconnect}
             onBackToApp={() => changeTab(lastAppTabRef.current)}
             onDeleteProfile={removeProfile}
+            onProfileModelChanged={(change) => applyAgentProfileModel(change.profile, {
+              id: change.model,
+              provider: change.provider,
+              label: displayModelName(change.model),
+            })}
             onClearAgentContext={clearAgentContext}
             openCodeEndpoint={openCodeEndpoint}
             onSaveOpenCode={connectOpenCode}
@@ -5266,25 +5320,9 @@ export function Workbench() {
                 onReactMessage={toggleMessageReaction}
                 model={model}
                 modelGroups={modelGroups}
-                modelNote={
-                  live && liveModels?.model && model !== liveModels.model ? (
-                    <>
-                      This conversation uses <code>{displayModelName(model)}</code>. Server default:{' '}
-                      <code>{displayModelName(liveModels.model)}</code>.
-                    </>
-                  ) : undefined
-                }
                 onOpenAgent={() => toggleAgentEditor(activeAgent.id)}
                 onModelChange={(id) => {
                   const group = modelGroups.find((item) => item.models.some((option) => option.id === id))
-                  if (live && agentSessionId && group) {
-                    void pickChatModel(agentSessionId, {
-                      id,
-                      provider: group.providerId,
-                      label: id,
-                    })
-                    return
-                  }
                   if (live && group?.providerId) {
                     void pickAgentProfileModel(activeAgent, { id, provider: group.providerId, label: id })
                       .catch((reason) => setChatActionError(describeHermesError(reason)))
