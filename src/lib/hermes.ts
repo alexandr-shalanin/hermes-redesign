@@ -400,6 +400,70 @@ export async function fetchHistory(
   )
 }
 
+export async function readGatewayImage(
+  endpoint: HermesEndpoint,
+  path: string,
+  profile?: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const query = new URLSearchParams({ path })
+  if (profile && profile !== 'default') query.set('profile', profile)
+  const suffix = query.toString()
+
+  const dataUrlFrom = (value: unknown): string | undefined => {
+    if (typeof value === 'string' && (value.startsWith('data:') || /^https?:\/\//i.test(value))) return value
+    if (value && typeof value === 'object') {
+      const record = value as { data_url?: unknown; dataUrl?: unknown }
+      for (const candidate of [record.data_url, record.dataUrl]) {
+        if (typeof candidate === 'string' && (candidate.startsWith('data:') || /^https?:\/\//i.test(candidate))) {
+          return candidate
+        }
+      }
+    }
+    return undefined
+  }
+
+  let lastError: unknown
+  for (const route of ['/api/media', '/api/fs/read-data-url', '/api/files/read']) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+    try {
+      const result = await request<unknown>(endpoint, `${route}?${suffix}`, { signal })
+      const dataUrl = dataUrlFrom(result)
+      if (dataUrl) return dataUrl
+    } catch (error) {
+      if (signal?.aborted) throw error
+      lastError = error
+    }
+  }
+
+  try {
+    const headers = new Headers({ Accept: 'image/*,*/*' })
+    if (endpoint.token) headers.set('Authorization', `Bearer ${endpoint.token}`)
+    const response = await transportFetch(`${normalizeUrl(endpoint.url)}/api/files/download?${suffix}`, {
+      headers,
+      signal,
+    })
+    if (response.ok) {
+      const buffer = await response.arrayBuffer()
+      if (buffer.byteLength > 25 * 1024 * 1024) throw new Error('This image is too large to display.')
+      const extension = path.split(/[?#]/)[0].split('.').pop()?.toLowerCase() ?? ''
+      const mime = extension === 'svg' ? 'image/svg+xml'
+        : extension === 'jpg' || extension === 'jpeg' ? 'image/jpeg'
+          : extension === 'gif' ? 'image/gif'
+            : extension === 'webp' ? 'image/webp'
+              : extension === 'bmp' ? 'image/bmp'
+                : extension === 'tif' || extension === 'tiff' ? 'image/tiff'
+                  : 'image/png'
+      return readDataUrl(new Blob([buffer], { type: mime }))
+    }
+  } catch (error) {
+    if (signal?.aborted) throw error
+    lastError = error
+  }
+
+  throw lastError instanceof Error ? lastError : new Error('The gateway did not return this image.')
+}
+
 export async function readWorkspaceFile(endpoint: HermesEndpoint, path: string, signal: AbortSignal) {
   const file = await request<{ data_url?: string; size?: number }>(
     endpoint, `/api/files/read?${new URLSearchParams({ path })}`, { signal },

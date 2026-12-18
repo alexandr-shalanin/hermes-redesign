@@ -29,6 +29,7 @@ export const HTML_ARTIFACT_RULE = [
   HTML_ARTIFACT_RULE_START,
   'If the user asks for a report, brief, research summary, article, plan, comparison, guide or another structured deliverable, render it as one complete HTML page and append it at the very end of your final reply inside a single ```html fenced code block. Do not write it to a file and do not use any other artifact format.',
   'Put a short 2–4 sentence summary in the chat before the block. Start the document with <!DOCTYPE html>, include <meta charset="utf-8">, a responsive <meta name="viewport"> and a meaningful <title>. Return clean semantic HTML only: headings, paragraphs, lists, tables, blockquotes, links, and inline SVG when a diagram helps. Do not include <style> tags, style attributes, classes, custom fonts, colors, backgrounds, external libraries or assets — the desktop app renders the article in the same reading theme as the chat. Do not add commentary inside the block.',
+  'When you send generated or saved images, put each image absolute path on its own line (or as MEDIA:<path>) in the reply; the desktop app renders them as pictures. A short 1–3 sentence caption appears under the pictures, while in a longer answer the pictures appear after the text.',
   HTML_ARTIFACT_RULE_END,
 ].join('\n')
 

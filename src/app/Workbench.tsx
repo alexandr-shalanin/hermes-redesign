@@ -19,6 +19,8 @@ import { ChatView } from './ChatView'
 import { ArtifactViewer } from './ArtifactViewer'
 import type { HtmlArtifact } from '../lib/artifacts'
 import { parseHtmlArtifacts, withHtmlArtifactRule } from '../lib/artifacts'
+import { extractImageRefs } from '../lib/agentMedia'
+import type { AgentImage } from '../lib/agentMedia'
 import { VoiceCall } from './VoiceCall'
 import {
   approvalKey,
@@ -651,10 +653,25 @@ function isAgentSession(
   return agentProfiles.has(profile)
 }
 
-function blocksFromText(text: string): MessageBlock[] {
-  return parseHtmlArtifacts(text).map((part) => part.kind === 'text'
-    ? { kind: 'text', text: part.text }
-    : { kind: 'artifact', artifact: part.artifact })
+function contentFromText(text: string): { blocks: MessageBlock[]; images: AgentImage[] } {
+  const blocks: MessageBlock[] = []
+  const images: AgentImage[] = []
+  const seen = new Set<string>()
+  for (const part of parseHtmlArtifacts(text)) {
+    if (part.kind === 'artifact') {
+      blocks.push({ kind: 'artifact', artifact: part.artifact })
+      continue
+    }
+    const extracted = extractImageRefs(part.text)
+    if (extracted.text.trim()) blocks.push({ kind: 'text', text: extracted.text.trim() })
+    for (const image of extracted.images) {
+      const key = image.url ?? image.path
+      if (seen.has(key)) continue
+      seen.add(key)
+      images.push(image)
+    }
+  }
+  return { blocks, images }
 }
 
 function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
@@ -678,14 +695,15 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
     const text = rawText
     if (message.role === 'assistant') {
       if (!text) continue
-      const blocks = blocksFromText(text)
-      if (!blocks.length) continue
+      const { blocks, images } = contentFromText(text)
+      if (!blocks.length && !images.length) continue
       result.push({
         id: `a-${message.id}`,
         role: 'assistant',
         time: formatClock(message.timestamp),
         timestamp: message.timestamp,
         blocks,
+        ...(images.length ? { images } : {}),
       })
       continue
     }
@@ -1056,6 +1074,7 @@ export function Workbench() {
       id: string,
       blocks: MessageBlock[],
       error = false,
+      images?: AgentImage[],
     ) => {
       const message: ChatMessage = {
         id,
@@ -1064,6 +1083,7 @@ export function Workbench() {
         time: replyTime,
         timestamp: Date.now() / 1000,
         blocks,
+        ...(images?.length ? { images } : {}),
         ...(error ? { error: true } : {}),
       }
       replies.push(message)
@@ -1079,13 +1099,17 @@ export function Workbench() {
         }
         if (segment.kind === 'activity') continue
         if (segment.kind === 'text' && !segment.text.trim()) continue
+        if (segment.kind === 'text') {
+          const content = contentFromText(segment.text)
+          if (!content.blocks.length && !content.images.length) continue
+          appendAssistant(`${turn.userMessage.id}-reply-${index++}`, content.blocks, false, content.images)
+          continue
+        }
         appendAssistant(
           `${turn.userMessage.id}-reply-${index++}`,
-          segment.kind === 'text'
-            ? blocksFromText(segment.text)
-            : segment.kind === 'code'
-              ? [{ kind: 'code', language: segment.language, code: segment.code }]
-              : [{ kind: 'artifact', artifact: segment.artifact }],
+          segment.kind === 'code'
+            ? [{ kind: 'code', language: segment.language, code: segment.code }]
+            : [{ kind: 'artifact', artifact: segment.artifact }],
         )
       }
       if (options.error) {
@@ -1103,13 +1127,15 @@ export function Workbench() {
       }
     } else if (turn.segments.length) {
       let blocks: MessageBlock[] = []
+      let images: AgentImage[] = []
       let index = 0
       const flushAssistant = () => {
-        if (!blocks.length) return
+        if (!blocks.length && !images.length) return
         const id = index === 0 ? turn.replyId : `${turn.replyId}-${index}`
         index += 1
-        appendAssistant(id, blocks)
+        appendAssistant(id, blocks, false, images)
         blocks = []
+        images = []
       }
       for (const segment of turn.segments) {
         if (segment.kind === 'user') {
@@ -1120,7 +1146,11 @@ export function Workbench() {
         if (segment.kind === 'activity') {
           blocks.push(...segment.tools)
         } else if (segment.kind === 'text') {
-          if (segment.text.trim()) blocks.push(...blocksFromText(segment.text))
+          if (segment.text.trim()) {
+            const content = contentFromText(segment.text)
+            blocks.push(...content.blocks)
+            images.push(...content.images)
+          }
         } else if (segment.kind === 'code') {
           blocks.push({ kind: 'code', language: segment.language, code: segment.code })
         } else if (segment.kind === 'artifact') {
@@ -1131,10 +1161,15 @@ export function Workbench() {
       flushAssistant()
     } else {
       const blocks: MessageBlock[] = []
-      if (turn.text.trim()) blocks.push(...blocksFromText(turn.text))
+      const images: AgentImage[] = []
+      if (turn.text.trim()) {
+        const content = contentFromText(turn.text)
+        blocks.push(...content.blocks)
+        images.push(...content.images)
+      }
       blocks.push(...turn.tools)
       if (options.error) blocks.push({ kind: 'text', text: options.error })
-      appendAssistant(turn.replyId, blocks, errorOnly)
+      appendAssistant(turn.replyId, blocks, errorOnly, images)
     }
 
     if (errorOnly) {
@@ -1173,8 +1208,9 @@ export function Workbench() {
         replies.some(
           (message) =>
             message.role === 'assistant' &&
-            message.blocks.some((block) =>
-              block.kind === 'text' || block.kind === 'code' || block.kind === 'artifact'),
+            (message.blocks.some((block) =>
+              block.kind === 'text' || block.kind === 'code' || block.kind === 'artifact')
+              || Boolean(message.images?.length)),
         )
       ) {
         const view = activeViewRef.current
@@ -3843,6 +3879,8 @@ export function Workbench() {
                 onStartCall={openVoiceCall}
                 onOpenAttachment={openAttachment}
                 onOpenArtifact={setOpenArtifact}
+                imageEndpoint={endpoint}
+                imageProfile={agentSessionId ? agentProfileForSession(agentSessionId) : profileForAgent(activeAgent)}
               />
             </div>
 

@@ -49,6 +49,27 @@ export function demoConversations() {
           },
         ],
       },
+      {
+        id: 'image-short',
+        role: 'assistant',
+        timestamp: now - 150,
+        blocks: [{ kind: 'text', text: 'Вот картинка — пользуйся.' }],
+        images: [{ path: '/agents/iris.svg', url: '/agents/iris.svg' }],
+      },
+      {
+        id: 'image-long',
+        role: 'assistant',
+        timestamp: now - 140,
+        blocks: [{
+          kind: 'text',
+          text: 'Небольшая подборка визуальных заметок по итогам ревью. Здесь достаточно длинный ответ, поэтому изображения показываются после текста, без подписей и без рамок.\n\nКаждое изображение уменьшено, несколько штук переносятся на новую строку и не выходят за ширину сообщения. Никаких заголовков и обводок у картинок нет — только аккуратные миниатюры.\n\nПо клику любая картинка открывается в полном размере поверх интерфейса. Повторный клик по фону или клавиша Escape закрывают просмотр.',
+        }],
+        images: [
+          { path: '/agents/iris.svg', url: '/agents/iris.svg' },
+          { path: '/agents/nova.svg', url: '/agents/nova.svg' },
+          { path: '/agents/ada.svg', url: '/agents/ada.svg' },
+        ],
+      },
     ],
   }
   const previews = [

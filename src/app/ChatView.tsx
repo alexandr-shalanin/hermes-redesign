@@ -23,6 +23,9 @@ import type { AgentActivity } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
 import { AgentFileCard, ArtifactCard } from './ArtifactViewer'
 import type { HtmlArtifact } from '../lib/artifacts'
+import { isShortImageCaption } from '../lib/agentMedia'
+import { AgentImageGallery } from './AgentImages'
+import type { HermesEndpoint } from '../lib/hermes'
 import type { MessageSegment } from './chatGroups'
 import { CustomThemeContext } from '../lib/customThemes'
 import { formatClock, formatSessionTime } from '../lib/hermes'
@@ -77,6 +80,8 @@ interface ChatViewProps {
   onStartCall?: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
   onOpenArtifact?: (artifact: HtmlArtifact) => void
+  imageEndpoint?: HermesEndpoint | null
+  imageProfile?: string
 }
 
 export function ChatView({
@@ -108,6 +113,8 @@ export function ChatView({
   onStartCall,
   onOpenAttachment,
   onOpenArtifact,
+  imageEndpoint,
+  imageProfile,
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [openedAt] = useState(() => performance.now())
@@ -172,7 +179,9 @@ export function ChatView({
         if (message.call) return [message]
         if (message.role !== 'assistant') return [message]
         const blocks = message.blocks.filter((block) => block.kind !== 'tool')
-        return blocks.length || message.attachments?.length ? [{ ...message, blocks }] : []
+        return blocks.length || message.attachments?.length || message.images?.length
+          ? [{ ...message, blocks }]
+          : []
       }),
     [messages],
   )
@@ -225,7 +234,8 @@ export function ChatView({
 
     const content = message.blocks.filter((block) => block.kind !== 'tool' && block.kind !== 'artifact')
     const artifacts = message.blocks.flatMap((block) => block.kind === 'artifact' ? [block.artifact] : [])
-    if (!content.length && !artifacts.length && !message.attachments?.length) return
+    const images = message.images ?? []
+    if (!content.length && !artifacts.length && !images.length && !message.attachments?.length) return
     const arriving = (message.receivedAt ?? 0) > openedAt
     const files = message.attachments?.length || artifacts.length ? (
       <>
@@ -241,6 +251,14 @@ export function ChatView({
         ))}
       </>
     ) : undefined
+    const gallery = images.length ? (
+      <AgentImageGallery images={images} endpoint={imageEndpoint} profile={imageProfile} />
+    ) : undefined
+    const replyText = content
+      .map((block) => block.kind === 'text' ? block.text : '')
+      .filter(Boolean)
+      .join('\n\n')
+    const captionImages = Boolean(gallery) && isShortImageCaption(replyText)
     threadItems.push(
       <AssistantMessage
         key={message.id}
@@ -249,6 +267,8 @@ export function ChatView({
         reaction={reaction}
         onReactionClick={removeReaction}
         onContextMenu={(event) => messageMenu.open(event, message)}
+        above={captionImages ? gallery : undefined}
+        below={gallery && !captionImages ? gallery : undefined}
         footer={files}
       >
         {content.map((block, index) => {

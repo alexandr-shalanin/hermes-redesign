@@ -5,6 +5,7 @@ import type { MascotLook } from '../mascot/mascot-types'
 import type { AgentStatus } from './agentStatus'
 import type { AgentWorkMode } from '../lib/agentMode'
 import type { HtmlArtifact } from '../lib/artifacts'
+import type { AgentImage } from '../lib/agentMedia'
 
 export interface Chat {
   id: string
@@ -170,6 +171,7 @@ export interface ChatMessage {
   time?: string
   error?: boolean
   attachments?: ChatAttachment[]
+  images?: AgentImage[]
   replyTo?: MessageQuote
   call?: { durationMs: number }
   /** Epoch seconds, used to interleave locally stored call summaries. */

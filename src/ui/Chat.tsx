@@ -63,6 +63,8 @@ export function AssistantMessage({
   reaction,
   onReactionClick,
   onContextMenu,
+  above,
+  below,
   footer,
   children,
 }: {
@@ -73,6 +75,8 @@ export function AssistantMessage({
   reaction?: MessageReaction
   onReactionClick?: () => void
   onContextMenu?: (event: ReactMouseEvent<HTMLDivElement>) => void
+  above?: ReactNode
+  below?: ReactNode
   footer?: ReactNode
   children?: ReactNode
 }) {
@@ -92,6 +96,7 @@ export function AssistantMessage({
         </div>
       ) : null}
       {activity ? <div className="msg-activity">{activity}</div> : null}
+      {above ? <div className="msg-media is-above">{above}</div> : null}
       {hasContent ? (
         <div className="t-body msg-blocks">
           {children}
@@ -104,6 +109,7 @@ export function AssistantMessage({
           ) : null}
         </div>
       ) : null}
+      {below ? <div className="msg-media is-below">{below}</div> : null}
       {footer ? <div className="msg-files">{footer}</div> : null}
     </div>
   )

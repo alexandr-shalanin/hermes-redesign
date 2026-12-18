@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test:attachments": "node --import tsx --test scripts/attachments.test.ts",
     "test:artifacts": "node --import tsx --test scripts/artifacts.test.ts",
+    "test:media": "node --import tsx --test scripts/agentMedia.test.ts",
     "test:opencode": "node --import tsx --test scripts/openCode.test.ts",
     "test:memory": "python3 scripts/test_memory_isolation.py",
     "test:agents": "node --import tsx --test scripts/agentModes.test.ts",

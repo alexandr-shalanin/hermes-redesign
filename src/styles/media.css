@@ -1,0 +1,70 @@
+/* ================================================================== *
+ *  Images sent by agents — clean thumbnails, lightbox on click
+ * ================================================================== */
+
+.agents-shell .chat-thread .msg-assistant .msg-media {
+  max-width: var(--agent-bubble-width);
+}
+
+.agents-shell .chat-thread .msg-assistant .msg-media.is-above {
+  margin-bottom: 4px;
+}
+
+.agents-shell .chat-thread .msg-assistant .msg-media.is-below {
+  margin-top: 6px;
+}
+
+.agent-images {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.agent-image-button {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  line-height: 0;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.agent-image-button img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 200px;
+  border-radius: 12px;
+  object-fit: contain;
+}
+
+.agent-image-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.agent-image-skeleton {
+  display: block;
+  width: 180px;
+  height: 120px;
+  max-width: 100%;
+  border-radius: 12px;
+  background: var(--surface-1);
+  opacity: 0.7;
+}
+
+.agent-image-failed {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  color: var(--text-3);
+}
