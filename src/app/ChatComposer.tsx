@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronDown, Loader2, Paperclip, Phone, Reply, Workflow, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, Loader2, Plus, Phone, Reply, Workflow, X } from 'lucide-react'
 import { AttachmentChips } from './FileAttachment'
 import { ORCHESTRATOR_PROVIDER } from './data'
 import type { ChatAttachment, ChatModel, MessageQuote, ModelGroup, ModelOption } from './data'
@@ -214,6 +214,7 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
 }
 
 interface ChatComposerProps {
+  recipient?: string
   previous?: string
   value: string
   onChange: (value: string) => void
@@ -241,6 +242,7 @@ interface ChatComposerProps {
 }
 
 export function ChatComposer({
+  recipient,
   previous,
   value,
   onChange,
@@ -458,7 +460,7 @@ export function ChatComposer({
         value={value}
         autoFocus={autoFocus}
         aria-label="Message"
-        placeholder={commandMode ? '_' : replyTo ? 'Reply…' : pending ? 'Message the agent mid-task…' : 'Ask anything…'}
+        placeholder={commandMode ? '_' : replyTo ? 'Reply…' : pending ? 'Message the agent mid-task…' : recipient ? `Message ${recipient}` : 'Ask anything…'}
         onChange={(event) => changeInput(event.target.value)}
         onBlur={stopInputActivity}
         onKeyDown={(event) => {
@@ -492,7 +494,7 @@ export function ChatComposer({
             disabled={pending}
             onClick={() => fileRef.current?.click()}
           >
-            <Paperclip size={17} strokeWidth={1.6} />
+            <Plus size={19} strokeWidth={1.8} />
           </button>
         ) : null}
         {showModel ? (

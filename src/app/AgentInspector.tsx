@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { getUiScale } from '../lib/useAppearance'
 import type {
@@ -8,6 +8,8 @@ import type {
 } from 'react'
 import {
   LibraryBig,
+  MessageSquareText,
+  ChevronLeft,
   Pencil,
   Search,
   Settings2,
@@ -16,7 +18,12 @@ import {
 import { AgentPortrait } from './AgentPortrait'
 import { AgentColorPicker } from './AgentColorPicker'
 import { SHAPE_LABELS } from '../mascot/mascot-catalog'
-import type { Agent } from './data'
+import type { Agent, ChatAttachment, ChatMessage } from './data'
+import type { AgentActivity } from './agentStatus'
+import { AttachmentChips, AttachmentPreview } from './FileAttachment'
+import { ModelMark } from './ModelMark'
+import { displayModelName } from '../lib/models'
+import { formatSessionTime } from '../lib/hermes'
 import { AgentAvatar } from './AgentAvatar'
 import { AutoSizeInput } from './AutoSizeInput'
 import { Segmented } from '../ui/Segmented'
@@ -31,6 +38,11 @@ import {
 
 interface AgentInspectorProps {
   agent: Agent
+  messages: ChatMessage[]
+  activity?: AgentActivity
+  preview: ChatAttachment | null
+  onClosePreview: () => void
+  onOpenAttachment: (item: ChatAttachment) => void
   onUpdate: (id: string, patch: Partial<Agent>) => void
   onClose: () => void
   onOpenSettings: () => void
@@ -50,6 +62,11 @@ const COMPACT_EDITOR_HEIGHT = 420
 
 export function AgentInspector({
   agent,
+  messages,
+  activity,
+  preview,
+  onClosePreview,
+  onOpenAttachment,
   onUpdate,
   onClose,
   onOpenSettings,
@@ -61,6 +78,22 @@ export function AgentInspector({
   const [libraryQuery, setLibraryQuery] = useState('')
   const [changingMode, setChangingMode] = useState(false)
   const [modeError, setModeError] = useState('')
+  const requests = useMemo(() =>
+    messages.filter((message) => message.role === 'user' && !message.call).slice(-3).reverse(),
+  [messages])
+  const files = useMemo(() => {
+    if (tab !== 'library') return []
+    const query = libraryQuery.trim().toLowerCase()
+    return messages.flatMap((message) => message.attachments ?? [])
+      .filter((file) => file.name.toLowerCase().includes(query)).reverse()
+  }, [messages, libraryQuery, tab])
+
+  function showRequest(id: string) {
+    const target = document.getElementById(`chat-prompt-${id}`)
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    target?.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'instant' : 'smooth' })
+    target?.animate([{ outline: '2px solid var(--text-3)' }, { outline: '2px solid transparent' }], 1200)
+  }
 
   async function changeMode(mode: AgentWorkMode) {
     if (changingMode || mode === (agent.workMode ?? 'auto')) return
@@ -147,7 +180,13 @@ export function AgentInspector({
       data-agent={agent.id}
     >
       <div className="agent-panel-inner">
-        <div className="agent-panel-head">
+        <div className="agent-panel-head" data-tauri-drag-region>
+          {preview ? (
+            <button type="button" className="head-circle" aria-label="Back to agent" onClick={onClosePreview}>
+              <ChevronLeft size={17} />
+            </button>
+          ) : null}
+          <span className="panel-title">{preview ? 'File preview' : 'Agent details'}</span>
           <button
             type="button"
             className="head-circle"
@@ -166,103 +205,138 @@ export function AgentInspector({
           </button>
         </div>
 
-        <div className="agent-panel-scroll">
-          <div className="agent-panel-hero">
-            <div
-              className={`agent-avatar-stage${editor ? ' is-editing' : ''}`}
-            >
-              <button
-                type="button"
-                className="agent-avatar-button"
-                aria-label={`Edit avatar for ${agent.name}`}
-                aria-haspopup="dialog"
-                aria-expanded={Boolean(editor)}
-                onClick={toggleAvatarEditor}
-              >
-                <AgentAvatar
-                  agent={agent}
-                  size={104}
-                  followCursor="panel"
-                />
-                <span className="agent-avatar-veil" aria-hidden="true">
-                  <Pencil size={26} strokeWidth={2} />
-                </span>
-              </button>
-            </div>
-
-            <InlineName
-              name={agent.name}
-              onSave={(name) => update({ name })}
-            />
-            <RoleEditor key={agent.id} agent={agent} onSave={role => update({ role })} />
-
-            <div className="agent-tabs" role="tablist" aria-label="Agent details">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'activity'}
-                className={`agent-tab${tab === 'activity' ? ' is-active' : ''}`}
-                onClick={() => setTab('activity')}
-              >
-                Activity
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'library'}
-                className={`agent-tab${tab === 'library' ? ' is-active' : ''}`}
-                onClick={() => setTab('library')}
-              >
-                Library
-              </button>
-            </div>
+        {preview ? (
+          <div className="agent-file-view">
+            <AttachmentPreview items={[preview]} index={0} />
           </div>
+        ) : (
+          <div className="agent-panel-scroll">
+            <div className="agent-panel-hero">
+              <div
+                style={{ '--portrait-color': agent.mascot.color } as CSSProperties}
+                className={`agent-avatar-stage${editor ? ' is-editing' : ''}`}
+              >
+                <button
+                  type="button"
+                  className="agent-avatar-button"
+                  aria-label={`Edit avatar for ${agent.name}`}
+                  aria-haspopup="dialog"
+                  aria-expanded={Boolean(editor)}
+                  onClick={toggleAvatarEditor}
+                >
+                  <AgentAvatar
+                    agent={agent}
+                    size={96}
+                    activity={activity}
+                    followCursor="panel"
+                  />
+                  <span className="agent-avatar-veil" aria-hidden="true">
+                    <Pencil size={26} strokeWidth={2} />
+                  </span>
+                </button>
+              </div>
 
-          <div className="agent-panel-body" key={tab}>
-            {tab === 'activity' ? (
-              <>
-                <div className="agent-panel-section">
-                  <InlineField
-                    label="Description"
-                    value={agent.tagline}
-                    placeholder="Add a description"
-                    onSave={(tagline) => update({ tagline })}
-                  />
+              <InlineName
+                name={agent.name}
+                onSave={(name) => update({ name })}
+              />
+              <RoleEditor key={agent.id} agent={agent} onSave={role => update({ role })} />
+
+              {agent.currentModel && (
+                <div className="agent-model-caption" title={agent.currentModel.id}>
+                  <ModelMark model={agent.currentModel} />
+                  <span>{displayModelName(agent.currentModel.id)}</span>
                 </div>
-                <div className="agent-panel-section agent-create-config-field">
-                  <span className="settings-label">Work mode</span>
-                  <Segmented label="Agent work mode" full options={AGENT_WORK_MODES}
-                    value={agent.workMode ?? 'auto'} onChange={(workMode) => void changeMode(workMode)} />
-                  <p className="field-hint">{AGENT_MODE_DESCRIPTIONS[agent.workMode ?? 'auto']}</p>
-                  {changingMode ? <p className="field-hint" role="status">Saving…</p> : null}
-                  {modeError ? <p className="settings-row-danger" role="alert">{modeError}</p> : null}
-                </div>
-              </>
-            ) : (
-              <>
-                <label className="field-wrap agent-library-search">
-                  <Search size={15} strokeWidth={1.5} />
-                  <input
-                    className="field field-sm"
-                    placeholder="Search library"
-                    aria-label="Search agent library"
-                    value={libraryQuery}
-                    onChange={(event) => setLibraryQuery(event.target.value)}
-                  />
-                </label>
-                <div className="agent-library-empty">
-                  <LibraryBig size={22} strokeWidth={1.4} />
-                  <div className="agent-library-title">
-                    {libraryQuery.trim() ? 'Nothing found' : 'No library items yet'}
+              )}
+
+              <div className="agent-tabs" role="tablist" aria-label="Agent details">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'activity'}
+                  className={`agent-tab${tab === 'activity' ? ' is-active' : ''}`}
+                  onClick={() => setTab('activity')}
+                >
+                  Activity
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'library'}
+                  className={`agent-tab${tab === 'library' ? ' is-active' : ''}`}
+                  onClick={() => setTab('library')}
+                >
+                  Library
+                </button>
+              </div>
+            </div>
+
+            <div className="agent-panel-body" key={tab}>
+              {tab === 'activity' ? (
+                <>
+                  {requests.length > 0 && (
+                    <section className="agent-panel-section recent-requests">
+                      <h3 className="settings-label">Recent requests</h3>
+                      {requests.map((message) => {
+                        const text = message.blocks.find((block) => block.kind === 'text')?.text
+                        const label = text || message.attachments?.[0]?.name || 'Attachment'
+                        return (
+                          <button key={message.id} type="button" title={label} onClick={() => showRequest(message.id)}>
+                            <MessageSquareText size={15} strokeWidth={1.6} />
+                            <span>{label}</span>
+                            <time>{formatSessionTime(message.timestamp)}</time>
+                          </button>
+                        )
+                      })}
+                    </section>
+                  )}
+                  <div className="agent-panel-section">
+                    <InlineField
+                      label="Description"
+                      value={agent.tagline}
+                      placeholder="Add a description"
+                      onSave={(tagline) => update({ tagline })}
+                    />
                   </div>
-                  <p>
-                    Files and notes shared with {agent.name} will appear here.
-                  </p>
-                </div>
-              </>
-            )}
+                  <div className="agent-panel-section agent-create-config-field">
+                    <span className="settings-label">Work mode</span>
+                    <Segmented label="Agent work mode" full options={AGENT_WORK_MODES}
+                      value={agent.workMode ?? 'auto'} onChange={(workMode) => void changeMode(workMode)} />
+                    <p className="field-hint">{AGENT_MODE_DESCRIPTIONS[agent.workMode ?? 'auto']}</p>
+                    {changingMode ? <p className="field-hint" role="status">Saving…</p> : null}
+                    {modeError ? <p className="settings-row-danger" role="alert">{modeError}</p> : null}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <label className="field-wrap agent-library-search">
+                    <Search size={15} strokeWidth={1.5} />
+                    <input
+                      className="field field-sm"
+                      placeholder="Search library"
+                      aria-label="Search agent library"
+                      value={libraryQuery}
+                      onChange={(event) => setLibraryQuery(event.target.value)}
+                    />
+                  </label>
+                  {files.length ? (
+                    <AttachmentChips items={files} onOpen={onOpenAttachment} />
+                  ) : (
+                    <div className="agent-library-empty">
+                      <LibraryBig size={22} strokeWidth={1.4} />
+                      <div className="agent-library-title">
+                        {libraryQuery.trim() ? 'Nothing found' : 'No library items yet'}
+                      </div>
+                      <p>
+                        Files shared with {agent.name} in this session appear here.
+                      </p>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {editor

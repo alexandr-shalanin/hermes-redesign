@@ -9,13 +9,12 @@ import {
   Pencil,
   Pin,
   PinOff,
-  Plus,
   Search,
   Settings,
   Trash2,
 } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
-import { agentRoleStyle } from './agentLook'
+import { formatSessionTime } from '../lib/hermes'
 import { sidebarPreview } from './sidebarPreview'
 import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentActivity } from './agentStatus'
@@ -35,7 +34,7 @@ interface AgentsSidebarProps {
   onTogglePinned: (agent: Agent) => void
   onToggleHidden: (id: string) => void
   onRequestDeleteAgent: (agent: Agent) => void
-  onCreateAgent: () => void
+  lastActivity: Record<string, number | undefined>
   onOpenSettings: () => void
 }
 
@@ -82,7 +81,7 @@ export function AgentsSidebar({
   onTogglePinned,
   onToggleHidden,
   onRequestDeleteAgent,
-  onCreateAgent,
+  lastActivity,
   onOpenSettings,
 }: AgentsSidebarProps) {
   const [query, setQuery] = useState('')
@@ -413,6 +412,7 @@ export function AgentsSidebar({
     const working = isWorking(status)
     const unread = Boolean(unreadAgents[agent.id])
     const selected = selectedAgentId === agent.id
+    const timestamp = lastActivity[agent.id]
     const dragging = draggingId === agent.id
     const preview = plainPreviews.get(agent.id) ?? ''
     const offset = reorderable ? rowOffset(index) : 0
@@ -460,7 +460,7 @@ export function AgentsSidebar({
             <AgentAvatar
               agent={agent}
               activity={activity[agent.id]}
-              size={40}
+              size={42}
               followCursor={working ? undefined : 'row'}
             />
             {unread ? (
@@ -478,11 +478,11 @@ export function AgentsSidebar({
                 <span className="agent-name" title={agent.name}>{agent.name}</span>
                 <ModelMark model={agent.currentModel} />
               </span>
-              {agent.role && (
-                <span className="agent-role" title={agent.role} style={agentRoleStyle(agent.mascot.color)}>
-                  {agent.role}
-                </span>
-              )}
+              {timestamp ? (
+                <time className="agent-last-time" dateTime={new Date(timestamp * 1000).toISOString()}>
+                  {formatSessionTime(timestamp)}
+                </time>
+              ) : null}
             </span>
             <span className={`agent-line${working ? ' is-status is-live' : ''}`}>
               <span
@@ -512,20 +512,12 @@ export function AgentsSidebar({
           <Search size={15} strokeWidth={1.5} />
           <input
             className="field field-sm"
-            placeholder="Search agents"
+            placeholder="Search"
             aria-label="Search agents"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-        <button
-          type="button"
-          className="head-plus"
-          aria-label="New conversation"
-          onClick={onCreateAgent}
-        >
-          <Plus size={18} strokeWidth={1.6} />
-        </button>
       </div>
 
       <div className="sidebar-body">

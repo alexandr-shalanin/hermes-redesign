@@ -135,7 +135,7 @@
     padding: 0 6px;
   }
 
-  :is(.app-left-toolbar, .chats-head, .composer-bar, .chat-pill-spacer, .chat-pill-button) {
+  :is(.app-left-toolbar, .chats-head, .composer-bar, .conversation-head, .chat-head-agent) {
     --text-1: #111;
     --text-2: #181818;
     --text-3: #444;
@@ -170,7 +170,7 @@
   }
   :is(.app-left-toolbar, .chats-head) .icon-btn,
   .composer-bar :is(.command-key, .chats-compose-icon, .model-pill, .send-btn),
-  .agent-screen-chat .chat-pill-button {
+  .agent-screen-chat .chat-head-agent {
     color: #101010;
     border-radius: 0;
     box-shadow: var(--cmd-raised);
@@ -220,9 +220,7 @@
     --danger: white;
   }
 
-  .agent-screen-chat .chat-pill-spacer { height: var(--chats-header-height); }
-  .agent-screen-chat .chat-pill-button {
-    top: 5px;
+  .agent-screen-chat .chat-head-agent {
     height: 26px;
     font-size: 13px;
     padding: 0 10px;

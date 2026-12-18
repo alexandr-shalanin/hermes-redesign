@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { PanelLeft } from 'lucide-react'
+import { PanelLeft, Plus } from 'lucide-react'
 import { useTheme } from '../lib/useTheme'
 import { useAppearance } from '../lib/useAppearance'
 import { usePearlLight } from './PearlWord'
@@ -11,6 +11,7 @@ import {
 } from './data'
 import type { Agent, ChatAttachment, ChatMessage, ChatModel, ChatRun, ChatRunResult, MessageBlock, MessageQuote, MessageReaction, ModelGroup } from './data'
 import { AgentsSidebar } from './AgentsSidebar'
+import { demoAgents, demoConversations } from './agentDemo'
 import { AgentInspector } from './AgentInspector'
 import { AgentCreateDialog } from './AgentCreateDialog'
 import type { CreateAgentInput } from './AgentCreateDialog'
@@ -29,7 +30,7 @@ import { DEMO_CHAT_MODELS } from './chatDemo'
 import { isWorking, statusForTool } from './agentStatus'
 import type { AgentActivity, AgentStatus } from './agentStatus'
 import type { MessageSegment } from './chatGroups'
-import { AGENT_COLORS, defaultMascot } from './agentLook'
+import { AGENT_COLORS, AGENT_SHAPES, defaultMascot } from './agentLook'
 import { CustomThemeContext } from '../lib/customThemes'
 import { displayModelName } from '../lib/models'
 import { playAgentReplySound } from '../lib/notificationSound'
@@ -460,6 +461,7 @@ function previewOf(
       .replace(/\s+/g, ' ')
       .trim()
     if (text) return text
+    if (message.attachments?.length) return message.attachments[0].name
   }
   return fallback
 }
@@ -637,7 +639,8 @@ function mascotForProfile(name: string) {
   let hash = 0
   for (const char of name) hash = (hash * 31 + char.codePointAt(0)!) | 0
   const color = AGENT_COLORS[Math.abs(hash) % AGENT_COLORS.length]
-  return color ? { ...mascot, color } : mascot
+  const shape = AGENT_SHAPES[Math.abs(hash) % AGENT_SHAPES.length]
+  return { ...mascot, shape, color }
 }
 
 function isAgentSession(
@@ -743,19 +746,23 @@ export function Workbench() {
   const [tab, setTab] = useState<AppTab>(() => DESKTOP && !readStoredConnection() ? 'settings' : 'agents')
   const [sidebarOpen, setSidebarOpen] = useState(() => !isNarrow())
   const [settingsAgentProfile, setSettingsAgentProfile] = useState<string>()
-  const sidebar = useSidebarWidth(false, appearance.uiScale / 100)
+
   const [sessionProfiles, setSessionProfiles] = useState<Record<string, string>>(
     () => readStringMap(SESSION_PROFILES_KEY),
   )
   const sessionProfilesRef = useRef(sessionProfiles)
   sessionProfilesRef.current = sessionProfiles
-  const [agents, setAgents] = useState<Agent[]>(storedAgents)
+  const [agents, setAgents] = useState<Agent[]>(() =>
+    USE_DEMO && opensDemo() ? [...storedAgents(), ...demoAgents] : storedAgents())
   const [selectedAgentId, setSelectedAgentId] = useState(
     () => storedAgents()[0]?.id ?? AGENTS[0].id,
   )
   const [creatingAgent, setCreatingAgent] = useState(false)
   const [imageLightbox, setImageLightbox] = useState<ChatAttachment | null>(null)
-  const [inspectorAgentId, setInspectorAgentId] = useState<string | null>(null)
+  const [inspectorAgentId, setInspectorAgentId] = useState<string | null>(() =>
+    window.innerWidth / (appearance.uiScale / 100) >= 1120 ? selectedAgentId : null)
+  const sidebar = useSidebarWidth(tab === 'agents' && Boolean(inspectorAgentId), appearance.uiScale / 100)
+  const [filePreview, setFilePreview] = useState<ChatAttachment | null>(null)
   const [inspectorClosing, setInspectorClosing] = useState(false)
   const [deleteAgentTarget, setDeleteAgentTarget] = useState<Agent | null>(null)
   const [deletingAgent, setDeletingAgent] = useState(false)
@@ -770,7 +777,7 @@ export function Workbench() {
   const [refreshingModels, setRefreshingModels] = useState(false)
   const [chatActionError, setChatActionError] = useState('')
   const [threads, setThreads] = useState<Record<string, ChatMessage[]>>(
-    () => ({}),
+    () => USE_DEMO && opensDemo() ? demoConversations() : {},
   )
 
   const [live, setLive] = useState(false)
@@ -967,6 +974,11 @@ export function Workbench() {
       ) as Record<string, string>,
     [threads, agents],
   )
+  const lastActivity = useMemo(() => Object.fromEntries(agents.map((agent) => {
+    const session = agentMeta[agentSessionIds[agent.id]]
+    const latest = threads[`agent:${agent.id}`]?.at(-1)
+    return [agent.id, latest?.timestamp ?? session?.last_active ?? session?.started_at ?? undefined]
+  })), [agents, threads, agentMeta, agentSessionIds])
   const threadKey = `agent:${activeAgent.id}`
   const agentSession = agentSessionId ? agentMeta[agentSessionId] : undefined
   const historyId = live && tab === 'agents' ? agentSessionId : null
@@ -1048,6 +1060,7 @@ export function Workbench() {
         receivedAt,
         role: 'assistant',
         time: replyTime,
+        timestamp: Date.now() / 1000,
         blocks,
         ...(error ? { error: true } : {}),
       }
@@ -1138,6 +1151,7 @@ export function Workbench() {
         receivedAt,
         role: 'assistant',
         time: replyTime,
+        timestamp: Date.now() / 1000,
         blocks: options.error ? [{ kind: 'text', text: options.error }] : [],
         error: errorOnly,
         run,
@@ -2049,6 +2063,11 @@ export function Workbench() {
       setHistoryLoading({})
       setChatModelPicks({})
       setAgents(storedAgents())
+      if (USE_DEMO && opensDemo()) {
+        setThreads({})
+        setFilePreview(null)
+        setInspectorAgentId(null)
+      }
       setAgentMeta({})
       setAgentSessionIds({})
       setAgentSessionId(null)
@@ -2327,12 +2346,7 @@ export function Workbench() {
   }
 
   function changeTab(next: AppTab) {
-    if (next !== 'agents') {
-      if (inspectorTimer.current) window.clearTimeout(inspectorTimer.current)
-      inspectorTimer.current = 0
-      setInspectorAgentId(null)
-      setInspectorClosing(false)
-    }
+    if (next !== 'agents') setFilePreview(null)
     setTab(next)
     if (next === 'agents' && live) void refreshRoster()
     if (next === 'settings') {
@@ -2343,6 +2357,7 @@ export function Workbench() {
   }
 
   function openInspector(id: string) {
+    setFilePreview(null)
     if (inspectorTimer.current) {
       window.clearTimeout(inspectorTimer.current)
       inspectorTimer.current = 0
@@ -2762,7 +2777,7 @@ export function Workbench() {
     setSelectedAgentId(id)
     setCreatingAgent(false)
     setTab('agents')
-    setInspectorAgentId(id)
+    openInspector(id)
     if (live && endpoint) void refreshRoster(endpoint)
   }
 
@@ -2820,7 +2835,12 @@ export function Workbench() {
   }
 
   function openAttachment(item: ChatAttachment) {
-    if (isImageAttachment(item)) setImageLightbox(item)
+    if (isImageAttachment(item)) {
+      setImageLightbox(item)
+      return
+    }
+    openInspector(activeAgent.id)
+    setFilePreview(item)
   }
 
   function setChatDraft(id: string, value: string) {
@@ -3038,6 +3058,7 @@ export function Workbench() {
       replyId: userMessageId + '-reply',
       userMessage: {
         id: userMessageId,
+        timestamp: Date.now() / 1000,
         role: 'user',
         blocks: text ? [{ kind: 'text', text }] : [],
         attachments: toChatAttachments(files),
@@ -3158,6 +3179,7 @@ export function Workbench() {
       receivedAt: performance.now(),
       role: 'user',
       time: nowTime(),
+      timestamp: Date.now() / 1000,
       blocks: [{ kind: 'text', text: trimmed }],
       ...(replyTo ? { replyTo } : {}),
     }
@@ -3461,6 +3483,7 @@ export function Workbench() {
     const { id: statusAgentId, name: replyName } = activeAgent
     const userMessage: ChatMessage = {
       id: key + '-u-' + Date.now(),
+      timestamp: Date.now() / 1000,
       role: 'user',
       blocks: [{ kind: 'text', text }],
       attachments: toChatAttachments(files),
@@ -3550,6 +3573,7 @@ export function Workbench() {
         receivedAt: performance.now(),
         role: 'assistant',
         time: nowTime(),
+        timestamp: Date.now() / 1000,
         blocks: [
           {
             kind: 'text',
@@ -3688,10 +3712,15 @@ export function Workbench() {
       style={{ '--chats-sidebar-preferred-width': `${sidebar.width}px` } as CSSProperties}
     >
       <div className="app-titlebar" data-tauri-drag-region />
-      <div className="app-left-toolbar">
-        {hasSidebar ? <span className="agents-toolbar-title">Agents</span> : null}
+      <div className="app-left-toolbar" data-tauri-drag-region>
+        {sidebarVisible ? <span className="agents-toolbar-title">Agents</span> : null}
         {hasSidebar ? (
           <div className="app-left-toolbar-actions">
+            {sidebarVisible && (
+              <IconButton small label="Create agent" title="Create agent" onClick={() => setCreatingAgent(true)}>
+                <Plus size={19} strokeWidth={1.7} />
+              </IconButton>
+            )}
             <IconButton
               small
               id="agents-sidebar-toggle"
@@ -3725,7 +3754,7 @@ export function Workbench() {
             setDeleteAgentError('')
             setDeleteAgentTarget(agent)
           }}
-          onCreateAgent={() => setCreatingAgent(true)}
+          lastActivity={lastActivity}
           onOpenSettings={() => {
             setSettingsAgentProfile(undefined)
             changeTab('settings')
@@ -3794,6 +3823,7 @@ export function Workbench() {
                 agent={{ ...activeAgent, currentModel: currentModel(activeAgent) }}
                 agentActivity={agentActivityView[activeAgent.id]}
                 agentChat
+                detailsOpen={Boolean(inspectedAgent && !inspectorClosing)}
                 messages={messages}
                 draft={chatDrafts[threadKey] ?? ''}
                 onDraftChange={(value) => setChatDraft(threadKey, value)}
@@ -3830,17 +3860,16 @@ export function Workbench() {
             {inspectedAgent ? (
               <AgentInspector
                 key={inspectedAgent.id}
-                agent={inspectedAgent}
+                agent={{ ...inspectedAgent, currentModel: currentModel(inspectedAgent) }}
+                messages={messages}
+                activity={agentActivityView[inspectedAgent.id]}
+                preview={filePreview}
+                onClosePreview={() => setFilePreview(null)}
+                onOpenAttachment={openAttachment}
                 onUpdate={updateAgent}
                 onWorkModeChange={changeAgentWorkMode}
                 onClose={closeInspector}
                 onOpenSettings={() => {
-                  if (inspectorTimer.current) {
-                    window.clearTimeout(inspectorTimer.current)
-                    inspectorTimer.current = 0
-                  }
-                  setInspectorAgentId(null)
-                  setInspectorClosing(false)
                   setSettingsAgentProfile(profileForAgent(inspectedAgent))
                   changeTab('settings')
                 }}

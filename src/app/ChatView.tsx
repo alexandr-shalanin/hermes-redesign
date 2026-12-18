@@ -1,6 +1,6 @@
 import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { ChevronRight, CircleAlert, X } from 'lucide-react'
+import { PanelRight, CircleAlert, X } from 'lucide-react'
 import { IconButton } from '../ui/IconButton'
 import {
   AssistantMessage,
@@ -23,6 +23,7 @@ import type { AgentActivity } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
 import type { MessageSegment } from './chatGroups'
 import { CustomThemeContext } from '../lib/customThemes'
+import { formatClock, formatSessionTime } from '../lib/hermes'
 import { displayModelName } from '../lib/models'
 import { MessageMenu, useMessageMenu } from './MessageMenu'
 import type { Agent, ChatAttachment, ChatMessage, ChatModel, MessageQuote, MessageReaction, ModelGroup } from './data'
@@ -50,6 +51,7 @@ interface ChatViewProps {
   agent?: Agent
   agentActivity?: AgentActivity
   agentChat?: boolean
+  detailsOpen?: boolean
   messages: ChatMessage[]
   draft: string
   onDraftChange: (value: string) => void
@@ -79,6 +81,7 @@ export function ChatView({
   agent,
   agentActivity,
   agentChat = false,
+  detailsOpen,
   messages,
   draft,
   onDraftChange,
@@ -163,13 +166,25 @@ export function ChatView({
         if (message.call) return [message]
         if (message.role !== 'assistant') return [message]
         const blocks = message.blocks.filter((block) => block.kind !== 'tool')
-        return blocks.length ? [{ ...message, blocks }] : []
+        return blocks.length || message.attachments?.length ? [{ ...message, blocks }] : []
       }),
     [messages],
   )
 
   const threadItems: ReactNode[] = []
-  shownMessages.forEach((message) => {
+  shownMessages.forEach((message, index) => {
+    const timestamp = message.timestamp
+    const previous = shownMessages[index - 1]?.timestamp
+    if (timestamp && (!previous || timestamp - previous >= 1800 ||
+        new Date(timestamp * 1000).toDateString() !== new Date(previous * 1000).toDateString())) {
+      const day = formatSessionTime(timestamp)
+      const clock = formatClock(timestamp)
+      threadItems.push(
+        <time key={`time-${message.id}`} className="conversation-time" dateTime={new Date(timestamp * 1000).toISOString()}>
+          {day === clock ? clock : `${day} · ${clock}`}
+        </time>,
+      )
+    }
     if (message.call) {
       threadItems.push(<CallSummary key={message.id} durationMs={message.call.durationMs} />)
       return
@@ -182,6 +197,7 @@ export function ChatView({
       threadItems.push(
         <UserMessage
           key={message.id}
+          id={`chat-prompt-${message.id}`}
           replyTo={message.replyTo}
           reaction={reaction}
           onReactionClick={removeReaction}
@@ -202,7 +218,7 @@ export function ChatView({
     }
 
     const content = message.blocks.filter((block) => block.kind !== 'tool')
-    if (!content.length) return
+    if (!content.length && !message.attachments?.length) return
     const arriving = (message.receivedAt ?? 0) > openedAt
     threadItems.push(
       <AssistantMessage
@@ -213,6 +229,9 @@ export function ChatView({
         onReactionClick={removeReaction}
         onContextMenu={(event) => messageMenu.open(event, message)}
       >
+        {message.attachments?.length ? (
+          <AttachmentChips items={message.attachments} onOpen={onOpenAttachment} />
+        ) : null}
         {content.map((block, index) => {
           if (block.kind === 'text') {
             return <ReplyText key={index} text={block.text} arriving={arriving} />
@@ -282,31 +301,26 @@ export function ChatView({
   return (
     <>
       {agentChat && agent && onOpenAgent ? (
-        <button
-          type="button"
-          className="chat-pill chat-pill-button"
-          aria-label={`Edit ${agent.name}`}
-          aria-haspopup="dialog"
-          onClick={onOpenAgent}
-        >
-          <AgentAvatar agent={agent} size={20} />
-          <span className="chat-pill-name">{title}</span>
-          <ModelMark model={agent.currentModel} />
-          <ChevronRight
-            className="chat-pill-chevron"
-            size={16}
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-        </button>
+        <header className="conversation-head" data-tauri-drag-region>
+          <button type="button" className="chat-head-agent" aria-expanded={detailsOpen} onClick={onOpenAgent}>
+            <AgentAvatar agent={agent} size={26} />
+            <span className="chat-pill-name">{title}</span>
+            <ModelMark model={agent.currentModel} />
+          </button>
+          <IconButton
+            small
+            label={detailsOpen ? 'Hide agent details' : 'Show agent details'}
+            active={detailsOpen}
+            onClick={onOpenAgent}
+          >
+            <PanelRight size={17} strokeWidth={1.6} />
+          </IconButton>
+        </header>
       ) : (
         <header className="chat-head">
           <h1 className="t-h2">{title}</h1>
         </header>
       )}
-      {agentChat && agent && onOpenAgent ? (
-        <div className="chat-pill-spacer" aria-hidden="true" />
-      ) : null}
 
       <div
         className="chat-scroll"
@@ -332,10 +346,11 @@ export function ChatView({
                 <div className="chats-empty">
                   <span className="chats-empty-mark">
                     {agent ? (
-                      <AgentAvatar agent={agent} size={132} />
+                      <AgentAvatar agent={agent} size={76} />
                     ) : null}
                   </span>
-                  <h2>No messages yet</h2>
+                  <h2>{title}</h2>
+                  {agent?.role && <p>{agent.role}</p>}
                 </div>
               ) : null}
 
@@ -376,6 +391,7 @@ export function ChatView({
             </div>
           ) : null}
           <ChatComposer
+            recipient={title}
             previous={customTheme === 'command-98' ? previousRequest(messages) : undefined}
             value={draft}
             onChange={onDraftChange}

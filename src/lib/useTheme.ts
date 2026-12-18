@@ -14,8 +14,7 @@ function readPref(): ThemePref {
   } catch {
     /* storage may be unavailable */
   }
-  // Dark is the primary theme; System stays one click away.
-  return 'dark'
+  return 'light'
 }
 
 function systemTheme(): ResolvedTheme {

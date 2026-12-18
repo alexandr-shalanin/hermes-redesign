@@ -18,7 +18,7 @@ function readSidebarWidth() {
   return DEFAULT_SIDEBAR_WIDTH
 }
 
-export function useSidebarWidth(workspaceOpen = false, scale = 1) {
+export function useSidebarWidth(inspectorOpen = false, scale = 1) {
   const [preferredWidth, setPreferredWidth] = useState(readSidebarWidth)
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth)
 
@@ -34,11 +34,11 @@ export function useSidebarWidth(workspaceOpen = false, scale = 1) {
     } catch { /* Storage may be unavailable. */ }
   }, [preferredWidth])
 
-  // The left drawer overlays the conversation below 901px, and the workspace
-  // overlays it below 1121px. Only visible sidebars in the layout reserve space.
+  // Match the docked agent panel's breakpoint and --detail-width.
   const layoutWidth = viewportWidth / scale
-  const workspaceWidth = workspaceOpen && viewportWidth > 1120 ? Math.min(420, layoutWidth * 0.37) : 0
-  const availableWidth = viewportWidth <= 900 ? layoutWidth - 24 : layoutWidth - workspaceWidth - 340
+  const inspectorWidth = inspectorOpen && viewportWidth >= 1120
+    ? Math.max(284, Math.min(368, layoutWidth * 0.27)) : 0
+  const availableWidth = viewportWidth <= 900 ? layoutWidth - 24 : layoutWidth - inspectorWidth - 340
   const maxWidth = Math.max(0, Math.min(MAX_SIDEBAR_WIDTH, Math.floor(availableWidth)))
   const minWidth = Math.min(MIN_SIDEBAR_WIDTH, maxWidth)
   const width = Math.min(preferredWidth, maxWidth)
