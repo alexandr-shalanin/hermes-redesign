@@ -1,5 +1,6 @@
 import type { ToolCallSummary } from '../ui/Chat'
 import { isMemoryTool } from '../ui/Chat'
+import type { HtmlArtifact } from '../lib/artifacts'
 import type { ChatMessage, MessageBlock } from './data'
 
 export type ToolGroup =
@@ -13,6 +14,7 @@ export type MessageSegment =
   | { kind: 'activity'; tools: ChatToolBlock[]; activeTool?: string }
   | { kind: 'text'; text: string }
   | { kind: 'code'; language: string; code: string }
+  | { kind: 'artifact'; artifact: HtmlArtifact }
   | { kind: 'user'; message: ChatMessage }
 
 export function groupToolCalls(tools: ToolCallSummary[]): ToolGroup[] {
@@ -62,6 +64,10 @@ export function messageSegments(blocks: MessageBlock[]): MessageSegment[] {
     }
     flushTools()
     flushText()
+    if (block.kind === 'artifact') {
+      segments.push({ kind: 'artifact', artifact: block.artifact })
+      continue
+    }
     segments.push({ kind: 'code', language: block.language, code: block.code })
   }
 

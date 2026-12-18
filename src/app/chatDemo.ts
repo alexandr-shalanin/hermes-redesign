@@ -4,7 +4,13 @@ import type { ChatMessage, ChatModel, ModelGroup } from './data'
 export function demoContext(messages: ChatMessage[], liveText = '') {
   const encoder = new TextEncoder()
   const characters = messages.reduce((total, message) => total + message.blocks.reduce((length, block) => {
-    const text = block.kind === 'text' ? block.text : block.kind === 'code' ? block.code : block.result
+    const text = block.kind === 'text'
+      ? block.text
+      : block.kind === 'code'
+        ? block.code
+        : block.kind === 'artifact'
+          ? block.artifact.html
+          : block.result
     return length + encoder.encode(text).length
   }, 0), encoder.encode(liveText).length)
 

@@ -63,6 +63,7 @@ export function AssistantMessage({
   reaction,
   onReactionClick,
   onContextMenu,
+  footer,
   children,
 }: {
   name?: string | null
@@ -72,6 +73,7 @@ export function AssistantMessage({
   reaction?: MessageReaction
   onReactionClick?: () => void
   onContextMenu?: (event: ReactMouseEvent<HTMLDivElement>) => void
+  footer?: ReactNode
   children?: ReactNode
 }) {
   const hasContent = Boolean(children) || Boolean(reaction)
@@ -102,6 +104,7 @@ export function AssistantMessage({
           ) : null}
         </div>
       ) : null}
+      {footer ? <div className="msg-files">{footer}</div> : null}
     </div>
   )
 }

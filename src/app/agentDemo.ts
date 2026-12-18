@@ -33,7 +33,22 @@ export function demoConversations() {
       { id: 'timing', role: 'assistant', timestamp: now - 535, blocks: [{ kind: 'text', text: 'The last five minutes are for assigning follow-ups.' }] },
       { id: 'agenda', role: 'assistant', timestamp: now - 534, blocks: [], attachments: [{ name: brief.name, size: brief.size, type: brief.type, file: brief }] },
       { id: 'prep', role: 'user', timestamp: now - 180, blocks: [{ kind: 'text', text: 'Could you add a short checklist for the walkthrough?' }] },
-      { id: 'checklist', role: 'assistant', timestamp: now - 176, blocks: [{ kind: 'text', text: 'Added three things to check: switching agents, finding a recent request, and opening a shared file.' }] },
+      {
+        id: 'checklist',
+        role: 'assistant',
+        timestamp: now - 176,
+        blocks: [
+          { kind: 'text', text: 'Added three things to check: switching agents, finding a recent request, and opening a shared file.' },
+          {
+            kind: 'artifact',
+            artifact: {
+              name: 'Design review checklist.html',
+              title: 'Design review checklist',
+              html: `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Design review checklist</title></head><body><h1>Design review checklist</h1><p>Three quick checks for tomorrow's walkthrough.</p><ol><li><strong>Switching agents.</strong> Does the sidebar keep the active row clear while collapsed?</li><li><strong>Recent requests.</strong> Can every recent prompt jump back to its message?</li><li><strong>Shared files.</strong> Do attachments open cleanly from the inspector library?</li></ol></body></html>`,
+            },
+          },
+        ],
+      },
     ],
   }
   const previews = [

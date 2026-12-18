@@ -16,6 +16,9 @@ import { AgentInspector } from './AgentInspector'
 import { AgentCreateDialog } from './AgentCreateDialog'
 import type { CreateAgentInput } from './AgentCreateDialog'
 import { ChatView } from './ChatView'
+import { ArtifactViewer } from './ArtifactViewer'
+import type { HtmlArtifact } from '../lib/artifacts'
+import { parseHtmlArtifacts, withHtmlArtifactRule } from '../lib/artifacts'
 import { VoiceCall } from './VoiceCall'
 import {
   approvalKey,
@@ -451,7 +454,9 @@ function previewOf(
   for (let i = (messages?.length ?? 0) - 1; i >= 0; i--) {
     const message = messages![i]
     const text = message.blocks
-      .map((block) => (block.kind === 'text' ? block.text : ''))
+      .map((block) => (block.kind === 'text'
+        ? block.text
+        : block.kind === 'artifact' ? block.artifact.title : ''))
       .join(' ')
       .replace(/\s+/g, ' ')
       .trim()
@@ -646,6 +651,12 @@ function isAgentSession(
   return agentProfiles.has(profile)
 }
 
+function blocksFromText(text: string): MessageBlock[] {
+  return parseHtmlArtifacts(text).map((part) => part.kind === 'text'
+    ? { kind: 'text', text: part.text }
+    : { kind: 'artifact', artifact: part.artifact })
+}
+
 function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
   const result: ChatMessage[] = []
 
@@ -667,12 +678,14 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
     const text = rawText
     if (message.role === 'assistant') {
       if (!text) continue
+      const blocks = blocksFromText(text)
+      if (!blocks.length) continue
       result.push({
         id: `a-${message.id}`,
         role: 'assistant',
         time: formatClock(message.timestamp),
         timestamp: message.timestamp,
-        blocks: [{ kind: 'text', text }],
+        blocks,
       })
       continue
     }
@@ -768,6 +781,7 @@ export function Workbench() {
   const [chatModelPicks, setChatModelPicks] = useState<Record<string, ChatModel>>({})
   const [refreshingModels, setRefreshingModels] = useState(false)
   const [chatActionError, setChatActionError] = useState('')
+  const [openArtifact, setOpenArtifact] = useState<HtmlArtifact | null>(null)
   const [threads, setThreads] = useState<Record<string, ChatMessage[]>>(
     () => USE_DEMO && opensDemo() ? demoConversations() : {},
   )
@@ -907,6 +921,10 @@ export function Workbench() {
       document.removeEventListener('contextmenu', onContextMenu)
     }
   }, [])
+
+  useEffect(() => {
+    setOpenArtifact(null)
+  }, [selectedAgentId, tab])
 
   useEffect(() => {
     setAgentSessionId(agentSessionIds[selectedAgentId] ?? null)
@@ -1064,8 +1082,10 @@ export function Workbench() {
         appendAssistant(
           `${turn.userMessage.id}-reply-${index++}`,
           segment.kind === 'text'
-            ? [{ kind: 'text', text: segment.text }]
-            : [{ kind: 'code', language: segment.language, code: segment.code }],
+            ? blocksFromText(segment.text)
+            : segment.kind === 'code'
+              ? [{ kind: 'code', language: segment.language, code: segment.code }]
+              : [{ kind: 'artifact', artifact: segment.artifact }],
         )
       }
       if (options.error) {
@@ -1100,16 +1120,18 @@ export function Workbench() {
         if (segment.kind === 'activity') {
           blocks.push(...segment.tools)
         } else if (segment.kind === 'text') {
-          if (segment.text.trim()) blocks.push({ kind: 'text', text: segment.text })
+          if (segment.text.trim()) blocks.push(...blocksFromText(segment.text))
         } else if (segment.kind === 'code') {
           blocks.push({ kind: 'code', language: segment.language, code: segment.code })
+        } else if (segment.kind === 'artifact') {
+          blocks.push({ kind: 'artifact', artifact: segment.artifact })
         }
       }
       if (options.error) blocks.push({ kind: 'text', text: options.error })
       flushAssistant()
     } else {
       const blocks: MessageBlock[] = []
-      if (turn.text.trim()) blocks.push({ kind: 'text', text: turn.text })
+      if (turn.text.trim()) blocks.push(...blocksFromText(turn.text))
       blocks.push(...turn.tools)
       if (options.error) blocks.push({ kind: 'text', text: options.error })
       appendAssistant(turn.replyId, blocks, errorOnly)
@@ -1151,7 +1173,8 @@ export function Workbench() {
         replies.some(
           (message) =>
             message.role === 'assistant' &&
-            message.blocks.some((block) => block.kind === 'text' || block.kind === 'code'),
+            message.blocks.some((block) =>
+              block.kind === 'text' || block.kind === 'code' || block.kind === 'artifact'),
         )
       ) {
         const view = activeViewRef.current
@@ -2049,6 +2072,7 @@ export function Workbench() {
       setAgents(storedAgents())
       if (USE_DEMO && opensDemo()) {
         setThreads({})
+        setOpenArtifact(null)
         setInspectorAgentId(null)
       }
       setAgentMeta({})
@@ -3118,7 +3142,10 @@ export function Workbench() {
       turn.stage = turn.orchestrating ? 'Consulting models' : 'Thinking'
       turn.dispatched = true
       publishTurn(turn)
-      const prompt = [text || 'Please review the attached files.', ...references].join('\n\n')
+      const promptText = [text || 'Please review the attached files.', ...references].join('\n\n')
+      const prompt = turn.threadKey.startsWith('agent:')
+        ? withHtmlArtifactRule(promptText)
+        : promptText
       const result = await gateway.request<{ voice_stopped?: boolean }>('prompt.submit', {
         session_id: runtime,
         text: prompt,
@@ -3618,6 +3645,7 @@ export function Workbench() {
     setInspectorAgentId(null)
     setDeleteAgentTarget(null)
     setThreads({})
+    setOpenArtifact(null)
     setChatDrafts({})
     setChatModelPicks({})
     setRefreshingModels(false)
@@ -3814,6 +3842,7 @@ export function Workbench() {
                 onSteer={(text, replyTo) => steerTurn(threadKey, text, replyTo)}
                 onStartCall={openVoiceCall}
                 onOpenAttachment={openAttachment}
+                onOpenArtifact={setOpenArtifact}
               />
             </div>
 
@@ -3836,6 +3865,9 @@ export function Workbench() {
             ) : null}
           </div>
         )}
+        {openArtifact ? (
+          <ArtifactViewer artifact={openArtifact} onClose={() => setOpenArtifact(null)} />
+        ) : null}
       </main>
 
       {creatingAgent ? (

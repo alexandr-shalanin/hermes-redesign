@@ -4,6 +4,7 @@ import type { MascotShapeId } from '../mascot/figures'
 import type { MascotLook } from '../mascot/mascot-types'
 import type { AgentStatus } from './agentStatus'
 import type { AgentWorkMode } from '../lib/agentMode'
+import type { HtmlArtifact } from '../lib/artifacts'
 
 export interface Chat {
   id: string
@@ -140,6 +141,7 @@ export type MessageBlock =
   | { kind: 'text'; text: string }
   | { kind: 'tool'; name: string; result: string; duration: string }
   | { kind: 'code'; language: string; code: string }
+  | { kind: 'artifact'; artifact: HtmlArtifact }
 
 export interface ChatAttachment {
   name: string

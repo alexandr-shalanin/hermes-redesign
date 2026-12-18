@@ -1,4 +1,5 @@
 import type { HermesHistoryMessage } from './hermes'
+import { stripHtmlArtifactRule } from './artifacts'
 
 const HIDDEN_DISPLAY_KINDS = new Set([
   'hidden',
@@ -42,7 +43,7 @@ export function cleanUserMessageText(
   message: Pick<HermesHistoryMessage, 'display_kind'>,
   text: string,
 ): string {
-  const trimmed = text.trim()
+  const trimmed = stripHtmlArtifactRule(text.trim())
   if (
     message.display_kind !== 'steer' &&
     !/^\[OUT-OF-BAND USER MESSAGE\b/i.test(trimmed)
@@ -56,5 +57,5 @@ export function cleanUserMessageText(
     const separator = body.indexOf('\n\n')
     body = separator === -1 ? '' : body.slice(separator + 2)
   }
-  return body.trim()
+  return stripHtmlArtifactRule(body.trim())
 }

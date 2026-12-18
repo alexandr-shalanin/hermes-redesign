@@ -21,6 +21,8 @@ import { CallSummary } from './CallSummary'
 import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentActivity } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
+import { AgentFileCard, ArtifactCard } from './ArtifactViewer'
+import type { HtmlArtifact } from '../lib/artifacts'
 import type { MessageSegment } from './chatGroups'
 import { CustomThemeContext } from '../lib/customThemes'
 import { formatClock, formatSessionTime } from '../lib/hermes'
@@ -74,6 +76,7 @@ interface ChatViewProps {
   onSteer?: (text: string, replyTo?: MessageQuote) => Promise<boolean>
   onStartCall?: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
+  onOpenArtifact?: (artifact: HtmlArtifact) => void
 }
 
 export function ChatView({
@@ -104,6 +107,7 @@ export function ChatView({
   onSteer,
   onStartCall,
   onOpenAttachment,
+  onOpenArtifact,
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [openedAt] = useState(() => performance.now())
@@ -126,7 +130,9 @@ export function ChatView({
         ? segment.text.length
         : segment.kind === 'code'
           ? segment.code.length
-          : 0),
+          : segment.kind === 'artifact'
+            ? segment.artifact.html.length
+            : 0),
     0,
   ) ?? 0
   // Messenger-style agents keep the live text behind the status orb and finish
@@ -217,9 +223,24 @@ export function ChatView({
       return
     }
 
-    const content = message.blocks.filter((block) => block.kind !== 'tool')
-    if (!content.length && !message.attachments?.length) return
+    const content = message.blocks.filter((block) => block.kind !== 'tool' && block.kind !== 'artifact')
+    const artifacts = message.blocks.flatMap((block) => block.kind === 'artifact' ? [block.artifact] : [])
+    if (!content.length && !artifacts.length && !message.attachments?.length) return
     const arriving = (message.receivedAt ?? 0) > openedAt
+    const files = message.attachments?.length || artifacts.length ? (
+      <>
+        {message.attachments?.map((item, index) => (
+          <AgentFileCard
+            key={`${item.name}:${item.size}:${index}`}
+            item={item}
+            onOpen={onOpenAttachment ? (file) => onOpenAttachment(file) : undefined}
+          />
+        ))}
+        {artifacts.map((artifact, index) => (
+          <ArtifactCard key={`${artifact.name}:${index}`} artifact={artifact} onOpen={onOpenArtifact} />
+        ))}
+      </>
+    ) : undefined
     threadItems.push(
       <AssistantMessage
         key={message.id}
@@ -228,10 +249,8 @@ export function ChatView({
         reaction={reaction}
         onReactionClick={removeReaction}
         onContextMenu={(event) => messageMenu.open(event, message)}
+        footer={files}
       >
-        {message.attachments?.length ? (
-          <AttachmentChips items={message.attachments} onOpen={onOpenAttachment} />
-        ) : null}
         {content.map((block, index) => {
           if (block.kind === 'text') {
             return <ReplyText key={index} text={block.text} arriving={arriving} />
@@ -282,7 +301,13 @@ export function ChatView({
         ? `${liveMessageId}-reply-${itemNumber}`
         : `live-${index}`
       threadItems.push(
-        <AssistantMessage key={key} name={assistantName}>
+        <AssistantMessage
+          key={key}
+          name={assistantName}
+          footer={segment.kind === 'artifact'
+            ? <ArtifactCard artifact={segment.artifact} onOpen={onOpenArtifact} />
+            : undefined}
+        >
           {segment.kind === 'text'
             ? [
                 <ReplyText
@@ -292,7 +317,9 @@ export function ChatView({
                   arriving={!customTheme}
                 />,
               ]
-            : [<CodeBlock key={0} language={segment.language} code={segment.code} />]}
+            : segment.kind === 'artifact'
+              ? null
+              : [<CodeBlock key={0} language={segment.language} code={segment.code} />]}
         </AssistantMessage>,
       )
     })
