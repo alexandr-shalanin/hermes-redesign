@@ -61,7 +61,6 @@ interface ChatViewProps {
   busyElsewhere?: boolean
   model: string
   modelGroups?: ModelGroup[]
-  modelNote?: ReactNode
   reactions?: Record<string, MessageReaction>
   onReactMessage?: (id: string, emoji: string) => void
   onOpenAgent?: () => void
@@ -89,7 +88,6 @@ export function ChatView({
   busyElsewhere = false,
   model,
   modelGroups,
-  modelNote,
   reactions,
   onReactMessage,
   onOpenAgent,
@@ -365,7 +363,6 @@ export function ChatView({
 
       <div className="chat-foot" style={bubbleTone}>
         <div className="chat-compose">
-          {modelNote ? <p className="chat-model-note">{modelNote}</p> : null}
           <ChatComposer
             previous={customTheme === 'command-98' ? previousRequest(messages) : undefined}
             value={draft}

@@ -23,13 +23,20 @@ import {
   useAsyncResource,
 } from './SettingsParts'
 
+export interface AgentProfileModelChange {
+  profile: string
+  provider: string
+  model: string
+}
+
 interface AgentsSectionProps {
   endpoint: HermesEndpoint
   onAgentsChanged?: () => void
+  onProfileModelChanged?: (change: AgentProfileModelChange) => void | Promise<void>
   onDeleteProfile?: (name: string) => Promise<void>
 }
 
-export function AgentsSection({ endpoint, onAgentsChanged, onDeleteProfile }: AgentsSectionProps) {
+export function AgentsSection({ endpoint, onAgentsChanged, onProfileModelChanged, onDeleteProfile }: AgentsSectionProps) {
   const profiles = useAsyncResource<{ profiles: HermesProfile[] }>(
     () => fetchProfiles(endpoint),
     [endpoint.url, endpoint.token],
@@ -80,8 +87,15 @@ export function AgentsSection({ endpoint, onAgentsChanged, onDeleteProfile }: Ag
             providers={models.data?.providers ?? []}
             expanded={expanded === profile.name}
             onToggle={() => setExpanded(expanded === profile.name ? null : profile.name)}
-            onSaved={() => {
+            onSaved={async (savedModel) => {
               profiles.reload()
+              if (savedModel) {
+                await onProfileModelChanged?.({
+                  profile: profile.name,
+                  provider: savedModel.provider,
+                  model: savedModel.model,
+                })
+              }
               onAgentsChanged?.()
             }}
             onDelete={!profile.is_default && onDeleteProfile
@@ -112,7 +126,7 @@ function ProfileRow({
   providers: HermesModelOptions['providers']
   expanded: boolean
   onToggle: () => void
-  onSaved: () => void
+  onSaved: (model?: { provider: string; model: string }) => void | Promise<void>
   onDelete?: () => Promise<void>
 }) {
   const [model, setModel] = useState(() => profile.model ?? '')
@@ -152,6 +166,7 @@ function ProfileRow({
     setError('')
     setNotice('')
     try {
+      let savedModel: { provider: string; model: string } | undefined
       if (description.trim() !== (profile.description ?? '').trim()) {
         await saveProfileDescription(endpoint, profile.name, description.trim())
       }
@@ -161,12 +176,13 @@ function ProfileRow({
           : { provider, model }
         if (!chosen.provider) throw new Error('Choose a provider for this model.')
         await saveProfileModel(endpoint, profile.name, chosen.provider, chosen.model)
+        savedModel = chosen
       }
       if (soul !== null) {
         await saveSoul(endpoint, profile.name, soul)
       }
       setNotice('Agent settings saved.')
-      onSaved()
+      await onSaved(savedModel)
     } catch (reason) {
       setError(errorMessage(reason))
     } finally {

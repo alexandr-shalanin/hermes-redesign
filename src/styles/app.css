@@ -1647,20 +1647,6 @@ textarea.settings-yaml {
   text-align: center;
 }
 
-.chat-model-note {
-  margin: 0 0 8px;
-  color: var(--text-3);
-  font-size: 0.6875rem;
-  line-height: 1rem;
-  text-align: center;
-}
-
-.chat-model-note code {
-  color: var(--text-2);
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-}
-
 /* --------------------------- Overlay mode -------------------------- */
 
 .app-scrim {
