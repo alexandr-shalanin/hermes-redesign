@@ -69,10 +69,6 @@
   user-select: none;
 }
 
-.app-shell[data-snapping="false"]:has(> .sidebar-resize-handle[data-resizing="true"]) :is(.app-sidebar, .app-left-toolbar) {
-  transition: none;
-}
-
 @media (pointer: coarse) {
   .sidebar-resize-handle {
     margin-inline: -7px;

@@ -1,3 +1,4 @@
+import { getUiScale } from '../lib/useAppearance'
 import { VaultCard } from './VaultCard'
 import type { VaultPrompt } from '../lib/serverVault'
 import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -123,7 +124,6 @@ export function ChatView({
   const scrollRef = useRef<HTMLDivElement>(null)
   const [openedAt] = useState(() => performance.now())
   const threadRef = useRef<HTMLDivElement>(null)
-  const followLatest = useRef(true)
   const assistantName = agent?.name ?? 'Hermes'
   const [attachments, setAttachments] = useState<File[]>([])
   const [replyTo, setReplyTo] = useState<MessageQuote>()
@@ -163,18 +163,50 @@ export function ChatView({
     if (el) el.scrollTop = el.scrollHeight
   }, [messages.length, pending, liveProgress, liveSegments?.length, approvals.length, vaultPrompt?.id])
 
-  // Opening the agent inspector narrows the chat and reflows the text. Keep
-  // the viewport anchored to the bottom while the reader is already there.
+  // Preserve the first visible message across line wrapping. Scroll events
+  // caused by reflow can arrive before ResizeObserver, especially in WebKit.
   useLayoutEffect(() => {
     const viewport = scrollRef.current
-    if (!viewport) return
-    const keepAtBottom = () => {
-      if (followLatest.current) viewport.scrollTop = viewport.scrollHeight
+    const thread = threadRef.current
+    if (!viewport || !thread) return
+    let width = viewport.clientWidth
+    let pinned = true
+    let anchor: HTMLElement | null = null
+    let offset = 0
+
+    function remember() {
+      if (!viewport || !thread || viewport.clientWidth !== width) return
+      pinned = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 48
+      anchor = null
+      if (pinned) return
+      const top = viewport.getBoundingClientRect().top
+      let low = 0
+      let high = thread.children.length
+      while (low < high) {
+        const mid = (low + high) >>> 1
+        if (thread.children[mid].getBoundingClientRect().bottom <= top) low = mid + 1
+        else high = mid
+      }
+      anchor = thread.children.item(low) as HTMLElement | null
+      if (anchor) offset = anchor.getBoundingClientRect().top - top
     }
-    const observer = new ResizeObserver(keepAtBottom)
+
+    const observer = new ResizeObserver(() => {
+      const resized = width !== viewport.clientWidth
+      width = viewport.clientWidth
+      if (pinned) viewport.scrollTop = viewport.scrollHeight
+      else if (resized && anchor?.isConnected) {
+        const delta = anchor.getBoundingClientRect().top - viewport.getBoundingClientRect().top - offset
+        viewport.scrollTop += delta / getUiScale()
+      }
+    })
+    viewport.addEventListener('scroll', remember)
     observer.observe(viewport)
-    if (threadRef.current) observer.observe(threadRef.current)
-    return () => observer.disconnect()
+    observer.observe(thread)
+    return () => {
+      observer.disconnect()
+      viewport.removeEventListener('scroll', remember)
+    }
   }, [])
 
   const shownMessages = useMemo(
@@ -373,11 +405,6 @@ export function ChatView({
       <div
         className="chat-scroll"
         ref={scrollRef}
-        onScroll={(event) => {
-          const { scrollHeight, scrollTop, clientHeight } = event.currentTarget
-          followLatest.current =
-            scrollHeight - scrollTop - clientHeight < 48
-        }}
       >
         <div
           className={`chat-thread${messages.length === 0 ? ' is-empty' : ''}`}

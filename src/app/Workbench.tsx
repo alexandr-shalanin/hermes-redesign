@@ -3805,7 +3805,6 @@ export function Workbench() {
       className={`app-shell ${tab}-shell`}
       data-sidebar-open={hasSidebar}
       data-compact={sidebar.compact}
-      data-snapping={sidebar.snapping}
       style={{ '--chats-sidebar-preferred-width': `${sidebar.width}px` } as CSSProperties}
     >
       <div className="app-titlebar" data-tauri-drag-region />

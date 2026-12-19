@@ -44,22 +44,12 @@ export function useSidebarWidth(inspectorOpen = false, scale = 1) {
   const compact = preferredWidth === RAIL_WIDTH || maxWidth < MIN_SIDEBAR_WIDTH
   const width = compact ? RAIL_WIDTH : Math.min(preferredWidth, maxWidth)
 
-  const [snapping, setSnapping] = useState(false)
-  useEffect(() => {
-    if (!snapping) return
-    const timer = window.setTimeout(() => setSnapping(false), 240)
-    return () => window.clearTimeout(timer)
-  }, [snapping, compact])
-
   function setWidth(value: number) {
     if (maxWidth < MIN_SIDEBAR_WIDTH) return
-    // Separate thresholds prevent flicker when dragging around the snap point.
-    const threshold = compact ? 160 : 140
-    if ((value < threshold) !== compact) setSnapping(true)
-    setPreferredWidth(value < threshold ? RAIL_WIDTH : Math.min(maxWidth, Math.max(MIN_SIDEBAR_WIDTH, Math.round(value))))
+    setPreferredWidth(value === RAIL_WIDTH ? RAIL_WIDTH : Math.min(maxWidth, Math.max(MIN_SIDEBAR_WIDTH, Math.round(value))))
   }
 
-  return { width, compact, snapping, minWidth: RAIL_WIDTH, maxWidth, setWidth }
+  return { width, compact, minWidth: RAIL_WIDTH, maxWidth, setWidth }
 }
 
 interface SidebarResizeHandleProps {
@@ -72,10 +62,47 @@ interface SidebarResizeHandleProps {
 
 export function SidebarResizeHandle({ width, minWidth, maxWidth, onResize, controls }: SidebarResizeHandleProps) {
   const [resizing, setResizing] = useState(false)
-  const drag = useRef<{ pointerId: number; x: number; width: number } | null>(null)
+  const drag = useRef<{
+    pointerId: number
+    x: number
+    width: number
+    next: number
+    frame: number
+    panels: NodeListOf<HTMLElement>
+  } | null>(null)
+
+  useEffect(() => () => {
+    if (drag.current) cancelAnimationFrame(drag.current.frame)
+  }, [])
+
+  function moveDrag(pointerId: number, x: number) {
+    const start = drag.current
+    if (!start || start.pointerId !== pointerId || maxWidth < MIN_SIDEBAR_WIDTH) return
+    const raw = start.width + (x - start.x) / getUiScale()
+    const compact = start.next === RAIL_WIDTH
+    // A short pull opens the rail. Keep separate thresholds to avoid flicker.
+    const threshold = start.width === RAIL_WIDTH
+      ? RAIL_WIDTH + (compact ? 18 : 6)
+      : MIN_SIDEBAR_WIDTH - (compact ? 8 : 24)
+    const next = raw < threshold ? RAIL_WIDTH : Math.min(maxWidth, Math.max(MIN_SIDEBAR_WIDTH, Math.round(raw)))
+    if (next === start.next) return
+    start.next = next
+    // Only the compact mode changes the React tree. Preview intermediate
+    // sizes once per frame without rendering the conversation or saving them.
+    if (compact !== (next === RAIL_WIDTH)) onResize(next)
+    if (start.frame) return
+    start.frame = requestAnimationFrame(() => {
+      start.frame = 0
+      start.panels.forEach(panel => { panel.style.inlineSize = start.next + 'px' })
+    })
+  }
 
   function finishDrag(pointerId: number) {
-    if (drag.current?.pointerId !== pointerId) return
+    const start = drag.current
+    if (!start || start.pointerId !== pointerId) return
+    cancelAnimationFrame(start.frame)
+    start.panels.forEach(panel => panel.style.removeProperty('inline-size'))
+    onResize(start.next)
     drag.current = null
     setResizing(false)
   }
@@ -93,18 +120,20 @@ export function SidebarResizeHandle({ width, minWidth, maxWidth, onResize, contr
       tabIndex={0}
       data-resizing={resizing}
       onPointerDown={(event) => {
-        if (!event.isPrimary || event.button !== 0) return
+        const shell = event.currentTarget.parentElement
+        if (!shell || !event.isPrimary || event.button !== 0) return
         event.preventDefault()
         event.currentTarget.blur()
         event.currentTarget.setPointerCapture(event.pointerId)
-        drag.current = { pointerId: event.pointerId, x: event.clientX, width }
+        const panels = shell.querySelectorAll<HTMLElement>(':scope > :is(.app-left-toolbar, .app-sidebar)')
+        drag.current = { pointerId: event.pointerId, x: event.clientX, width, next: width, frame: 0, panels }
         setResizing(true)
       }}
-      onPointerMove={(event) => {
-        const start = drag.current
-        if (start?.pointerId === event.pointerId) onResize(start.width + (event.clientX - start.x) / getUiScale())
+      onPointerMove={(event) => moveDrag(event.pointerId, event.clientX)}
+      onPointerUp={(event) => {
+        moveDrag(event.pointerId, event.clientX)
+        finishDrag(event.pointerId)
       }}
-      onPointerUp={(event) => finishDrag(event.pointerId)}
       onPointerCancel={(event) => finishDrag(event.pointerId)}
       onLostPointerCapture={(event) => finishDrag(event.pointerId)}
       onKeyDown={(event) => {
