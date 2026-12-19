@@ -66,7 +66,7 @@ async function measure(text: string, effort: 'low' | 'medium' | 'high') {
 try {
   assert.ok(!(await fetchProfiles(endpoint)).profiles.some((item) => item.name === profile))
   created = true
-  await provisionDesktopAgent(endpoint, gateway, profile, 'Desktop integration probe', 'Temporary test profile', model, 'auto')
+  runtime = await provisionDesktopAgent(endpoint, gateway, profile, 'Desktop integration probe', 'Temporary test profile', model, 'auto')
   const actual = (await fetchProfiles(endpoint)).profiles.find((item) => item.name === profile)
   assert.ok(actual, 'Profile must appear in server list')
   assert.equal(actual.model, model.id)
@@ -76,9 +76,6 @@ try {
   assert.equal(memory.active, 'scoped-memory')
   assert.ok(Object.values(memory.builtin_files).every((size) => size === 0), 'New profile inherited private memory')
   console.log(`Created ${profile} with the chosen model and empty scoped memory in ${Math.round(performance.now() - start)}ms`)
-  runtime = await gateway.request('session.create', {
-    profile, source: 'desktop', hidden: true, title: 'Temporary desktop integration probe', reasoning_effort: 'medium',
-  })
   const greeting = 'Привет'
   assert.equal(agentReasoning('auto', greeting, 'Desktop integration probe', false), 'low')
   await measure(greeting, 'low')

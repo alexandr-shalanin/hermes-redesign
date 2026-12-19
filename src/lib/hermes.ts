@@ -682,6 +682,7 @@ export class HermesGateway {
   private handlers = new Set<EventHandler>()
   private serverRequestHandlers = new Set<ServerRequestHandler>()
   private openServerRequests = new Set<string>()
+  private resumes = new Map<string, Promise<unknown>>()
   private nextId = 1
   private silentClose = false
 
@@ -700,8 +701,8 @@ export class HermesGateway {
   }
 
   async connect(): Promise<void> {
-    if (this.socket?.readyState === WebSocket.OPEN) return
     if (this.connecting) return this.connecting
+    if (this.socket?.readyState === WebSocket.OPEN) return
 
     const base = normalizeUrl(this.endpoint.url)
     if (!base) throw new Error('Enter the server address first.')
@@ -753,7 +754,9 @@ export class HermesGateway {
       }
 
       socket.onclose = () => {
+        if (this.socket && this.socket !== socket) return
         if (this.socket === socket) this.socket = null
+        this.resumes.clear()
         this.openServerRequests.clear()
         for (const [id, pending] of this.pending) {
           window.clearTimeout(pending.timer)
@@ -853,6 +856,39 @@ export class HermesGateway {
     return this.sendOnSocket<T>(socket, method, params, timeoutMs)
   }
 
+  // Corrections must target the running generation, never a later turn.
+  async steerSession(sessionId: string, profile: string | undefined, text: string, generation?: number) {
+    if (!Number.isSafeInteger(generation)) {
+      throw new Error('Wait for the agent to start responding before sending a follow-up.')
+    }
+    return this.request<{ status?: string; text?: string }>('session.steer', {
+      session_id: sessionId, execution_generation: generation, text,
+      ...(profile && profile !== 'default' ? { profile } : {}),
+    }, 60_000)
+  }
+
+  // Opening the chat and sending its first message can overlap. Only the
+  // read-only resume is retried, never a turn, an approval or a vault answer.
+  resumeSession<T>(sessionId: string, profile: string): Promise<T> {
+    const key = JSON.stringify([profile, sessionId])
+    const pending = this.resumes.get(key)
+    if (pending) return pending as Promise<T>
+    const params = {
+      session_id: sessionId,
+      ...(profile !== 'default' ? { profile } : {}),
+      omit_messages: true,
+    }
+    const resume = this.request<T>('session.resume', params, 30_000).catch(error => {
+      if (!(error instanceof Error) || error.message !== 'The gateway did not answer session.resume.' ||
+          this.socket?.readyState !== WebSocket.OPEN || this.resumes.get(key) !== resume) throw error
+      return this.request<T>('session.resume', params, 60_000)
+    }).finally(() => {
+      if (this.resumes.get(key) === resume) this.resumes.delete(key)
+    })
+    this.resumes.set(key, resume)
+    return resume
+  }
+
   /** Bind a private response to this connection, including requests replayed by session.resume. */
   vaultResponder(id: string) {
     const socket = this.socket
@@ -888,6 +924,7 @@ export class HermesGateway {
   }
 
   close() {
+    this.resumes.clear()
     this.silentClose = true
     this.openServerRequests.clear()
     this.socket?.close()

@@ -67,16 +67,19 @@ export async function provisionNamedAgent(
     // Completing a failed creation attempt should also honor edits the user made
     // before retrying. Calls that resume an existing agent omit the model.
     await saveProfileDescription(endpoint, profile, description)
-    await saveSoul(endpoint, profile, soul)
+    const current = await request<SoulResponse>(endpoint, `/api/profiles/${encodeURIComponent(profile)}/soul`)
+    const styleStart = current.content.indexOf('You are Hermes Agent, built by Nous Research.')
+    const preserved = styleStart >= 0 ? current.content.slice(styleStart) : ''
+    await saveSoul(endpoint, profile, preserved ? soul + '\n' + preserved : soul)
   }
 }
 
 export async function setAgentProfileMode(
-  gateway: Pick<HermesGateway, 'request'>, profile: string, workMode: AgentWorkMode,
+  gateway: Pick<HermesGateway, 'request'>, profile: string, workMode: AgentWorkMode, sessionId: string,
 ) {
   const effort = defaultAgentReasoning(workMode)
   const result = await gateway.request<{ value?: string }>('config.set', {
-    profile, key: 'reasoning', value: effort, scope: 'global',
+    profile, session_id: sessionId, key: 'reasoning', value: effort, scope: 'global',
   })
   if (result.value !== effort) throw new Error('Hermes did not confirm the reasoning setting for this profile.')
 }
@@ -86,7 +89,12 @@ export async function provisionDesktopAgent(
   profile: string, label: string, role: string, model: ChatModel, workMode: AgentWorkMode,
 ) {
   await provisionNamedAgent(endpoint, profile, label, role, model)
-  await setAgentProfileMode(gateway, profile, workMode)
+  // One idempotent desktop session even if the create dialog is retried.
+  const session = await gateway.request<{ session_id: string; stored_session_id: string }>('session.create', {
+    profile, source: 'gui', request_id: profile,
+  })
+  await setAgentProfileMode(gateway, profile, workMode, session.session_id)
+  return session
 }
 
 interface SoulResponse {

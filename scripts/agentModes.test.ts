@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { agentReasoning, defaultAgentReasoning } from '../src/lib/agentMode'
-import { AGENT_STYLE_SECTION, AGENT_TEMPLATE_DESCRIPTION, AGENT_TEMPLATE_NAME, ensureAgentProfile, provisionNamedAgent, withAgentStyle } from '../src/lib/agentProfile'
+import { AGENT_STYLE_SECTION, AGENT_TEMPLATE_DESCRIPTION, AGENT_TEMPLATE_NAME, ensureAgentProfile, provisionDesktopAgent, provisionNamedAgent, withAgentStyle } from '../src/lib/agentProfile'
 import { setTransportFetch } from '../src/lib/transport'
 
 test('Auto uses low only for plainly conversational prompts', () => {
@@ -70,4 +70,27 @@ test('connecting to a configured gateway never rewrites an existing SOUL', async
   })
   await ensureAgentProfile({ url: 'http://existing.test', token: 'test' })
   assert.equal(writes, 0)
+})
+
+test('creation configures the specific GUI session and keeps its stored id', async () => {
+  const calls: string[] = []
+  setTransportFetch(async (_input, init) => Response.json(init?.method === 'POST'
+    ? { ok: true, model_set: true } : { profiles: [] }))
+  const gateway = {
+    async request<T>(method: string, params = {}) {
+      calls.push(method)
+      if (method === 'session.create') {
+        assert.deepEqual(params, { profile: 'agent-qa', source: 'gui', request_id: 'agent-qa' })
+        return { session_id: 'runtime', stored_session_id: 'stored' } as T
+      }
+      assert.deepEqual(params, {
+        profile: 'agent-qa', session_id: 'runtime', key: 'reasoning', scope: 'global', value: 'medium',
+      })
+      return { value: 'medium' } as T
+    },
+  }
+  const created = await provisionDesktopAgent({ url: 'https://example.test', token: 'test' },
+    gateway, 'agent-qa', 'QA', '', { id: 'flash', provider: 'test' }, 'auto')
+  assert.equal(created.stored_session_id, 'stored')
+  assert.deepEqual(calls, ['session.create', 'config.set'])
 })

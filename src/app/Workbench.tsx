@@ -345,6 +345,7 @@ interface ChatTurn extends ChatRun {
   /** Ordered activity/text fragments for the live reply. */
   segments: MessageSegment[]
   runtime?: string
+  executionGeneration?: number
   dispatched: boolean
   timer?: number
   reaction?: ReactionHint
@@ -362,6 +363,7 @@ interface ResumeInflight {
 }
 
 interface ResumeSnapshot {
+  execution_generation?: number
   session_id: string
   running?: boolean
   status?: string
@@ -590,25 +592,10 @@ function writeUnreadAgents(value: Record<string, boolean>) {
 }
 
 const NON_AGENT_PROFILES = new Set(['default', 'mac', AGENT_TEMPLATE_NAME])
-const USER_SESSION_SOURCES = new Set([
-  'desktop',
-  'webapp',
-  'web',
-  'tui',
-  'gui',
-  'telegram',
-  'discord',
-  'slack',
-  'signal',
-  'whatsapp',
-  'teams',
-  'google_chat',
-  'local',
-])
-
+// Remote messaging lanes cannot host private desktop prompts. Never adopt
+// Telegram or another messenger as the active GUI session.
 function isUserSessionSource(session: HermesSessionRecord): boolean {
-  const source = session.source?.trim().toLowerCase()
-  return !source || USER_SESSION_SOURCES.has(source)
+  return ['desktop', 'gui', 'local'].includes(session.source?.trim().toLowerCase() ?? '')
 }
 
 function agentIdForProfile(profile?: string | null): string {
@@ -1444,6 +1431,7 @@ export function Workbench() {
       dispatched: true,
       stage,
       runtime: snapshot.session_id,
+      executionGeneration: snapshot.execution_generation,
     }
     turnsRef.current.set(threadKey, turn)
     setChatTurns((current) => ({ ...current, [threadKey]: { ...turn } }))
@@ -1690,7 +1678,8 @@ export function Workbench() {
   }
 
   function handleGatewayEvent(raw: unknown) {
-    const { type, payload = {}, session_id: sessionId } = raw as {
+    const { type, payload = {}, session_id: sessionId, execution_generation } = raw as {
+      execution_generation?: number
       type?: string
       payload?: Record<string, unknown>
       session_id?: string
@@ -1793,6 +1782,10 @@ export function Workbench() {
 
     if (!turn?.dispatched || !turn.runtime || turn.runtime !== sessionId) return
 
+    const generation = execution_generation ?? payload.execution_generation
+    if (typeof generation === 'number' && Number.isSafeInteger(generation) && type === 'message.start') {
+      turn.executionGeneration = generation
+    }
     if (type === 'message.start' && turn.stage !== 'Stopping') {
       scheduleLiveSessionsRefresh()
       turn.stage = turn.orchestrating ? 'Consulting models' : 'Thinking'
@@ -1995,7 +1988,7 @@ export function Workbench() {
     }
     if (source) {
       for (const [agentId, context] of Object.entries(agentContexts(source))) {
-        latestAgentSessions[agentId] = context.active
+        if (nextAgentMeta[context.active]) latestAgentSessions[agentId] = context.active
       }
     }
     setAgentSessionIds((current) => {
@@ -2369,12 +2362,7 @@ export function Workbench() {
     const gateway = ensureGateway()
     const agentProfile = agentProfileForSession(agentSessionId)
     gateway
-      .request<ResumeSnapshot>('session.resume', {
-        session_id: agentSessionId,
-        source: 'desktop',
-        ...(agentProfile !== 'default' ? { profile: agentProfile } : {}),
-        omit_messages: true,
-      })
+      .resumeSession<ResumeSnapshot>(agentSessionId, agentProfile)
       .then((result) => {
         if (cancelled || gatewayRef.current !== gateway) return
         runtimeRef.current.set(agentSessionId, result.session_id)
@@ -2518,7 +2506,13 @@ export function Workbench() {
     if (live && endpoint) {
       const profile = profileForAgent(agent)
       if (agent.local && !profileModels[profile]) await provisionNamedAgent(endpoint, profile, agent.name, agent.role)
-      await setAgentProfileMode(ensureGateway(), profile, workMode)
+      const session = agentSessionIds[id]
+      if (session) {
+        const gateway = ensureGateway()
+        const runtime = await getChatRuntime(gateway, session, profile)
+        await setAgentProfileMode(gateway, profile, workMode, runtime)
+        reasoningRef.current.delete(runtime)
+      }
     }
     updateAgent(id, { workMode })
   }
@@ -2831,7 +2825,17 @@ export function Workbench() {
     const id = input.id
     if (DESKTOP && (!live || !endpoint)) throw new Error('Connect to Hermes before creating an agent.')
     if (live && endpoint) {
-      await provisionDesktopAgent(endpoint, ensureGateway(), id, input.name, input.role, input.model, input.workMode)
+      const gateway = ensureGateway()
+      const created = await provisionDesktopAgent(endpoint, gateway, id, input.name, input.role, input.model, input.workMode)
+      if (gateway !== gatewayRef.current) throw new Error('The active gateway changed.')
+      const session = created.stored_session_id
+      rememberAgentSession(session, id)
+      runtimeRef.current.set(session, created.session_id)
+      const profiles = { ...sessionProfilesRef.current, [session]: id }
+      sessionProfilesRef.current = profiles
+      setSessionProfiles(profiles)
+      writeStringMap(SESSION_PROFILES_KEY, profiles)
+      setAgentSessionIds(current => ({ ...current, [id]: session }))
       setProfileModels((current) => ({ ...current, [id]: input.model }))
     }
     const agent: Agent = {
@@ -2952,12 +2956,7 @@ export function Workbench() {
     const cached = runtimeRef.current.get(chatId)
     if (cached) return cached
     const profile = profileOverride ?? agentProfileForSession(chatId)
-    const result = await gateway.request<ResumeSnapshot>('session.resume', {
-      session_id: chatId,
-      source: 'desktop',
-      ...(profile !== 'default' ? { profile } : {}),
-      omit_messages: true,
-    })
+    const result = await gateway.resumeSession<ResumeSnapshot>(chatId, profile)
     if (gatewayRef.current !== gateway) throw new Error('The active gateway changed.')
     runtimeRef.current.set(chatId, result.session_id)
 
@@ -2990,7 +2989,7 @@ export function Workbench() {
     try {
       const selected = currentModel(agent)
       const created = await gateway.request<{ session_id: string; stored_session_id: string }>('session.create', {
-        source: 'desktop',
+        source: 'gui',
         ...(profile !== 'default' ? { profile } : {}),
         ...(selected?.provider ? { model: selected.id, provider: selected.provider } : {}),
       }, 30_000)
@@ -3233,11 +3232,12 @@ export function Workbench() {
       const prompt = turn.threadKey.startsWith('agent:')
         ? withHtmlArtifactRule(promptText)
         : promptText
-      const result = await gateway.request<{ voice_stopped?: boolean }>('prompt.submit', {
+      const result = await gateway.request<{ voice_stopped?: boolean; execution_generation?: number }>('prompt.submit', {
         session_id: runtime,
         text: prompt,
         ...(sessionProfile !== 'default' ? { profile: sessionProfile } : {}),
       })
+      if (typeof result?.execution_generation === 'number') turn.executionGeneration ??= result.execution_generation
       if (result?.voice_stopped) finishTurn(turn, 'Stopped')
     } catch (error) {
       if (!turnIsCurrent(turn)) return
@@ -3296,13 +3296,7 @@ export function Workbench() {
     }
     try {
       const gateway = ensureGateway()
-      const result = await gateway.request<{ status?: string; text?: string }>('session.steer', {
-        session_id: turn.runtime,
-        text: trimmed,
-        ...(turn.sessionProfile && turn.sessionProfile !== 'default'
-          ? { profile: turn.sessionProfile }
-          : {}),
-      }, 60_000)
+      const result = await gateway.steerSession(turn.runtime!, turn.sessionProfile, trimmed, turn.executionGeneration)
       if (result?.status === 'queued' || result?.status === 'redirected') return true
       rollback()
       if (result?.status === 'rejected') {
@@ -3362,7 +3356,7 @@ export function Workbench() {
         session_id: string
         stored_session_id: string
       }>('session.create', {
-        source: 'desktop',
+        source: 'gui',
         hidden: true,
         ...profileParams,
       }, 20_000)
@@ -3515,9 +3509,9 @@ export function Workbench() {
         session_id: string
         stored_session_id: string
       }>('session.create', {
-        source: 'desktop',
+        source: 'gui',
         ...(profileName !== 'default' ? { profile: profileName } : {}),
-        reasoning_effort: reasoning,
+        reasoning,
       })
       if (gatewayRef.current !== gateway) return
 
