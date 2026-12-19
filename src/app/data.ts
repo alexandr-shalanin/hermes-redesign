@@ -4,6 +4,7 @@ import type { MascotShapeId } from '../mascot/figures'
 import type { MascotLook } from '../mascot/mascot-types'
 import type { AgentStatus } from './agentStatus'
 import type { AgentWorkMode } from '../lib/agentMode'
+import type { ProductBlock } from '../lib/products'
 import type { HtmlArtifact } from '../lib/artifacts'
 import type { AgentImage } from '../lib/agentMedia'
 
@@ -139,6 +140,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
 ]
 
 export type MessageBlock =
+  | ProductBlock
   | { kind: 'text'; text: string }
   | { kind: 'tool'; name: string; result: string; duration: string }
   | { kind: 'code'; language: string; code: string }

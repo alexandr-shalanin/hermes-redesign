@@ -13,7 +13,9 @@ import {
 } from './data'
 import type { Agent, ChatAttachment, ChatMessage, ChatModel, ChatRun, ChatRunResult, MessageBlock, MessageQuote, MessageReaction, ModelGroup } from './data'
 import { AgentsSidebar } from './AgentsSidebar'
-import { demoAgents, demoConversations } from './agentDemo'
+import productSkill from '../../skills/product-cards/SKILL.md?raw'
+import { PRODUCT_FENCE, wantsProductLinks } from '../lib/products'
+import { demoAgents, demoConversations, demoProducts } from './agentDemo'
 import { AgentInspector } from './AgentInspector'
 import { AgentCreateDialog } from './AgentCreateDialog'
 import type { CreateAgentInput } from './AgentCreateDialog'
@@ -462,6 +464,7 @@ function previewOf(
     const text = message.blocks
       .map((block) => (block.kind === 'text'
         ? block.text
+        : block.kind === 'products' ? block.items[0]?.title
         : block.kind === 'artifact' ? block.artifact.title : ''))
       .join(' ')
       .replace(/\s+/g, ' ')
@@ -642,13 +645,13 @@ function isAgentSession(
   return agentProfiles.has(profile)
 }
 
-function contentFromText(text: string): { blocks: MessageBlock[]; images: AgentImage[] } {
+function contentFromText(text: string, linksOnly: boolean): { blocks: MessageBlock[]; images: AgentImage[] } {
   const blocks: MessageBlock[] = []
   const images: AgentImage[] = []
   const seen = new Set<string>()
-  for (const part of parseHtmlArtifacts(text)) {
-    if (part.kind === 'artifact') {
-      blocks.push({ kind: 'artifact', artifact: part.artifact })
+  for (const part of parseHtmlArtifacts(text, linksOnly)) {
+    if (part.kind !== 'text') {
+      blocks.push(part)
       continue
     }
     const extracted = extractImageRefs(part.text)
@@ -665,6 +668,7 @@ function contentFromText(text: string): { blocks: MessageBlock[]; images: AgentI
 
 function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
   const result: ChatMessage[] = []
+  let linksOnly = false
 
   for (const message of messages) {
     if (isHiddenGatewayMessage(message)) continue
@@ -672,6 +676,7 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
     if (message.role === 'user') {
       const text = cleanUserMessageText(message, rawText)
       if (!text || isSyntheticUserNotice(text)) continue
+      linksOnly = wantsProductLinks(text)
       result.push({
         id: `u-${message.id}`,
         role: 'user',
@@ -684,7 +689,7 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
     const text = rawText
     if (message.role === 'assistant') {
       if (!text) continue
-      const { blocks, images } = contentFromText(text)
+      const { blocks, images } = contentFromText(text, linksOnly)
       if (!blocks.length && !images.length) continue
       result.push({
         id: `a-${message.id}`,
@@ -769,7 +774,7 @@ export function Workbench() {
   const [agents, setAgents] = useState<Agent[]>(() =>
     USE_DEMO && opensDemo() ? [...storedAgents(), ...demoAgents] : storedAgents())
   const [selectedAgentId, setSelectedAgentId] = useState(
-    () => storedAgents()[0]?.id ?? AGENTS[0].id,
+    () => USE_DEMO && opensDemo() ? 'hermes' : storedAgents()[0]?.id ?? AGENTS[0].id,
   )
   const [creatingAgent, setCreatingAgent] = useState(false)
   const [inspectorAgentId, setInspectorAgentId] = useState<string | null>(() =>
@@ -1059,6 +1064,9 @@ export function Workbench() {
     const run = { status, durationMs: receivedAt - turn.startedAt }
     const errorOnly = Boolean(options.error && !turn.text && !turn.tools.length)
     const replies: ChatMessage[] = []
+    const requestsLinks = (message: ChatMessage) =>
+      message.blocks.some(block => block.kind === 'text' && wantsProductLinks(block.text))
+    let linksOnly = requestsLinks(turn.userMessage)
 
     const appendAssistant = (
       id: string,
@@ -1084,13 +1092,14 @@ export function Workbench() {
       let index = 0
       for (const segment of turn.segments) {
         if (segment.kind === 'user') {
+          linksOnly = requestsLinks(segment.message)
           replies.push(segment.message)
           continue
         }
         if (segment.kind === 'activity') continue
         if (segment.kind === 'text' && !segment.text.trim()) continue
         if (segment.kind === 'text') {
-          const content = contentFromText(segment.text)
+          const content = contentFromText(segment.text, linksOnly)
           if (!content.blocks.length && !content.images.length) continue
           appendAssistant(`${turn.userMessage.id}-reply-${index++}`, content.blocks, false, content.images)
           continue
@@ -1130,6 +1139,7 @@ export function Workbench() {
       for (const segment of turn.segments) {
         if (segment.kind === 'user') {
           flushAssistant()
+          linksOnly = requestsLinks(segment.message)
           replies.push(segment.message)
           continue
         }
@@ -1137,7 +1147,7 @@ export function Workbench() {
           blocks.push(...segment.tools)
         } else if (segment.kind === 'text') {
           if (segment.text.trim()) {
-            const content = contentFromText(segment.text)
+            const content = contentFromText(segment.text, linksOnly)
             blocks.push(...content.blocks)
             images.push(...content.images)
           }
@@ -1153,7 +1163,7 @@ export function Workbench() {
       const blocks: MessageBlock[] = []
       const images: AgentImage[] = []
       if (turn.text.trim()) {
-        const content = contentFromText(turn.text)
+        const content = contentFromText(turn.text, linksOnly)
         blocks.push(...content.blocks)
         images.push(...content.images)
       }
@@ -1198,9 +1208,7 @@ export function Workbench() {
         replies.some(
           (message) =>
             message.role === 'assistant' &&
-            (message.blocks.some((block) =>
-              block.kind === 'text' || block.kind === 'code' || block.kind === 'artifact')
-              || Boolean(message.images?.length)),
+            (message.blocks.some(block => block.kind !== 'tool') || Boolean(message.images?.length)),
         )
       ) {
         const view = activeViewRef.current
@@ -3121,6 +3129,16 @@ export function Workbench() {
   function setTurnFinalText(turn: ChatTurn, text: string) {
     if (!text.trim()) return
     turn.text = text
+    // A final event may include an attachment absent from the streamed deltas.
+    if (PRODUCT_FENCE.test(text)) {
+      const last = turn.segments.at(-1)
+      if (last?.kind === 'text' && (PRODUCT_FENCE.test(last.text) || text.startsWith(last.text.trim()))) {
+        turn.segments = [...turn.segments.slice(0, -1), { kind: 'text', text }]
+      } else {
+        turn.segments = [...turn.segments, { kind: 'text', text }]
+      }
+      return
+    }
     if (turn.segments.some((segment) => segment.kind === 'text' && segment.text.trim())) {
       return
     }
@@ -3230,7 +3248,7 @@ export function Workbench() {
       publishTurn(turn)
       const promptText = [text || 'Please review the attached files.', ...references].join('\n\n')
       const prompt = turn.threadKey.startsWith('agent:')
-        ? withHtmlArtifactRule(promptText)
+        ? withHtmlArtifactRule(promptText, productSkill)
         : promptText
       const result = await gateway.request<{ voice_stopped?: boolean; execution_generation?: number }>('prompt.submit', {
         session_id: runtime,
@@ -3584,6 +3602,14 @@ export function Workbench() {
     }))
     markPending(key, true)
     updateAgentStatus(statusAgentId, 'thinking')
+
+    if (opensDemo() && (wantsProductLinks(text) || /куфар|kufar|карточк|товар|pixel|product/i.test(text))) {
+      const reply = demoProducts(userMessage.id + '-reply', wantsProductLinks(text))
+      setThreads(current => ({ ...current, [key]: [...(current[key] ?? []), reply] }))
+      markPending(key, false)
+      updateAgentStatus(statusAgentId, 'done')
+      return
+    }
 
     const reaction = assistantReactionFor(text, userMessage.id)
     if (reaction) {

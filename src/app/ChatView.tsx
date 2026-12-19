@@ -24,6 +24,8 @@ import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentActivity } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
 import { AgentFileCard, ArtifactCard } from './ArtifactViewer'
+import { PRODUCT_FENCE } from '../lib/products'
+import { ProductCarousel } from './ProductCarousel'
 import type { HtmlArtifact } from '../lib/artifacts'
 import { isShortImageCaption } from '../lib/agentMedia'
 import { AgentImageGallery } from './AgentImages'
@@ -236,10 +238,10 @@ export function ChatView({
       return
     }
 
-    const content = message.blocks.filter((block) => block.kind !== 'tool' && block.kind !== 'artifact')
+    const content = message.blocks.filter((block) => block.kind === 'text' || block.kind === 'code')
+    const products = message.blocks.flatMap(block => block.kind === 'products' ? [block.items] : [])
     const artifacts = message.blocks.flatMap((block) => block.kind === 'artifact' ? [block.artifact] : [])
     const images = message.images ?? []
-    if (!content.length && !artifacts.length && !images.length && !message.attachments?.length) return
     const arriving = (message.receivedAt ?? 0) > openedAt
     const files = message.attachments?.length || artifacts.length ? (
       <>
@@ -263,7 +265,7 @@ export function ChatView({
       .filter(Boolean)
       .join('\n\n')
     const captionImages = Boolean(gallery) && isShortImageCaption(replyText)
-    threadItems.push(
+    if (content.length || files || gallery) threadItems.push(
       <AssistantMessage
         key={message.id}
         name={assistantName}
@@ -289,6 +291,11 @@ export function ChatView({
         })}
       </AssistantMessage>,
     )
+    products.forEach((items, index) => {
+      threadItems.push(
+        <ProductCarousel key={message.id + '-products-' + index} items={items} />,
+      )
+    })
   })
 
   if (agentChat && liveSegments) {
@@ -319,6 +326,10 @@ export function ChatView({
       const itemNumber = segmentNumber
       segmentNumber += 1
       if (segment.kind === 'text' && index === streamingTextIndex) return
+      const visibleText = segment.kind === 'text'
+        ? segment.text.split(PRODUCT_FENCE, 1)[0]
+        : ''
+      if (segment.kind === 'text' && !visibleText.trim()) return
       // Keep the live bubble key aligned with the stored split reply id so the
       // markdown/reveal component stays mounted when a turn finishes.
       const key = liveMessageId
@@ -336,7 +347,7 @@ export function ChatView({
             ? [
                 <ReplyText
                   key={0}
-                  text={segment.text}
+                  text={visibleText}
                   streaming={Boolean(customTheme)}
                   arriving={!customTheme}
                 />,

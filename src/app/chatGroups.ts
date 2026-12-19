@@ -1,5 +1,6 @@
 import type { ToolCallSummary } from '../ui/Chat'
 import { isMemoryTool } from '../ui/Chat'
+import { productLinks } from '../lib/products'
 import type { HtmlArtifact } from '../lib/artifacts'
 import type { ChatMessage, MessageBlock } from './data'
 
@@ -64,6 +65,10 @@ export function messageSegments(blocks: MessageBlock[]): MessageSegment[] {
     }
     flushTools()
     flushText()
+    if (block.kind === 'products') {
+      segments.push({ kind: 'text', text: productLinks(block.items) })
+      continue
+    }
     if (block.kind === 'artifact') {
       segments.push({ kind: 'artifact', artifact: block.artifact })
       continue

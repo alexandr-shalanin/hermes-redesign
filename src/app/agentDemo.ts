@@ -1,3 +1,4 @@
+import { productParts } from '../lib/products'
 import { defaultMascot } from './agentLook'
 import type { Agent, ChatMessage } from './data'
 import type { MascotLook } from '../mascot/mascot-types'
@@ -20,6 +21,29 @@ export const demoAgents = [
   demoAgent('Ada', 'Code review', 'fleur5', '#6371ea'),
   demoAgent('Pip', 'Travel planning', 'capsule', '#ef5448'),
 ]
+
+// Static samples for the browser preview only. Live offers always come from the agent.
+export function demoProducts(id: string, linksOnly: boolean): ChatMessage {
+  const offers = [
+    ['1101079840', 'Google Pixel 8a 8/128', '750', 'Минск, Московский', 'cd47dc8f-ec42-4b2f-8ce0-abf861aa9ee7', '8/128 ГБ'],
+    ['1093671300', 'Google Pixel 8a', '800', 'Минск, Первомайский', '7df30304-427b-4ecd-965d-6d970e0af392', '8/128 ГБ'],
+    ['1100508034', 'Google Pixel 8', '750', 'Речица, Гомельская область', 'd2d1e30a-fcca-42a6-addf-3f67fceab862'],
+    ['1098516436', 'Google Pixel 8 Pro', '850', 'Минск, Фрунзенский', 'e4e60061-52aa-4617-a935-80d53d6cb550', '128 ГБ'],
+    ['1094603979', 'Google Pixel 8 Pro Sky Blue', '799', 'Минск, Заводской', '24148bb6-0e0a-43d7-aeb5-e72801e6880e', '128 ГБ'],
+    ['1098645678', 'Google Pixel 8 Hazel', '1 000', 'Минск, Октябрьский', '3ba0ec58-a7bb-47c0-9842-aa38730fb273', '8/128 ГБ'],
+  ].map(([listing, title, price, city, photo, memory], index) => ({
+    url: 'https://www.kufar.by/item/' + listing,
+    brand: 'Google', title, price: price + ' BYN',
+    image: 'https://rms.kufar.by/v1/' + (index ? 'list_thumbs_2x' : 'gallery') + '/adim1/' + photo + '.jpg',
+    images: index ? [] : ['https://rms.kufar.by/v1/gallery/adim1/337ab33a-6b29-4bcb-983c-b7547891916f.jpg'],
+    summary: index ? city : 'Самый доступный Pixel 8a в подборке',
+    description: index ? title + ' на Куфаре. ' + city + '.' : 'Смартфон на Android с 8 ГБ оперативной и 128 ГБ встроенной памяти. Продавец находится в Московском районе Минска.',
+    details: { 'Город': city, 'Память': memory, 'Площадка': 'Kufar' },
+  }))
+  const blocks = productParts(JSON.stringify(offers), linksOnly)
+  if (!linksOnly) blocks.unshift({ kind: 'text', text: 'Пример подборки с Куфара. Цены и доступность могли измениться.' })
+  return { id, role: 'assistant', timestamp: Date.now() / 1000, blocks }
+}
 
 export function demoConversations() {
   const now = Math.floor(Date.now() / 1000)
@@ -69,6 +93,8 @@ export function demoConversations() {
           { path: '/demo/photo-2.jpg', url: '/demo/photo-2.jpg' },
         ],
       },
+      { id: 'products-request', role: 'user', timestamp: now - 20, blocks: [{ kind: 'text', text: 'Подбери Google Pixel 8 и 8a на Куфаре' }] },
+      demoProducts('products', false),
     ],
   }
   const previews = [

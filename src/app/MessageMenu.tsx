@@ -1,3 +1,4 @@
+import { productLinks } from '../lib/products'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -16,7 +17,7 @@ export interface MessageMenuState {
 /** Copy-friendly plain text for a message, including code blocks. */
 export function messageText(message: ChatMessage) {
   return message.blocks
-    .map((block) => block.kind === 'text' ? block.text : block.kind === 'code' ? block.code : '')
+    .map((block) => block.kind === 'text' ? block.text : block.kind === 'code' ? block.code : block.kind === 'products' ? productLinks(block.items) : '')
     .filter(Boolean)
     .join('\n\n')
 }

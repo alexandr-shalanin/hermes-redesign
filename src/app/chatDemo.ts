@@ -10,7 +10,7 @@ export function demoContext(messages: ChatMessage[], liveText = '') {
         ? block.code
         : block.kind === 'artifact'
           ? block.artifact.html
-          : block.result
+          : block.kind === 'products' ? JSON.stringify(block.items) : block.result
     return length + encoder.encode(text).length
   }, 0), encoder.encode(liveText).length)
 
