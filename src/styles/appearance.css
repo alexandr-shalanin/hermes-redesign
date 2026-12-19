@@ -167,7 +167,7 @@ html {
 .appearance-wallpaper-grid,
 .appearance-icon-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 136px));
   align-items: start;
   gap: 12px;
 }
@@ -176,7 +176,7 @@ html {
   display: grid;
   place-items: center;
   width: 100%;
-  aspect-ratio: 1;
+  aspect-ratio: 1.5;
   padding: 10px;
   background:
     radial-gradient(
@@ -189,9 +189,9 @@ html {
 
 .appearance-icon-sample img {
   display: block;
-  width: min(100%, 116px);
+  width: min(100%, 72px);
   height: auto;
-  filter: drop-shadow(0 10px 20px rgb(0 0 0 / 24%));
+  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 14%));
 }
 
 .appearance-choice {

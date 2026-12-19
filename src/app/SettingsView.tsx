@@ -94,15 +94,15 @@ const SECTION_ITEMS: {
   { id: 'about', label: 'About', icon: Info },
 ]
 
-const SECTION_GROUPS: SettingsSection[][] = [
-  ['connection', 'appearance'],
-  ['models', 'agents', 'tools', 'server', 'advanced'],
-  ['about'],
+const SECTION_GROUPS: { label: string; ids: SettingsSection[] }[] = [
+  { label: 'App', ids: ['connection', 'appearance'] },
+  { label: 'Workspace', ids: ['models', 'agents', 'tools', 'server', 'advanced'] },
+  { label: 'Hermes', ids: ['about'] },
 ]
 
 const SECTION_COPY: Record<SettingsSection, string> = {
-  connection: 'Point the desktop app at your Hermes backend.',
-  appearance: 'Theme, app icon, type, scale and wallpapers.',
+  connection: 'Connect Hermes to a local or remote server.',
+  appearance: 'Choose your theme, app icon, text size and wallpaper.',
   models: 'Models, providers and auxiliary tasks.',
   agents: 'Hermes profiles, models and SOUL files.',
   tools: 'Skills, MCP servers and toolsets.',
@@ -150,12 +150,13 @@ export function SettingsView({
   const activeSection = SECTION_ITEMS.find((item) => item.id === section) ?? SECTION_ITEMS[0]
 
   const needle = query.trim().toLowerCase()
-  const groups = SECTION_GROUPS.map((ids) =>
-    ids
+  const groups = SECTION_GROUPS.map(({ label, ids }) => ({
+    label,
+    items: ids
       .map((id) => SECTION_ITEMS.find((item) => item.id === id))
       .filter((item): item is (typeof SECTION_ITEMS)[number] => Boolean(item))
       .filter((item) => !needle || `${item.label} ${SECTION_COPY[item.id]}`.toLowerCase().includes(needle)),
-  ).filter((items) => items.length > 0)
+  })).filter(({ items }) => items.length > 0)
 
   function chooseSection(id: SettingsSection) {
     setSection(id)
@@ -184,8 +185,9 @@ export function SettingsView({
             </label>
 
             <nav className="settings-nav" aria-label="Settings sections">
-              {groups.map((items, index) => (
-                <div className="settings-nav-group" key={index}>
+              {groups.map(({ label, items }) => (
+                <div className="settings-nav-group" key={label}>
+                  <span className="settings-group-label">{label}{label === 'Workspace' && !liveEndpoint ? ' · Offline' : ''}</span>
                   {items.map((item) => {
                     const Icon = item.icon
                     const disabled = Boolean(item.liveOnly && !liveEndpoint)
@@ -200,7 +202,6 @@ export function SettingsView({
                       >
                         <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
                         <span>{item.label}</span>
-                        {disabled ? <span className="settings-nav-hint">offline</span> : null}
                       </button>
                     )
                   })}
@@ -217,9 +218,9 @@ export function SettingsView({
           <main className="settings-content">
             <header className="settings-content-head">
               <div>
-                <h1 className="settings-title">Settings</h1>
+                <h1 className="settings-title">{activeSection.label}</h1>
                 <p className="t-caption">
-                  Customize the connection, models, agents and the desktop shell.
+                  {SECTION_COPY[section]}
                 </p>
               </div>
             </header>
@@ -434,10 +435,6 @@ function ConnectionPanel({
       <section className="settings-card settings-connection">
         <div className="settings-card-head">
           <h2 className="t-h3">Gateway</h2>
-          <p className="t-caption">
-            The desktop app talks to the Hermes backend over REST and WebSocket.
-            The token is attached to every request and stays on this machine.
-          </p>
         </div>
 
         <div className="settings-row-list">
@@ -445,8 +442,7 @@ function ConnectionPanel({
             title="Server address"
             description={
               <>
-                The backend started by <code>hermes serve</code> on 9119 or 9120.
-                A Tailscale address works too.
+                Use the URL from <code>hermes serve</code> or a Tailscale address.
               </>
             }
             action={
@@ -466,8 +462,7 @@ function ConnectionPanel({
             title="Access token"
             description={
               <>
-                <code>HERMES_DASHBOARD_SESSION_TOKEN</code>. On a loopback backend you
-                can leave it empty and let the app read the token from the server page.
+                Stored on this device. Leave blank to read the token from a local server.
               </>
             }
             action={

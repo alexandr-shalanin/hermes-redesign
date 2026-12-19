@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronLeft, ChevronRight, FileText, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, FileText, FileMusic, FileVideo, ImageIcon, X } from 'lucide-react'
 import type { ChatAttachment } from './data'
 
 const TEXT_NAME = /\.(?:txt|md|markdown|json|jsonc|csv|tsv|ts|tsx|js|jsx|mjs|cjs|css|scss|html|xml|ya?ml|py|rs|go|java|c|h|cpp|hpp|toml|log|sh|ps1|rb|php|sql|svg)$/i
@@ -241,26 +241,30 @@ function AttachmentChip({
   const url = useFileUrl(item.file, kind === 'image')
 
   const size = formatFileSize(item.size)
-  const kindLabel = kind === 'pdf' ? 'PDF' : kind === 'file' ? (item.type || 'File') : kind[0].toUpperCase() + kind.slice(1)
-  const detail = [kind === 'image' ? '' : kindLabel, size].filter(Boolean).join(' · ')
+  const [failed, setFailed] = useState(false)
+  const thumbnail = url && !failed
+  const Icon = kind === 'audio' ? FileMusic : kind === 'video' ? FileVideo : kind === 'image' ? ImageIcon : FileText
+  const extension = item.name.match(/\.([a-z0-9]{1,8})$/i)?.[1]
+  const detail = [extension?.toUpperCase() || 'File', size].filter(Boolean).join(' · ')
   const body = (
     <>
-      {kind === 'image' && url ? (
-        <img className="chats-attachment-thumb" src={url} alt="" />
+      {thumbnail ? (
+        <img className="chats-attachment-thumb" src={url} alt="" draggable={false} onError={() => setFailed(true)} />
       ) : (
         <span className="chats-attachment-glyph" aria-hidden="true">
-          <FileText size={16} strokeWidth={1.5} />
+          <Icon size={20} strokeWidth={1.6} />
         </span>
       )}
       <span className="chats-attachment-copy">
+        {thumbnail && <ImageIcon size={13} aria-hidden="true" />}
         <span className="chats-attachment-name" title={item.name}>{item.name}</span>
-        {detail ? <span className="chats-attachment-meta">{detail}</span> : null}
+        {!thumbnail ? <span className="chats-attachment-meta">{detail}</span> : null}
       </span>
     </>
   )
 
   return (
-    <li className={`chats-attachment${kind === 'image' ? ' has-thumb' : ''}`}>
+    <li data-kind={kind} className={`chats-attachment${thumbnail ? ' has-thumb' : ''}`}>
       {onOpen ? (
         <button
           type="button"

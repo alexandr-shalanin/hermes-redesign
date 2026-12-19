@@ -217,17 +217,14 @@ export function ChatView({
         <UserMessage
           key={message.id}
           id={`chat-prompt-${message.id}`}
+          attachments={message.attachments?.length ? (
+            <AttachmentChips items={message.attachments} onOpen={onOpenAttachment} />
+          ) : null}
           replyTo={message.replyTo}
           reaction={reaction}
           onReactionClick={removeReaction}
           onContextMenu={(event) => messageMenu.open(event, message)}
         >
-          {message.attachments?.length ? (
-            <AttachmentChips
-              items={message.attachments}
-              onOpen={onOpenAttachment}
-            />
-          ) : null}
           {message.blocks
             .map((block) => (block.kind === 'text' ? block.text : ''))
             .join('\n')}
@@ -304,11 +301,11 @@ export function ChatView({
           <UserMessage
             key={`live-user-${user.id}`}
             id={`chat-prompt-${user.id}`}
-            replyTo={user.replyTo}
-          >
-            {user.attachments?.length ? (
+            attachments={user.attachments?.length ? (
               <AttachmentChips items={user.attachments} onOpen={onOpenAttachment} />
             ) : null}
+            replyTo={user.replyTo}
+          >
             {userText}
           </UserMessage>,
         )

@@ -117,6 +117,7 @@ export function AssistantMessage({
 
 export function UserMessage({
   children,
+  attachments,
   id,
   replyTo,
   reaction,
@@ -124,23 +125,29 @@ export function UserMessage({
   onContextMenu,
 }: {
   children: ReactNode
+  attachments?: ReactNode
   id?: string
   replyTo?: MessageQuote
   reaction?: MessageReaction
   onReactionClick?: () => void
   onContextMenu?: (event: ReactMouseEvent<HTMLDivElement>) => void
 }) {
-  return (
-    <div className="msg-user" id={id} onContextMenu={onContextMenu}>
+  const chip = reaction ? (
+    <ReactionChip key={reaction.emoji} reaction={reaction} onRemove={onReactionClick} />
+  ) : null
+  const props = { id, onContextMenu }
+  const bubble = (
+    <div className="msg-user" {...(attachments ? {} : props)}>
       {replyTo ? <ReplyQuote quote={replyTo} /> : null}
       <div className="t-body">{children}</div>
-      {reaction ? (
-        <ReactionChip
-          key={reaction.emoji}
-          reaction={reaction}
-          onRemove={onReactionClick}
-        />
-      ) : null}
+      {chip}
+    </div>
+  )
+  if (!attachments) return bubble
+  return (
+    <div className="msg-user-files" {...props}>
+      {attachments}
+      {children || replyTo ? bubble : chip}
     </div>
   )
 }

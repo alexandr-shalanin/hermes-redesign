@@ -184,14 +184,6 @@
   background: transparent;
 }
 
-.agents-shell .sent-attachments .chats-attachment {
-  border-radius: 13px;
-  padding: 7px 12px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  color: var(--text-1);
-}
-
 .agents-shell .chat-thread .chats-empty h2 {
   font-size: 1.125rem;
   letter-spacing: -0.02em;

@@ -699,7 +699,20 @@
   scroll-margin-block: 24px;
 }
 
-.msg-user.is-link-target {
+.msg-user-files {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-self: flex-end;
+  max-width: var(--agent-bubble-width, 84%);
+  min-width: 0;
+  scroll-margin-block: 24px;
+}
+
+.msg-user-files .sent-attachments { justify-content: flex-end; }
+.agent-screen-chat .chat-thread .msg-user-files .msg-user { max-width: 100%; }
+
+:is(.msg-user, .msg-user-files).is-link-target {
   animation: message-link-target 1s var(--ease) both;
 }
 
@@ -1230,69 +1243,107 @@
   overflow-wrap: anywhere;
 }
 
+.file-drop-hint {
+  position: fixed;
+  inset: 12px;
+  z-index: 100;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  border: 2px dashed var(--border-emphasis);
+  border-radius: 20px;
+  color: var(--text-1);
+  font: 500 1rem var(--font-ui);
+}
+
 .chats-attachments {
   display: flex;
+  align-items: flex-start;
   flex-wrap: wrap;
-  gap: 6px;
-  max-height: 168px;
-  margin: 0 0 4px;
-  padding: 0;
-  overflow: auto;
+  gap: 10px;
+  margin: 0;
+  padding: 2px;
   list-style: none;
   white-space: normal;
 }
 
+.chats-composer .chats-attachments {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 6px;
+}
+
 .chats-attachment {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: min(280px, 100%);
-  min-height: 30px;
-  padding: 4px 4px 4px 4px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-family: var(--font-ui);
-  font-size: 0.75rem;
-  line-height: 1.0625rem;
+  position: relative;
+  flex: none;
+  width: 204px;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--bg-elevated);
+  color: var(--text-1);
+  font: 500 0.75rem/1.0625rem var(--font-ui);
+  transition: border-color var(--dur-1) var(--ease);
+}
+
+.chats-attachment:is(:hover, :focus-within) {
+  border-color: var(--focus-ring);
 }
 
 .chats-attachment-open {
   display: flex;
+  width: 100%;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 2px 4px;
-  border: 0;
-  background: transparent;
+  gap: 10px;
+  padding: 10px;
+  border-radius: inherit;
+  overflow: hidden;
   color: inherit;
   font: inherit;
   text-align: start;
 }
 
-.chats-attachment-open:hover .chats-attachment-name {
-  color: var(--text-1);
-}
-
-.chats-attachment-thumb,
-.chats-attachment-glyph {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 7px;
-  background: var(--surface-3);
-}
-
-.chats-attachment-thumb {
-  object-fit: cover;
-}
-
 .chats-attachment-glyph {
   display: grid;
   place-items: center;
-  color: var(--text-2);
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  color: #527ee2;
+  background: color-mix(in srgb, currentColor 12%, transparent);
 }
+
+.chats-attachment[data-kind="pdf"] .chats-attachment-glyph { color: #e45151; }
+.chats-attachment:is([data-kind="audio"], [data-kind="video"]) .chats-attachment-glyph { color: #9764dc; }
+
+.chats-attachment.has-thumb { width: 122px; }
+
+.has-thumb .chats-attachment-open {
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+}
+
+.chats-attachment-thumb {
+  width: 100%;
+  height: 90px;
+  object-fit: cover;
+  background: var(--surface-1);
+}
+
+.has-thumb .chats-attachment-copy {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 6px 8px;
+}
+
+.has-thumb .chats-attachment-copy svg { flex: none; color: #e55790; }
 
 .chats-attachment-copy {
   display: grid;
@@ -1316,30 +1367,24 @@
 }
 
 .chats-attachment > button:not(.chats-attachment-open) {
+  position: absolute;
+  top: -5px;
+  right: -5px;
   display: grid;
-  flex: none;
-  width: 21px;
-  height: 21px;
+  width: 19px;
+  height: 19px;
   place-items: center;
-  border-radius: var(--r-xs);
+  border: 1px solid var(--bg);
+  border-radius: 50%;
+  background: var(--text-2);
+  color: var(--bg);
 }
 
 .chats-attachment > button:not(.chats-attachment-open):hover {
-  background: var(--surface-3);
-  color: var(--text-1);
+  background: var(--text-1);
 }
 
-.sent-attachments {
-  margin: 0;
-}
-
-.sent-attachments:not(:last-child) {
-  margin-bottom: 5px;
-}
-
-.sent-attachments .chats-attachment {
-  background: var(--surface-1);
-}
+.sent-attachments:not(:last-child) { margin-bottom: 6px; }
 
 .chats-model-pill,
 .chats-orchestrator {

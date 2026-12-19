@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronDown, Loader2, Plus, Phone, Reply, Workflow, X } from 'lucide-react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUp, Check, ChevronDown, Loader2, Plus, Paperclip, Phone, Reply, Workflow, X } from 'lucide-react'
 import { AttachmentChips } from './FileAttachment'
 import { ORCHESTRATOR_PROVIDER } from './data'
 import type { ChatAttachment, ChatModel, MessageQuote, ModelGroup, ModelOption } from './data'
@@ -344,6 +344,42 @@ export function ChatComposer({
     inputRef.current?.focus()
   }
 
+  // Tauri delegates drops to the webview so the picker and drop share File validation.
+  const attachDrop = useEffectEvent(addFiles)
+  useEffect(() => {
+    if (!showAttachments) return
+    function over(event: DragEvent) {
+      if (!event.dataTransfer?.types.includes('Files')) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'copy'
+      setDragging(true)
+    }
+    function clear() {
+      setDragging(false)
+    }
+    function leave(event: DragEvent) {
+      if (!event.relatedTarget) clear()
+    }
+    function drop(event: DragEvent) {
+      clear()
+      if (!event.dataTransfer?.files.length) return
+      event.preventDefault()
+      attachDrop(event.dataTransfer.files)
+    }
+    window.addEventListener('dragover', over)
+    window.addEventListener('dragleave', leave)
+    window.addEventListener('drop', drop)
+    window.addEventListener('dragend', clear)
+    window.addEventListener('blur', clear)
+    return () => {
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('dragleave', leave)
+      window.removeEventListener('drop', drop)
+      window.removeEventListener('dragend', clear)
+      window.removeEventListener('blur', clear)
+    }
+  }, [showAttachments])
+
   const attachmentItems = useMemo(
     () =>
       attachments.map((file) => ({
@@ -393,23 +429,6 @@ export function ChatComposer({
     <div
       className={`composer chats-composer${dragging ? ' is-dragging' : ''}${value ? ' is-writing' : ''}`}
       data-input-active={inputActive || undefined}
-      onDragOver={(event) => {
-        if (event.dataTransfer.types.includes('Files')) {
-          event.preventDefault()
-          event.dataTransfer.dropEffect = 'copy'
-          setDragging(true)
-        }
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
-      }}
-      onDrop={(event) => {
-        setDragging(false)
-        if (event.dataTransfer.files.length) {
-          event.preventDefault()
-          addFiles(event.dataTransfer.files)
-        }
-      }}
       onPaste={(event) => {
         if (event.clipboardData.files.length) {
           event.preventDefault()
@@ -417,6 +436,12 @@ export function ChatComposer({
         }
       }}
     >
+      {dragging && (
+        <div className="file-drop-hint" role="status">
+          <Paperclip size={18} />
+          {pending ? 'Wait for the reply to finish' : 'Drop files to attach'}
+        </div>
+      )}
       {replyTo ? (
         <div className="chats-reply-draft">
           <Reply size={14} strokeWidth={1.6} aria-hidden="true" />
