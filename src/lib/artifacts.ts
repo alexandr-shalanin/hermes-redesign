@@ -8,6 +8,7 @@
  * changes.
  */
 
+import { parseAgentMessage, type AgentMessage } from './agentMessages'
 import { productParts, wantsProductLinks, type ProductBlock } from './products'
 
 export interface HtmlArtifact {
@@ -21,6 +22,7 @@ export interface HtmlArtifact {
 
 export type ArtifactTextPart =
   | ProductBlock
+  | { kind: 'handoff'; message: AgentMessage }
   | { kind: 'text'; text: string }
   | { kind: 'artifact'; artifact: HtmlArtifact }
 
@@ -38,11 +40,12 @@ export const HTML_ARTIFACT_RULE = [
 
 const RULE_RE = /\[HERMES_DESKTOP_HTML_ARTIFACT_RULE\][\s\S]*?\[\/HERMES_DESKTOP_HTML_ARTIFACT_RULE\]\s*/g
 
-export function withHtmlArtifactRule(text: string, productSkill = ''): string {
+export function withHtmlArtifactRule(text: string, productSkill = '', teamInstructions = ''): string {
   const skill = productSkill.replace(/^---\r?\n[\s\S]*?\n---\r?\n/, '').trim()
-  const instructions = wantsProductLinks(text)
+  const shopping = wantsProductLinks(text)
     ? 'Respect the requested plain link format. Check original shopping offers before sharing direct URLs. No cards, images or HTML.'
     : skill
+  const instructions = [shopping, teamInstructions].filter(Boolean).join('\n')
   const rule = instructions
     ? HTML_ARTIFACT_RULE.replace(HTML_ARTIFACT_RULE_END, () => instructions + '\n' + HTML_ARTIFACT_RULE_END)
     : HTML_ARTIFACT_RULE
@@ -182,6 +185,17 @@ export function parseHtmlArtifacts(text: string, linksOnly = false): ArtifactTex
         break
       }
       body.push(lines[cursor])
+    }
+
+    if (info.toLowerCase() === 'hermes-message') {
+      changed = true
+      flushText()
+      const message = end >= 0 && !lines.slice(end + 1).some(line => line.trim()) &&
+        parseAgentMessage(body.join('\n'))
+      if (message) parts.push({ kind: 'handoff', message })
+      else parts.push({ kind: 'text', text: 'Не удалось прочитать поручение. Сообщение не отправлено.' })
+      index = end === -1 ? lines.length - 1 : end
+      continue
     }
 
     if (info.toLowerCase() === 'hermes-products') {

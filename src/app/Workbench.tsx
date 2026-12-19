@@ -13,6 +13,10 @@ import {
 } from './data'
 import type { Agent, ChatAttachment, ChatMessage, ChatModel, ChatRun, ChatRunResult, MessageBlock, MessageQuote, MessageReaction, ModelGroup } from './data'
 import { AgentsSidebar } from './AgentsSidebar'
+import { AgentTeam } from './AgentMessages'
+import teamSkill from '../../skills/agent-messages/SKILL.md?raw'
+import { addressedTask, deliveryState, messageInstructions, MESSAGE_FENCE, readSender, receiptAfterTurn, visibleRequest } from '../lib/agentMessages'
+import type { AgentMessage, Delivery, Teammate } from '../lib/agentMessages'
 import productSkill from '../../skills/product-cards/SKILL.md?raw'
 import { PRODUCT_FENCE, wantsProductLinks } from '../lib/products'
 import { demoAgents, demoConversations, demoProducts } from './agentDemo'
@@ -328,7 +332,15 @@ function storedAgents() {
   return applyAgentOrder(applyAgentOverrides([...AGENTS, ...local], readAgentOverrides()))
 }
 
+interface Relay {
+  from: Teammate
+  receiptId: string
+}
+
 interface ChatTurn extends ChatRun {
+  relay?: Relay
+  accepted?: boolean
+  canDelegate?: boolean
   chatId: string
   threadKey: string
   replyId: string
@@ -461,6 +473,7 @@ function previewOf(
 ): string {
   for (let i = (messages?.length ?? 0) - 1; i >= 0; i--) {
     const message = messages![i]
+    if (message.fromAgent) return 'Получено сообщение от ' + message.fromAgent.name
     const text = message.blocks
       .map((block) => (block.kind === 'text'
         ? block.text
@@ -645,11 +658,16 @@ function isAgentSession(
   return agentProfiles.has(profile)
 }
 
-function contentFromText(text: string, linksOnly: boolean): { blocks: MessageBlock[]; images: AgentImage[] } {
+function contentFromText(text: string, linksOnly: boolean): { blocks: MessageBlock[]; images: AgentImage[]; handoff?: AgentMessage } {
+  let handoff: AgentMessage | undefined
   const blocks: MessageBlock[] = []
   const images: AgentImage[] = []
   const seen = new Set<string>()
   for (const part of parseHtmlArtifacts(text, linksOnly)) {
+    if (part.kind === 'handoff') {
+      handoff = part.message
+      continue
+    }
     if (part.kind !== 'text') {
       blocks.push(part)
       continue
@@ -663,7 +681,7 @@ function contentFromText(text: string, linksOnly: boolean): { blocks: MessageBlo
       images.push(image)
     }
   }
-  return { blocks, images }
+  return { blocks, images, handoff }
 }
 
 function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
@@ -679,9 +697,9 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
       linksOnly = wantsProductLinks(text)
       result.push({
         id: `u-${message.id}`,
+        ...visibleRequest(text, readSender(rawText)),
         role: 'user',
         timestamp: message.timestamp,
-        blocks: [{ kind: 'text', text }],
       })
       continue
     }
@@ -689,10 +707,11 @@ function mapHistory(messages: HermesHistoryMessage[]): ChatMessage[] {
     const text = rawText
     if (message.role === 'assistant') {
       if (!text) continue
-      const { blocks, images } = contentFromText(text, linksOnly)
-      if (!blocks.length && !images.length) continue
+      const { blocks, images, handoff } = contentFromText(text, linksOnly)
+      if (!blocks.length && !images.length && !handoff) continue
       result.push({
         id: `a-${message.id}`,
+        handoff,
         role: 'assistant',
         time: formatClock(message.timestamp),
         timestamp: message.timestamp,
@@ -795,7 +814,7 @@ export function Workbench() {
   const [chatActionError, setChatActionError] = useState('')
   const [openArtifact, setOpenArtifact] = useState<HtmlArtifact | null>(null)
   const [threads, setThreads] = useState<Record<string, ChatMessage[]>>(
-    () => USE_DEMO && opensDemo() ? demoConversations() : {},
+    () => USE_DEMO && opensDemo() ? demoConversations(new URLSearchParams(location.search).has('messages')) : {},
   )
 
   const [live, setLive] = useState(false)
@@ -833,6 +852,7 @@ export function Workbench() {
   const reasoningRef = useRef(new Map<string, AgentReasoning>())
   const rosterRequest = useRef(0)
   const historyLoadedRef = useRef<Set<string>>(new Set())
+  const startingThreads = useRef(new Set<string>())
   const turnsRef = useRef<Map<string, ChatTurn>>(new Map())
   const agentSessionOwnersRef = useRef<Record<string, string>>(
     readAgentSessionOwners(),
@@ -1100,8 +1120,9 @@ export function Workbench() {
         if (segment.kind === 'text' && !segment.text.trim()) continue
         if (segment.kind === 'text') {
           const content = contentFromText(segment.text, linksOnly)
-          if (!content.blocks.length && !content.images.length) continue
-          appendAssistant(`${turn.userMessage.id}-reply-${index++}`, content.blocks, false, content.images)
+          if (!content.blocks.length && !content.images.length && !content.handoff) continue
+          const reply = appendAssistant(`${turn.userMessage.id}-reply-${index++}`, content.blocks, false, content.images)
+          reply.handoff = content.handoff
           continue
         }
         appendAssistant(
@@ -1224,8 +1245,27 @@ export function Workbench() {
       }
     }
 
+    // History, resumed streams and incoming agent messages are display-only.
+    const last = replies.at(-1)
+    const source = agents.find(agent => agent.id === turn.agentId)
+    const request = turn.userMessage.blocks[0]
+    const outgoing = last?.handoff
+    if (outgoing && status === 'Completed' && source && turn.canDelegate && !turn.relay) {
+      const explicit = request?.kind === 'text' && !turn.segments.some(segment => segment.kind === 'user')
+      outgoing.state = deliveryState(outgoing, source.id, agents, explicit ? request.text : '')
+    }
+    if (turn.relay) {
+      const hasAnswer = replies.some(reply => reply.role === 'assistant' &&
+        (reply.blocks.some(block => block.kind !== 'tool') || reply.images?.length))
+      updateReceipt(turn.relay, receiptAfterTurn({
+        completed: status === 'Completed',
+        hasAnswer,
+        accepted: Boolean(turn.accepted),
+        uncertain: turn.dispatched && !options.restoreDraft,
+      }))
+    }
     const { restoreDraft } = options
-    if (restoreDraft) {
+    if (restoreDraft && !turn.relay) {
       const firstBlock = turn.userMessage.blocks[0]
       if (firstBlock?.kind === 'text') {
         setChatDrafts((current) => ({
@@ -1248,6 +1288,7 @@ export function Workbench() {
       return next.length === current.length ? current : next
     })
     turnsRef.current.delete(key)
+    if (outgoing?.state === 'sending' && source && last) deliverMessage(source, last.id, outgoing)
     setChatTurns((current) => {
       const next = { ...current }
       delete next[key]
@@ -1258,10 +1299,11 @@ export function Workbench() {
       if (statusAgentId) {
         updateAgentStatus(statusAgentId, status === 'Failed' ? 'error' : status === 'Completed' ? 'done' : 'idle')
       }
-      }
+    }
   }
 
   function resetAgentActivity() {
+    startingThreads.current.clear()
     // Drop pending starts and delayed status changes from the previous connection.
     setPendingKeys({})
     for (const timer of timers.current) window.clearTimeout(timer)
@@ -2732,6 +2774,7 @@ export function Workbench() {
       delete next[key]
       return next
     })
+    startingThreads.current.delete(key)
     setPendingKeys((current) => {
       if (!(key in current)) return current
       const next = { ...current }
@@ -2972,6 +3015,9 @@ export function Workbench() {
       agentSessionOwnersRef.current[chatId] ??
       Object.entries(agentSessionIds).find(([, sessionId]) => sessionId === chatId)?.[0]
     const threadKey = threadKeyOverride ?? (ownerId ? `agent:${ownerId}` : `chat:${chatId}`)
+    if (result.running && turnsRef.current.get(threadKey)?.relay) {
+      throw new Error('Агент уже выполняет другое поручение.')
+    }
     restoreLiveTurnFromResume(result, chatId, threadKey, profile)
     restoreApprovalsFromResume(result, chatId, threadKey)
     scheduleLiveSessionsRefresh()
@@ -3130,9 +3176,9 @@ export function Workbench() {
     if (!text.trim()) return
     turn.text = text
     // A final event may include an attachment absent from the streamed deltas.
-    if (PRODUCT_FENCE.test(text)) {
+    if (PRODUCT_FENCE.test(text) || MESSAGE_FENCE.test(text)) {
       const last = turn.segments.at(-1)
-      if (last?.kind === 'text' && (PRODUCT_FENCE.test(last.text) || text.startsWith(last.text.trim()))) {
+      if (last?.kind === 'text' && (PRODUCT_FENCE.test(last.text) || MESSAGE_FENCE.test(last.text) || text.startsWith(last.text.trim()))) {
         turn.segments = [...turn.segments.slice(0, -1), { kind: 'text', text }]
       } else {
         turn.segments = [...turn.segments, { kind: 'text', text }]
@@ -3157,15 +3203,19 @@ export function Workbench() {
     files: File[],
     threadKey = 'chat:' + chatId,
     replyTo?: MessageQuote,
-    allowReactions = false,
+    target = activeAgent,
+    relay?: Relay,
   ): ChatTurn {
     const userMessageId = 'local-' + Date.now()
     const turn: ChatTurn = {
       chatId,
       threadKey,
       replyId: userMessageId + '-reply',
+      relay,
+      canDelegate: !relay,
       userMessage: {
         id: userMessageId,
+        fromAgent: relay?.from,
         timestamp: Date.now() / 1000,
         role: 'user',
         blocks: text ? [{ kind: 'text', text }] : [],
@@ -3173,7 +3223,7 @@ export function Workbench() {
         replyTo,
       },
       files,
-      orchestrating: currentModel(activeAgent)?.provider === ORCHESTRATOR_PROVIDER,
+      orchestrating: currentModel(target)?.provider === ORCHESTRATOR_PROVIDER,
       text: '',
       tools: [],
       segments: [],
@@ -3182,7 +3232,7 @@ export function Workbench() {
       dispatched: false,
     }
     // Reactions belong to agent conversations, not to the regular chat list.
-    turn.reaction = allowReactions
+    turn.reaction = !relay
       ? assistantReactionFor(text, turn.userMessage.id) ?? undefined
       : undefined
     if (turn.reaction) {
@@ -3192,8 +3242,9 @@ export function Workbench() {
       }, 850)
       timers.current.push(timer)
     }
-    setChatDraft(chatId, '')
-    setThreads((current) => ({ ...current, [threadKey]: [...(current[threadKey] ?? []), turn.userMessage] }))
+    if (!relay) setChatDraft(chatId, '')
+    const visible = relay ? { ...turn.userMessage, ...visibleRequest(text, relay.from) } : turn.userMessage
+    setThreads((current) => ({ ...current, [threadKey]: [...(current[threadKey] ?? []), visible] }))
     turnsRef.current.set(turn.threadKey, turn)
     publishTurn(turn)
     return turn
@@ -3244,17 +3295,22 @@ export function Workbench() {
       }
 
       turn.stage = turn.orchestrating ? 'Consulting models' : 'Thinking'
-      turn.dispatched = true
       publishTurn(turn)
       const promptText = [text || 'Please review the attached files.', ...references].join('\n\n')
       const prompt = turn.threadKey.startsWith('agent:')
-        ? withHtmlArtifactRule(promptText, productSkill)
+        ? withHtmlArtifactRule(promptText, productSkill,
+          messageInstructions(teamSkill, agents, turn.agentId ?? '', turn.relay?.from))
         : promptText
+      turn.dispatched = true
       const result = await gateway.request<{ voice_stopped?: boolean; execution_generation?: number }>('prompt.submit', {
         session_id: runtime,
         text: prompt,
         ...(sessionProfile !== 'default' ? { profile: sessionProfile } : {}),
       })
+      if (turn.relay && turnIsCurrent(turn)) {
+        turn.accepted = true
+        updateReceipt(turn.relay, 'delivered')
+      }
       if (typeof result?.execution_generation === 'number') turn.executionGeneration ??= result.execution_generation
       if (result?.voice_stopped) finishTurn(turn, 'Stopped')
     } catch (error) {
@@ -3467,6 +3523,8 @@ export function Workbench() {
   }
 
   function markPending(key: string, active: boolean) {
+    if (active) startingThreads.current.add(key)
+    else startingThreads.current.delete(key)
     setPendingKeys((current) => {
       if (active) {
         if (current[key]) return current
@@ -3503,16 +3561,17 @@ export function Workbench() {
   }
 
   async function startAgentProfileTurn(
+    agent: Agent,
     text: string,
     key: string,
     replyTo?: MessageQuote,
     files: File[] = [],
+    relay?: Relay,
   ) {
     if (!endpoint) {
       setChatActionError('No server is connected.')
       return
     }
-    const agent = activeAgent
     const profileName = profileForAgent(agent)
     const reasoning = agentReasoning(agent.workMode, text, agent.name, Boolean(replyTo || files.length))
     const gateway = ensureGateway()
@@ -3544,9 +3603,9 @@ export function Workbench() {
       historyLoadedRef.current.add(`${key}:${id}`)
       setThreads((current) => ({ ...current, [key]: current[key] ?? withCallSummaries(key, []) }))
       setAgentSessionIds((current) => ({ ...current, [agent.id]: id }))
-      setAgentSessionId(id)
+      if (activeViewRef.current.agentId === agent.id) setAgentSessionId(id)
 
-      const turn = beginTurn(id, text, files, key, replyTo, true)
+      const turn = beginTurn(id, text, files, key, replyTo, agent, relay)
       turn.profile = profileName
       turn.agentId = agent.id
       // The new runtime was created with the selected effort already.
@@ -3557,33 +3616,82 @@ export function Workbench() {
       if (gatewayRef.current !== gateway) return
       markPending(key, false)
       updateAgentStatus(agent.id, 'error')
-      const message = describeHermesError(error)
-      setChatActionError(message)
+      if (relay) updateReceipt(relay, 'failed')
+      else setChatActionError(describeHermesError(error))
     }
+  }
+
+  function startLiveAgentTurn(agent: Agent, text: string, files: File[], replyTo?: MessageQuote, relay?: Relay) {
+    const key = 'agent:' + agent.id
+    const profile = profileForAgent(agent)
+    const sessionId = agentSessionIds[agent.id]
+    if (sessionId && agentProfileForSession(sessionId) === profile) {
+      rememberAgentSession(sessionId, agent.id)
+      const turn = beginTurn(sessionId, text, files, key, replyTo, agent, relay)
+      turn.profile = profile
+      turn.agentId = agent.id
+      turn.reasoning = agentReasoning(agent.workMode, text, agent.name, Boolean(replyTo || files.length))
+      void sendLiveTurn(turn, text)
+    } else {
+      void startAgentProfileTurn(agent, text, key, replyTo, files, relay)
+    }
+  }
+
+  function updateReceipt(relay: Relay, state: Delivery) {
+    const key = 'agent:' + relay.from.id
+    setThreads(current => {
+      if (!current[key]) return current
+      return { ...current, [key]: current[key].map(item =>
+        item.id === relay.receiptId && item.handoff
+          ? { ...item, handoff: { ...item.handoff, state } }
+          : item) }
+    })
+  }
+
+  function deliverMessage(from: Agent, receiptId: string, message: AgentMessage) {
+    const relay = { from: { id: from.id, name: from.name }, receiptId }
+    const target = agents.find(agent => agent.id === message.to)
+    if (!target || target.id === from.id || (!live && !opensDemo())) {
+      updateReceipt(relay, 'unavailable')
+      return
+    }
+    const key = 'agent:' + target.id
+    const sessionId = agentSessionIds[target.id]
+    const activity = liveSessions[sessionId]?.status
+    if (turnsRef.current.has(key) || startingThreads.current.has(key) ||
+        voiceCallThreadKeyRef.current === key || resettingAgentSessions.current.has(sessionId) ||
+        (activity && !['idle', 'ready'].includes(activity))) {
+      updateReceipt(relay, 'busy')
+      return
+    }
+    if (live) {
+      updateReceipt(relay, 'sending')
+      startLiveAgentTurn(target, message.text, [], undefined, relay)
+      return
+    }
+
+    // Only the explicit browser demo simulates an inbox and a reply.
+    const incoming: ChatMessage = {
+      id: receiptId + '-in', role: 'user', timestamp: Date.now() / 1000,
+      ...visibleRequest(message.text, relay.from),
+    }
+    const response: ChatMessage = /куфар|kufar|pixel/i.test(message.text)
+      ? demoProducts(receiptId + '-answer', wantsProductLinks(message.text))
+      : { id: receiptId + '-answer', role: 'assistant', timestamp: Date.now() / 1000,
+          blocks: [{ kind: 'text', text: 'Получил сообщение от [@' + from.name + '](#agent:' + from.id + ').' }] }
+    setThreads(current => ({ ...current, [key]: [...(current[key] ?? []), incoming, response] }))
+    setUnreadAgents(current => ({ ...current, [target.id]: true }))
+    updateReceipt(relay, 'answered')
   }
 
   function sendAgent(text: string, replyTo?: MessageQuote, files: File[] = []) {
     const key = threadKey
     if (live) {
-      if (turnsRef.current.has(key) || pendingKeys[key]) return
+      if (turnsRef.current.has(key) || startingThreads.current.has(key) || pendingKeys[key]) return
       if (!text && !files.length) return
       setChatActionError('')
-      const agent = activeAgent
-      const profileName = profileForAgent(agent)
-      const sessionId = agentSessionIds[agent.id]
-      if (sessionId && resettingAgentSessions.current.has(sessionId)) return
-      if (sessionId && agentProfileForSession(sessionId) === profileName) {
-        rememberAgentSession(sessionId, agent.id)
-        const turn = beginTurn(sessionId, text, files, key, replyTo, true)
-        turn.profile = profileName
-        turn.agentId = agent.id
-        turn.reasoning = agentReasoning(agent.workMode, text, agent.name, Boolean(replyTo || files.length))
-        void sendLiveTurn(turn, text)
-        return
-      }
-      // First message for this agent (or a session from another profile):
-      // create a session under the agent's own Hermes profile.
-      void startAgentProfileTurn(text, key, replyTo, files)
+      if (resettingAgentSessions.current.has(agentSessionIds[activeAgent.id])) return
+      startLiveAgentTurn(activeAgent, text, files, replyTo)
       return
     }
     const { id: statusAgentId, name: replyName } = activeAgent
@@ -3602,6 +3710,23 @@ export function Workbench() {
     }))
     markPending(key, true)
     updateAgentStatus(statusAgentId, 'thinking')
+
+    const task = opensDemo() && addressedTask(text, agents)
+    if (task) {
+      const mention = '[@' + task.target.name + '](#agent:' + task.target.id + ')'
+      const content = contentFromText([
+        'Передаю поручение ' + mention + '.',
+        '```hermes-message', JSON.stringify({ to: task.target.id, text: task.text }), '```',
+      ].join('\n'), false)
+      const reply: ChatMessage = {
+        id: userMessage.id + '-reply', role: 'assistant', timestamp: Date.now() / 1000, ...content,
+      }
+      setThreads(current => ({ ...current, [key]: [...(current[key] ?? []), reply] }))
+      markPending(key, false)
+      updateAgentStatus(statusAgentId, 'done')
+      if (content.handoff) deliverMessage(activeAgent, reply.id, content.handoff)
+      return
+    }
 
     if (opensDemo() && (wantsProductLinks(text) || /куфар|kufar|карточк|товар|pixel|product/i.test(text))) {
       const reply = demoProducts(userMessage.id + '-reply', wantsProductLinks(text))
@@ -3914,6 +4039,7 @@ export function Workbench() {
         ) : (
           <div className="agent-screen">
             <div className="agent-screen-chat">
+              <AgentTeam.Provider value={{ agents, open: selectAgent, send: (id, message) => deliverMessage(activeAgent, id, message) }}>
               <ChatView
                 key={threadKey}
                 title={activeAgent.name}
@@ -3956,6 +4082,7 @@ export function Workbench() {
                 imageEndpoint={endpoint}
                 imageProfile={agentSessionId ? agentProfileForSession(agentSessionId) : profileForAgent(activeAgent)}
               />
+              </AgentTeam.Provider>
             </div>
 
             {inspectedAgent ? (

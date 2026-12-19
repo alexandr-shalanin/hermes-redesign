@@ -16,6 +16,7 @@ export interface MessageMenuState {
 
 /** Copy-friendly plain text for a message, including code blocks. */
 export function messageText(message: ChatMessage) {
+  if (message.fromAgent) return ''
   return message.blocks
     .map((block) => block.kind === 'text' ? block.text : block.kind === 'code' ? block.code : block.kind === 'products' ? productLinks(block.items) : '')
     .filter(Boolean)
@@ -30,7 +31,7 @@ export function quoteFromMessage(message: ChatMessage, assistantName: string): M
   return {
     id: message.id,
     role: message.role,
-    author: message.role === 'assistant' ? assistantName : 'You',
+    author: message.fromAgent?.name ?? (message.role === 'assistant' ? assistantName : 'You'),
     excerpt: (text || files || 'Message').slice(0, 160),
   }
 }

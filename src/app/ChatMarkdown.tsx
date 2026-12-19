@@ -7,6 +7,7 @@ import { CodeBlock } from '../ui/Chat'
 import { responseReveal, waveReveal } from './responseReveal'
 import { CustomThemeContext } from '../lib/customThemes'
 import { PearlWord } from './PearlWord'
+import { AgentMention } from './AgentMessages'
 import { openExternalLink } from '../lib/links'
 
 function renderCode(children: ReactNode, streaming: boolean) {
@@ -45,7 +46,9 @@ function followMessageLink(
 }
 
 const components: Components = {
-  a: ({ href, children }) => (
+  a: ({ href, children }) => href?.startsWith('#agent:')
+    ? <AgentMention id={href.slice(7)} fallback={String(children)} inline />
+    : (
     <a
       href={href}
       target={href?.startsWith('#') ? undefined : '_blank'}

@@ -74,7 +74,7 @@ export function AgentInspector({
   const [changingMode, setChangingMode] = useState(false)
   const [modeError, setModeError] = useState('')
   const requests = useMemo(() =>
-    messages.filter((message) => message.role === 'user' && !message.call).slice(-3).reverse(),
+    messages.filter((message) => message.role === 'user' && !message.fromAgent && !message.call).slice(-3).reverse(),
   [messages])
   const files = useMemo(() => {
     if (tab !== 'library') return []

@@ -4,6 +4,7 @@ import type { MascotShapeId } from '../mascot/figures'
 import type { MascotLook } from '../mascot/mascot-types'
 import type { AgentStatus } from './agentStatus'
 import type { AgentWorkMode } from '../lib/agentMode'
+import type { AgentMessage, Teammate } from '../lib/agentMessages'
 import type { ProductBlock } from '../lib/products'
 import type { HtmlArtifact } from '../lib/artifacts'
 import type { AgentImage } from '../lib/agentMedia'
@@ -175,6 +176,8 @@ export interface ChatMessage {
   attachments?: ChatAttachment[]
   images?: AgentImage[]
   replyTo?: MessageQuote
+  fromAgent?: Teammate
+  handoff?: AgentMessage
   call?: { durationMs: number }
   /** Epoch seconds, used to interleave locally stored call summaries. */
   timestamp?: number

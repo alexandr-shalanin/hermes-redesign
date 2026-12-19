@@ -3,7 +3,7 @@ import type { ChatMessage } from './data'
 // Keep line breaks and omit filenames when recalling the last typed prompt.
 export function previousRequest(messages: ChatMessage[]) {
   for (let i = messages.length - 1; i >= 0; i--) {
-    if (messages[i].role !== 'user') continue
+    if (messages[i].role !== 'user' || messages[i].fromAgent) continue
     const text = messages[i].blocks.map(block => block.kind === 'text' ? block.text : '').join('\n')
     if (text.trim()) return text
   }

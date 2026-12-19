@@ -45,7 +45,7 @@ export function demoProducts(id: string, linksOnly: boolean): ChatMessage {
   return { id, role: 'assistant', timestamp: Date.now() / 1000, blocks }
 }
 
-export function demoConversations() {
+export function demoConversations(showMessage = false) {
   const now = Math.floor(Date.now() / 1000)
   const brief = new File([
     'Design review\n\n10:00   Walk through the new sidebar\n10:15   Review keyboard navigation\n10:25   Assign follow-ups',
@@ -112,5 +112,23 @@ export function demoConversations() {
       blocks: [{ kind: 'text', text: previews[index] }],
     }]
   })
+  if (showMessage) {
+    const task = 'Найди Google Pixel 8a на Куфаре'
+    conversations['agent:hermes'].push(
+      { id: 'relay-request', role: 'user', timestamp: now, blocks: [{ kind: 'text', text: 'Передай Scribe: ' + task }] },
+      {
+        id: 'relay-out', role: 'assistant', timestamp: now,
+        blocks: [{ kind: 'text', text: 'Передаю поручение [@Scribe](#agent:preview-scribe).' }],
+        handoff: { to: 'preview-scribe', text: task, state: 'answered' },
+      },
+    )
+    conversations['agent:preview-scribe'].push(
+      {
+        id: 'relay-in', role: 'user', timestamp: now, fromAgent: { id: 'hermes', name: 'Hermes' },
+        blocks: [],
+      },
+      demoProducts('relay-products', false),
+    )
+  }
   return conversations
 }

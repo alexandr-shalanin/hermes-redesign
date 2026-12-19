@@ -14,7 +14,10 @@ interface ChatTopic extends ChatPrompt {
 
 export function collectChatPrompts(messages: ChatMessage[]) {
   const prompts: ChatPrompt[] = []
+  let relayed = false
   for (const message of messages) {
+    if (message.role === 'user') relayed = Boolean(message.fromAgent)
+    if (relayed) continue
     const text = message.blocks
       .map((block) => block.kind === 'text' ? block.text : block.kind === 'code' ? block.code : '')
       .filter(Boolean)

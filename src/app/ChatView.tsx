@@ -24,6 +24,8 @@ import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentActivity } from './agentStatus'
 import { agentBubbleTone } from './agentLook'
 import { AgentFileCard, ArtifactCard } from './ArtifactViewer'
+import { IncomingReceipt, MessageReceipt } from './AgentMessages'
+import { MESSAGE_FENCE } from '../lib/agentMessages'
 import { PRODUCT_FENCE } from '../lib/products'
 import { ProductCarousel } from './ProductCarousel'
 import type { HtmlArtifact } from '../lib/artifacts'
@@ -185,7 +187,7 @@ export function ChatView({
         if (message.call) return [message]
         if (message.role !== 'assistant') return [message]
         const blocks = message.blocks.filter((block) => block.kind !== 'tool')
-        return blocks.length || message.attachments?.length || message.images?.length
+        return blocks.length || message.handoff || message.attachments?.length || message.images?.length
           ? [{ ...message, blocks }]
           : []
       }),
@@ -214,6 +216,10 @@ export function ChatView({
     const removeReaction = reaction
       ? () => onReactMessage?.(message.id, reaction.emoji)
       : undefined
+    if (message.role === 'user' && message.fromAgent) {
+      threadItems.push(<IncomingReceipt key={message.id} sender={message.fromAgent} />)
+      return
+    }
     if (message.role === 'user') {
       threadItems.push(
         <UserMessage
@@ -291,6 +297,9 @@ export function ChatView({
         })}
       </AssistantMessage>,
     )
+    if (message.handoff) threadItems.push(
+      <MessageReceipt key={message.id + '-receipt'} id={message.id} message={message.handoff} />,
+    )
     products.forEach((items, index) => {
       threadItems.push(
         <ProductCarousel key={message.id + '-products-' + index} items={items} />,
@@ -327,7 +336,7 @@ export function ChatView({
       segmentNumber += 1
       if (segment.kind === 'text' && index === streamingTextIndex) return
       const visibleText = segment.kind === 'text'
-        ? segment.text.split(PRODUCT_FENCE, 1)[0]
+        ? segment.text.split(PRODUCT_FENCE, 1)[0].split(MESSAGE_FENCE, 1)[0]
         : ''
       if (segment.kind === 'text' && !visibleText.trim()) return
       // Keep the live bubble key aligned with the stored split reply id so the
