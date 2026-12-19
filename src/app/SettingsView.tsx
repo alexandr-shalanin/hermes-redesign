@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { fetchToolsets, setToolsetEnabled } from '../lib/hermesSettings'
+import { secureVaultEndpoint } from '../lib/serverVault'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -226,28 +228,31 @@ export function SettingsView({
 
             <div className="settings-body">
               {section === 'connection' ? (
-                <ConnectionPanel
-                  serverUrl={serverUrl}
-                  token={token}
-                  showToken={showToken}
-                  checking={checking}
-                  connection={connection}
-                  savedAt={savedAt}
-                  live={live}
-                  proxyTarget={proxyTarget}
-                  proxyUrl={proxyUrl}
-                  canSave={canSave}
-                  onShowToken={() => setShowToken((value) => !value)}
-                  onServerUrlChange={onServerUrlChange}
-                  onTokenChange={onTokenChange}
-                  onTest={onTest}
-                  onSave={onSave}
-                  onDisconnect={onDisconnect}
-                  onUseProxy={() => {
-                    onServerUrlChange(proxyUrl)
-                    onTokenChange(envToken)
-                  }}
-                />
+                <>
+                  <ConnectionPanel
+                    serverUrl={serverUrl}
+                    token={token}
+                    showToken={showToken}
+                    checking={checking}
+                    connection={connection}
+                    savedAt={savedAt}
+                    live={live}
+                    proxyTarget={proxyTarget}
+                    proxyUrl={proxyUrl}
+                    canSave={canSave}
+                    onShowToken={() => setShowToken((value) => !value)}
+                    onServerUrlChange={onServerUrlChange}
+                    onTokenChange={onTokenChange}
+                    onTest={onTest}
+                    onSave={onSave}
+                    onDisconnect={onDisconnect}
+                    onUseProxy={() => {
+                      onServerUrlChange(proxyUrl)
+                      onTokenChange(envToken)
+                    }}
+                  />
+                  {liveEndpoint && <VaultSetup endpoint={liveEndpoint} target={liveEndpoint.url === proxyUrl ? proxyTarget : liveEndpoint.url} />}
+                </>
               ) : null}
 
               {section === 'models' ? (
@@ -574,4 +579,45 @@ function ConnectionPanel({
       </section>
     </>
   )
+}
+
+function VaultSetup({ endpoint, target }: { endpoint: HermesEndpoint; target: string }) {
+  const [state, setState] = useState<'checking' | 'enabled' | 'disabled' | 'missing' | 'error'>('checking')
+  const [revision, retry] = useState(0)
+  const secure = secureVaultEndpoint(target) && secureVaultEndpoint(endpoint.url)
+  useEffect(() => {
+    if (!secure) return
+    let cancelled = false
+    setState('checking')
+    void fetchToolsets(endpoint).then(tools => {
+      if (cancelled) return
+      const vault = tools.find(t => t.name === 'desktop_vault')
+      setState(!vault?.available ? 'missing' : vault.enabled ? 'enabled' : 'disabled')
+    }).catch(() => { if (!cancelled) setState('error') })
+    return () => { cancelled = true }
+  }, [endpoint, revision, secure])
+
+  const messages = {
+    checking: 'Checking server tools…',
+    enabled: 'The server reports desktop_vault is enabled. Use a desktop chat to sign in.',
+    disabled: 'The server plugin is installed. Enable it for the connected profile.',
+    missing: 'Ask the server owner to install or update the Desktop vault integration, then check again.',
+    error: 'Could not verify the server plugin.',
+  }
+  async function enable() {
+    setState('checking')
+    try {
+      await setToolsetEnabled(endpoint, 'desktop_vault', true)
+      retry(n => n + 1)
+    } catch { setState('error') }
+  }
+  return <section className="settings-card">
+    <SettingsRow title="Server vault"
+      description={secure ? messages[state] : 'Connect through HTTPS to use the server vault.'}
+      action={secure && state !== 'checking' && state !== 'enabled' ? (
+        <Button size="sm" variant="secondary" onClick={state === 'disabled' ? enable : () => retry(n => n + 1)}>
+          {state === 'disabled' ? 'Enable' : 'Check again'}
+        </Button>
+      ) : null} />
+  </section>
 }

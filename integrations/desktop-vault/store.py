@@ -40,7 +40,17 @@ def _exclusive(folder):
 
 class Store:
     def __init__(self, home):
-        self.folder = Path(home) / "desktop-vault"
+        home = Path(home).resolve()
+        self.profile = home
+        identity = home / "desktop-vault-id"
+        self.owner = ""
+        if identity.is_file():
+            self.owner = identity.read_text().strip()
+            if len(self.owner) != 48 or len(bytes.fromhex(self.owner)) != 24:
+                raise ValueError("Invalid vault profile")
+            if home.parent.name == "profiles" and not (home / "desktop-vault/.env").exists():
+                home = home.parent.parent
+        self.folder = home / "desktop-vault"
         self.folder.mkdir(mode=0o700, exist_ok=True)
         self.path = self.folder / ".env"
 
@@ -63,6 +73,35 @@ class Store:
             os.replace(path, self.path)
         finally:
             path.unlink(missing_ok=True)
+
+    def server_key(self):
+        """Return None only for a pre-existing, password-protected v1 vault."""
+        with _exclusive(self.folder):
+            entries = self._read() if self.path.exists() else None
+            if entries is not None and "SALT" in entries:
+                return None
+            key_dir = Path.home() / ".config" / "hermes-desktop-vault"
+            if entries is None:
+                key_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+                key_id = secrets.token_hex(16)
+                key = AESGCM.generate_key(bit_length=256)
+                path = key_dir / key_id
+                with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as out:
+                    out.write(key)
+                    out.flush()
+                    os.fsync(out.fileno())
+                self._write({"SERVER_KEY": key_id, "CHECK": _seal(key, "CHECK", "desktop-vault-v2")})
+                return key
+            key_id = entries["SERVER_KEY"]
+            if len(key_id) != 32 or bytes.fromhex(key_id).hex() != key_id:
+                raise ValueError("Invalid key reference")
+            path = key_dir / key_id
+            if path.is_symlink() or (os.name == "posix" and path.stat().st_mode & 0o077):
+                raise ValueError("Unsafe server key")
+            key = path.read_bytes()
+            if _open(key, "CHECK", entries["CHECK"]) != "desktop-vault-v2":
+                raise ValueError("Invalid vault")
+            return key
 
     def unlock(self, password, creating):
         with _exclusive(self.folder):
@@ -87,17 +126,30 @@ class Store:
         entries = self._read()
         _open(key, "CHECK", entries["CHECK"])
         if name in entries:
-            return _open(key, name, entries[name])
+            record = _open(key, name, entries[name])
+            if isinstance(record, list):  # legacy profile, never give it to a sibling
+                if self.owner and self.folder.parent != self.profile:
+                    return None
+                return record
+            return record.get(self.owner)
         return None
 
-    def save(self, key, origin, login, replace):
+    def save(self, key, origin, login, replace, *, expected=None):
         name = self._index(origin)
         with _exclusive(self.folder):
             entries = self._read()
             _open(key, "CHECK", entries["CHECK"])
-            if name in entries and not replace:
+            record = _open(key, name, entries[name]) if name in entries else {}
+            if isinstance(record, list):
+                owner = self.folder.parent / "desktop-vault-id"
+                record = {owner.read_text().strip() if owner.exists() else "": record}
+            if (self.owner in record) != replace:
                 return False
-            entries[name] = _seal(key, name, login)
+            if expected is not None and record.get(self.owner) != expected:
+                return False  # account changed while the card was open
+            # Grants are specific to the exact origin and the profile incarnation.
+            record[self.owner] = login
+            entries[name] = _seal(key, name, record)
             self._write(entries)
             return True
 

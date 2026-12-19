@@ -27,6 +27,10 @@ class TestPage:
     def evaluate(self, task_id, expression, *, secret):
         if expression == "window.location.href":
             return self.url
+        if not secret and "data-hermes-vault-slot-" in expression and '"phase": "probe"' in expression:
+            return {"status": "native"} if self.otp else {"status": "matched", "kinds": "email,password"}
+        if not secret and '"phase": "check"' in expression:
+            return {"status": "unchanged"}
         if not secret:
             controls = [("text", "one-time-code")] if self.otp else [
                 ("email", "email"), ("password", "current-password")]
@@ -43,6 +47,8 @@ class TestPage:
             self.last_write = (LOGIN in expression, PASSWORD in expression, SITE in expression)
         if self.fail:
             raise RuntimeError("Simulated browser error " + PASSWORD + CODE)
+        if not self.otp:
+            return {"status": "filled"}
         return json.dumps({"filled": 1 if self.otp else 2, "landed": 2, "reverted": 0})
 
 
@@ -64,13 +70,16 @@ class DesktopVaultTest(unittest.TestCase):
         from tools.toolsets import _get_platform_tools
         cls.defaults = _get_platform_tools({}, "cli")
         cls.rules = render_system_prompt_sections({})
+        cls.enterClassContext(patch("pathlib.Path.home", return_value=home))
         cls.store = home / "desktop-vault"
-        cls.agent = AIAgent(model="fixture", provider="custom", api_key="fixture",
-                            base_url="http://127.0.0.1:1/v1", session_id="vault-test",
-                            enabled_toolsets=["desktop_vault"], quiet_mode=True,
-                            skip_context_files=True, skip_memory=True, skip_background_review=True)
+        cls.agent_type = AIAgent
 
     def setUp(self):
+        # Do not carry the previous test's duplicate-call counter into another chat.
+        self.agent = self.agent_type(model="fixture", provider="custom", api_key="fixture",
+                                     base_url="http://127.0.0.1:1/v1", session_id="vault-test",
+                                     enabled_toolsets=["desktop_vault"], quiet_mode=True,
+                                     skip_context_files=True, skip_memory=True, skip_background_review=True)
         from gateway.session_vault_prompt import vault_prompt_scope
         from agent.vault_backends import unlock
         unlock.lock_all_profiles()
@@ -122,7 +131,6 @@ class DesktopVaultTest(unittest.TestCase):
         from agent.redact_vault_values import redact_registered_vault_values
         self.call("login", "saved")
         self.assertEqual(self.prompts, [
-            ("vault.unlock_prompt", {"backend": "desktop-vault-create", "display_name": SITE}),
             ("vault.save_login", {"origin": SITE, "site": "desktop-vault/login"})])
         raw = (self.store / ".env").read_text()
         self.assertIn("LOGIN_", raw)
@@ -130,20 +138,17 @@ class DesktopVaultTest(unittest.TestCase):
             self.assertNotIn(value, raw)
         self.call("login", "filled")
         self.assertEqual(self.page.last_write, (True, True, True))
-        self.assertEqual(len(self.prompts), 2)
+        self.assertEqual(len(self.prompts), 1)
         for value in (LOGIN, PASSWORD):
             self.assertNotIn(value, redact_registered_vault_values(value))
         from agent.vault_backends import unlock
         unlock.set_current_session_id("second-session")
-        self.answers["vault.unlock_prompt"] = ""
-        self.call("login", "cancelled")
-        unlock.set_current_session_id("vault-test")
         self.call("login", "filled")
         self.call("lock", "locked")
-        self.answers["vault.unlock_prompt"] = "wrong password"
-        self.call("login", "vault_unavailable")
-        self.answers["vault.unlock_prompt"] = MASTER
+        self.call("login", "locked")
+        unlock.set_current_session_id("vault-test")
         self.call("login", "filled")
+        self.assertEqual(len(self.prompts), 1)
         self.answers["vault.save_login"] = ""
         self.call("replace", "cancelled")
         self.page.url = "https://other.example.test"
@@ -159,6 +164,38 @@ class DesktopVaultTest(unittest.TestCase):
         self.page.fail = True
         self.call("login", "form_unavailable")
         self.assertTrue(self.events)
+
+    def test_shared_vault_isolates_agents_and_recreated_profiles(self):
+        import runpy
+        store_type = runpy.run_path(str(Path(__file__).resolve().parents[1] /
+                                       "integrations/desktop-vault/store.py"))["Store"]
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            homes = [root, root / "profiles/a", root / "profiles/b"]
+            for number, home in enumerate(homes):
+                home.mkdir(exist_ok=True, parents=True)
+                (home / "desktop-vault-id").write_text(f"{number:048x}")
+            primary, first, second = map(store_type, homes)
+            key = first.server_key()
+            self.assertEqual(second.server_key(), key)
+            self.assertEqual(primary.path, first.path)
+            self.assertEqual(first.path, second.path)
+            self.assertTrue(first.save(key, SITE, [LOGIN, PASSWORD], False))
+            self.assertIsNone(second.lookup(key, SITE))
+            self.assertIsNone(primary.lookup(key, SITE))
+            self.assertFalse(second.save(key, SITE, ["other", "other"], True))
+            self.assertTrue(second.save(key, SITE, ["other", "other"], False))
+            self.assertEqual(first.lookup(key, SITE), [LOGIN, PASSWORD])
+            (homes[1] / "desktop-vault-id").write_text("f" * 48)
+            self.assertIsNone(store_type(homes[1]).lookup(key, SITE))
+
+    def test_use_once(self):
+        self.page.url = "https://once.example.test"
+        self.answers["vault.save_login"] = json.dumps({"onceIdentifier": LOGIN, "password": PASSWORD})
+        self.call("login", "filled")
+        self.assertEqual(self.page.last_write[:2], (True, True))
+        self.answers["vault.save_login"] = ""
+        self.call("login", "cancelled")
 
     def test_code(self):
         self.page.otp = True

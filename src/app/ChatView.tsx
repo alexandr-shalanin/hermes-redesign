@@ -442,6 +442,11 @@ export function ChatView({
               <IconButton small label="Dismiss error" onClick={onDismissError}><X size={15} /></IconButton>
             </div>
           ) : null}
+          {vaultPrompt && <small className="vault-compose-note">
+            {navigator.language.startsWith('ru')
+              ? 'Чтобы отправить сообщение, завершите или отмените запрос выше.'
+              : 'Complete or cancel the request above to send a message.'}
+          </small>}
           <ChatComposer
             recipient={title}
             previous={customTheme === 'command-98' ? previousRequest(messages) : undefined}
@@ -455,7 +460,7 @@ export function ChatView({
             showModel={false}
             changingModel={false}
             refreshingModels={false}
-            blocked={busyElsewhere}
+            blocked={busyElsewhere || Boolean(vaultPrompt)}
             autoFocus={customTheme === 'command-98'}
             pending={pending}
             stopping={false}

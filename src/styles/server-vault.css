@@ -37,8 +37,13 @@
 }
 .server-vault input:focus { outline: 2px solid var(--focus-ring); }
 .server-vault footer { justify-content: flex-end; flex-wrap: wrap; }
-.server-vault button { padding: 8px 13px; border-radius: var(--r-full); color: var(--text-2); cursor: pointer; }
+.server-vault button { border: 0; background: transparent; padding: 8px 13px; border-radius: var(--r-full); color: var(--text-2); cursor: pointer; }
 .server-vault button:hover { background: var(--surface-2); }
 .server-vault button[type=submit] { background: var(--inverse-bg); color: var(--inverse-text); }
 .server-vault button[type=submit]:hover { opacity: .88; }
 .server-vault [role=alert] { color: var(--danger); }
+
+.server-vault .vault-once { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.server-vault .vault-once input { accent-color: var(--success); }
+
+.vault-compose-note { display: block; color: var(--text-2); padding: 0 12px 6px; font-size: 13px; }

@@ -23,7 +23,7 @@ def install(home, apply):
         if not apply:
             continue
         target.mkdir(parents=True, exist_ok=True)
-        for name in ("plugin.yaml", "__init__.py", "store.py"):
+        for name in ("plugin.yaml", "__init__.py", "store.py", "controls.js"):
             if (target / name).is_symlink():
                 raise SystemExit(f"Unexpected linked plugin file: {target / name}")
             shutil.copyfile(SOURCE / name, target / name)
