@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Search, X } from 'lucide-react'
+import { Check, ChevronDown, Cpu, Search, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { AgentPortrait } from './AgentPortrait'
 import { AgentColorPicker } from './AgentColorPicker'
@@ -9,8 +9,7 @@ import type { ShapeId } from '../mascot/engine/bot-types'
 import type { MascotLook } from '../mascot/mascot-types'
 import { AGENT_SHAPES, agentRoleStyle } from './agentLook'
 import { ModelMark } from './ModelMark'
-import { Segmented } from '../ui/Segmented'
-import { AGENT_MODE_DESCRIPTIONS, AGENT_WORK_MODES } from '../lib/agentMode'
+import { WorkModePicker } from './WorkModePicker'
 import type { AgentWorkMode } from '../lib/agentMode'
 import type { ChatModel, ModelGroup } from './data'
 import { ORCHESTRATOR_PROVIDER } from './data'
@@ -48,6 +47,7 @@ export function AgentCreateDialog({
   const [closing, setClosing] = useState(false)
   const [step, setStep] = useState<'appearance' | 'configuration'>('appearance')
   const [model, setModel] = useState<ChatModel>()
+  const [choosing, setChoosing] = useState(false)
   const [workMode, setWorkMode] = useState<AgentWorkMode>('auto')
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
@@ -78,7 +78,9 @@ export function AgentCreateDialog({
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') requestClose()
+      if (event.key !== 'Escape') return
+      if (choosing) closeModels()
+      else requestClose()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
@@ -90,6 +92,13 @@ export function AgentCreateDialog({
     },
     [],
   )
+
+  const modelButton = useRef<HTMLButtonElement>(null)
+  function closeModels() {
+    setChoosing(false)
+    setQuery('')
+    modelButton.current?.focus()
+  }
 
   function requestClose() {
     if (closing || creating) return
@@ -124,6 +133,7 @@ export function AgentCreateDialog({
       }}
     >
       <div
+        data-step={step}
         className={`agent-create${closing ? ' is-closing' : ''}`}
         role="dialog"
         aria-modal="true"
@@ -196,55 +206,58 @@ export function AgentCreateDialog({
         </div> : (
           <div className="agent-create-config">
             <div className="agent-create-identity">
-              <AgentPortrait look={look} size={44} thumbnail />
+              <AgentPortrait look={look} size={60} thumbnail />
               <div><strong>{name.trim()}</strong>{role.trim() ? <p>{role.trim()}</p> : null}</div>
             </div>
             <div className="agent-create-config-field">
-              <span className="settings-label">Model</span>
-              <label className="field-wrap">
-                <Search size={16} strokeWidth={1.6} />
-                <input className="field field-sm" aria-label="Search models" placeholder="Search models"
-                  value={query} onChange={(event) => setQuery(event.target.value)} />
-              </label>
-              <div className="agent-create-models" role="group" aria-label="Available models">
-                {filtered.map((group) => (
-                  <div key={group.providerId} className="agent-create-model-group">
-                    <span className="t-caption">{group.provider}</span>
-                    {group.models.map((option) => {
-                      const choice = { id: option.id, label: option.label, provider: group.providerId }
-                      const selected = choice.id === selectedModel?.id && choice.provider === selectedModel.provider
-                      return <button type="button" className="agent-create-model" key={option.id} aria-pressed={selected}
-                        disabled={creating} onClick={() => setModel(choice)}>
-                        <ModelMark model={choice} />
-                        <span>{option.label}</span>
-                        {selected ? <Check size={15} strokeWidth={1.7} /> : null}
-                      </button>
-                    })}
-                  </div>
-                ))}
-                {!filtered.length ? <p className="field-hint">{options.length ? 'No matching models.' : 'No models available from Hermes.'}</p> : null}
-              </div>
+              <span className="config-label">Model</span>
+              <button type="button" ref={modelButton} className="config-model-toggle" aria-expanded={choosing}
+                disabled={creating} onClick={() => choosing ? closeModels() : setChoosing(true)}>
+                <span className="config-mark"><ModelMark model={selectedModel} /><Cpu size={16} /></span>
+                <span>{selectedModel?.label || 'Choose a model'}</span>
+                <ChevronDown size={16} />
+              </button>
+              {choosing && <div className="config-browser">
+                <label className="field-wrap">
+                  <Search size={16} strokeWidth={1.6} />
+                  <input autoFocus className="field field-sm" aria-label="Search models" placeholder="Search models"
+                    value={query} onChange={(event) => setQuery(event.target.value)} />
+                </label>
+                <div className="agent-create-models" role="group" aria-label="Available models">
+                  {filtered.map((group) => (
+                    <div key={group.providerId} className="agent-create-model-group">
+                      <span className="t-caption">{group.provider}</span>
+                      {group.models.map((option) => {
+                        const choice = { id: option.id, label: option.label, provider: group.providerId }
+                        const selected = choice.id === selectedModel?.id && choice.provider === selectedModel.provider
+                        return <button type="button" className="agent-create-model" key={option.id} aria-pressed={selected}
+                          disabled={creating} onClick={() => { setModel(choice); closeModels() }}>
+                          <span className="config-mark"><ModelMark model={choice} /><Cpu size={16} /></span>
+                          <span>{option.label}</span>
+                          {selected ? <Check size={15} strokeWidth={1.7} /> : null}
+                        </button>
+                      })}
+                    </div>
+                  ))}
+                  {!filtered.length ? <p className="field-hint">{options.length ? 'No matching models.' : 'No models available from Hermes.'}</p> : null}
+                </div>
+              </div>}
               {!options.length && onRefreshModels ? <Button size="sm" variant="ghost" onClick={onRefreshModels}>Refresh models</Button> : null}
             </div>
-            <div className="agent-create-config-field">
-              <span className="settings-label">Work mode</span>
-              <Segmented label="Agent work mode" full options={AGENT_WORK_MODES} value={workMode}
-                onChange={(value) => { if (!creating) setWorkMode(value) }} />
-              <p className="field-hint">{AGENT_MODE_DESCRIPTIONS[workMode]}</p>
-            </div>
+            {!choosing && <WorkModePicker value={workMode} onChange={setWorkMode} disabled={creating} />}
             {error ? <p className="settings-row-danger" role="alert">{error}</p> : null}
           </div>
         )}
 
         <div className="agent-create-foot">
           <Button size="sm" variant="ghost" disabled={creating}
-            onClick={step === 'appearance' ? requestClose : () => setStep('appearance')}>
+            onClick={step === 'appearance' ? requestClose : choosing ? closeModels : () => setStep('appearance')}>
             {step === 'appearance' ? 'Cancel' : 'Back'}
           </Button>
           <Button
             size="sm"
             variant="primary"
-            disabled={!canCreate || (step === 'configuration' && !selectedModel?.provider)}
+            disabled={choosing || !canCreate || (step === 'configuration' && !selectedModel?.provider)}
             loading={creating}
             onClick={step === 'appearance' ? next : () => void submit()}
           >

@@ -9,8 +9,8 @@ export const AGENT_WORK_MODES = [
 
 export const AGENT_MODE_DESCRIPTIONS: Record<AgentWorkMode, string> = {
   fast: 'Quick replies and routine tasks.',
-  auto: 'Fast for casual conversation, medium reasoning for tasks.',
-  deep: 'High reasoning for detailed analysis and complex work.',
+  auto: 'Adapts reasoning to the task.',
+  deep: 'Thinks longer for complex tasks.',
 }
 
 export function isAgentWorkMode(value: unknown): value is AgentWorkMode {

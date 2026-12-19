@@ -25,8 +25,7 @@ import { displayModelName } from '../lib/models'
 import { formatSessionTime } from '../lib/hermes'
 import { AgentAvatar } from './AgentAvatar'
 import { AutoSizeInput } from './AutoSizeInput'
-import { Segmented } from '../ui/Segmented'
-import { AGENT_WORK_MODES, AGENT_MODE_DESCRIPTIONS } from '../lib/agentMode'
+import { WorkModePicker } from './WorkModePicker'
 import type { AgentWorkMode } from '../lib/agentMode'
 import {
   AGENT_SHAPES,
@@ -284,10 +283,7 @@ export function AgentInspector({
                   />
                 </div>
                 <div className="agent-panel-section agent-create-config-field">
-                  <span className="settings-label">Work mode</span>
-                  <Segmented label="Agent work mode" full options={AGENT_WORK_MODES}
-                    value={agent.workMode ?? 'auto'} onChange={(workMode) => void changeMode(workMode)} />
-                  <p className="field-hint">{AGENT_MODE_DESCRIPTIONS[agent.workMode ?? 'auto']}</p>
+                  <WorkModePicker value={agent.workMode ?? 'auto'} onChange={changeMode} disabled={changingMode} />
                   {changingMode ? <p className="field-hint" role="status">Saving…</p> : null}
                   {modeError ? <p className="settings-row-danger" role="alert">{modeError}</p> : null}
                 </div>
