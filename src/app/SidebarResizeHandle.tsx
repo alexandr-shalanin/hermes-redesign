@@ -59,7 +59,7 @@ export function useSidebarWidth(inspectorOpen = false, scale = 1) {
     setPreferredWidth(value < threshold ? RAIL_WIDTH : Math.min(maxWidth, Math.max(MIN_SIDEBAR_WIDTH, Math.round(value))))
   }
 
-  return { width, compact, snapping, minWidth: RAIL_WIDTH, maxWidth, setWidth }
+  return { width, compact, layoutWidth, snapping, minWidth: RAIL_WIDTH, maxWidth, setWidth }
 }
 
 interface SidebarResizeHandleProps {

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronDown, Loader2, Plus, Phone, Reply, Workflow, X } from 'lucide-react'
+import { AudioLines, ArrowUp, Check, ChevronDown, Loader2, Plus, Phone, Reply, Workflow, X } from 'lucide-react'
 import { AttachmentChips } from './FileAttachment'
 import { ORCHESTRATOR_PROVIDER } from './data'
 import type { ChatAttachment, ChatModel, MessageQuote, ModelGroup, ModelOption } from './data'
@@ -214,6 +214,7 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
 }
 
 interface ChatComposerProps {
+  mobile?: boolean
   recipient?: string
   previous?: string
   value: string
@@ -242,7 +243,7 @@ interface ChatComposerProps {
 }
 
 export function ChatComposer({
-  recipient,
+  mobile, recipient,
   previous,
   value,
   onChange,
@@ -460,7 +461,7 @@ export function ChatComposer({
         value={value}
         autoFocus={autoFocus}
         aria-label="Message"
-        placeholder={commandMode ? '_' : replyTo ? 'Reply…' : pending ? 'Message the agent mid-task…' : recipient ? `Message ${recipient}` : 'Ask anything…'}
+        placeholder={commandMode ? '_' : replyTo ? 'Reply…' : pending ? 'Message the agent mid-task…' : recipient ? `${mobile ? "Ask" : "Message"} ${recipient}` : 'Ask anything…'}
         onChange={(event) => changeInput(event.target.value)}
         onBlur={stopInputActivity}
         onKeyDown={(event) => {
@@ -474,6 +475,8 @@ export function ChatComposer({
             return
           }
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            if (document.documentElement.classList.contains('web-shell') &&
+                window.matchMedia('(pointer: coarse)').matches && !event.ctrlKey && !event.metaKey) return
             event.preventDefault()
             void send()
           }
@@ -527,10 +530,11 @@ export function ChatComposer({
           disabled={!onStartCall}
           onClick={onStartCall}
         >
-          <Phone size={17} strokeWidth={1.7} />
+          {mobile ? <AudioLines size={21}/> : <Phone size={17} strokeWidth={1.7} />}
         </button>
         <button
           type="button"
+          hidden={mobile && !value.trim() && !attachments.length && !pending}
           className="send-btn"
           aria-label={pending ? 'Send follow-up to running agent' : 'Send message'}
           title={

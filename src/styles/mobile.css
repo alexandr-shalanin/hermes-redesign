@@ -1,0 +1,372 @@
+.web-shell {
+  --app-vh: calc(var(--visible-height, 100dvh) / var(--app-scale, 1));
+  --safe-top: calc(env(safe-area-inset-top) / var(--app-scale, 1));
+  --safe-bottom: calc(env(safe-area-inset-bottom) / var(--app-scale, 1));
+  --safe-left: calc(env(safe-area-inset-left) / var(--app-scale, 1));
+  --safe-right: calc(env(safe-area-inset-right) / var(--app-scale, 1));
+}
+
+.web-shell:has(.app-shell) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.web-shell .app-shell {
+  position: fixed;
+  inset: calc(var(--visible-top, 0px) / var(--app-scale, 1) + var(--safe-top)) var(--safe-right) auto var(--safe-left);
+  height: calc(var(--app-vh) - var(--safe-top) - var(--safe-bottom));
+  --content-width: calc(var(--app-vw) - var(--safe-left) - var(--safe-right));
+}
+
+.agent-actions { display: none; }
+
+.agents-shell[data-mobile="true"] {
+  --chats-sidebar-width: 0px;
+  --glass: color-mix(in srgb, var(--surface-2) 85%, transparent);
+  padding: 0;
+  & .app-sidebar {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    z-index: 20;
+    border: 0;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+  }
+  & :is(.sidebar-head,.side-foot,.app-titlebar) {display:none}
+  &[data-roster="false"] .app-sidebar {visibility:hidden; pointer-events:none}
+  &[data-roster="true"] .app-main {visibility:hidden}
+  & .roster-title {align-self:center; font-size:18px; font-weight:650}
+  & .app-main {width:100%; margin:0}
+  & .roster-head {display:flex; justify-content:space-between; padding:12px 16px; flex:none}
+  & :is(.float-control,.conversation-head .icon-btn,.chat-head-agent,.agent-search .field) {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex:none;
+    height:46px;
+    min-width:46px;
+    border-radius:30px;
+    background:var(--glass);
+    backdrop-filter:blur(20px);
+    border:1px solid var(--border-strong);
+    box-shadow:inset 0 1px 2px var(--border),0 3px 10px var(--border);
+    color:var(--text-1);
+  }
+  & button:active {opacity:.76; background-color:var(--surface-2)}
+  & .sidebar-body {flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; overflow-anchor:none; padding:0 16px 16px}
+  & .featured-agent {
+    position:relative;
+    z-index:1;
+    width:fit-content;
+    max-width:100%;
+    margin:clamp(6px,3dvh,32px) auto 24px;
+  }
+  & .featured-open {
+    display:grid;
+    justify-items:center;
+    width:100%;
+    gap:9px;
+    font-size:17px;
+    overflow-wrap:anywhere;
+    border-radius:20px;
+  }
+  & .featured-star {
+    position:absolute;
+    top:68px;
+    left:calc(50% + 19px);
+    display:grid;
+    place-items:center;
+    width:30px;
+    height:30px;
+    border:3px solid var(--bg);
+    border-radius:50%;
+    color:white;
+    background:var(--warning);
+  }
+  & .featured-star::after {content:"";position:absolute;inset:-10px}
+  & .roster-connect {display:block;margin:0 auto 24px;padding:12px 20px;font-weight:600;background:var(--surface-2);border:1px solid var(--border);border-radius:24px}
+  & .featured-unread {width:9px;height:9px;border-radius:50%;background:var(--unread)}
+  & .agent-item {height:78px; padding:0 6px; gap:14px; background:transparent}
+  & .agent-item .agent-name {font-size:20px;line-height:26px}
+  & .agent-item-main {gap:4px}
+  & .agent-line {font-size:17px;line-height:23px;font-weight:500}
+  & .agent-last-time {font-size:15px; color:var(--text-4)}
+  & .agent-avatar-wrap {width:48px; height:48px; flex:none}
+  & .agent-actions {position:absolute; right:0; bottom:0; display:grid; place-items:center; height:44px;width:44px;border-radius:50%;color:var(--text-3)}
+  & .agent-line {padding-right:38px}
+  & .hidden-toggle {font-size:16px;min-height:44px}
+  & .agents-head {order:3; display:flex; align-items:center; gap:12px; height:auto; padding:12px clamp(16px,6vw,32px) 18px; overflow:visible}
+  & .agent-search {flex:1;min-width:0}
+  & .agent-search .field {height:48px; width:100%;padding-left:45px;font-size:18px;font-weight:550}
+  & .agent-search svg {width:22px; height:22px;left:14px; z-index:1; color:var(--text-1)}
+  & .conversation-head {position:absolute; inset:0 0 auto;z-index:5;height:70px;padding:12px 16px; border:0; background:linear-gradient(var(--bg),transparent)}
+  & .chat-head-agent {position:absolute;left:50%; transform:translateX(-50%);margin:0;max-width:52%;padding:0 14px;overflow:hidden}
+  & .chat-pill-name {font-size:18px; font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  & .roster-back span {border-radius:18px; background:var(--inverse-bg);color:var(--inverse-text);font-size:12px;min-width:20px; margin-right:9px}
+  & .agent-screen-chat {position:relative; --agent-bubble-width:88%}
+  & .agent-screen-chat .chat-thread {width:calc(100% - 32px); padding:80px 0 16px}
+  & .agent-screen-chat .chat-thread :is(.msg-assistant .msg-blocks,.msg-assistant .msg-blocks p,.msg-user .t-body,.chats-markdown) {font-size:18px;line-height:1.48;overflow-wrap:anywhere}
+  & .agent-screen-chat .chat-thread .msg-assistant .msg-blocks {max-width:100%;border-radius:20px}
+  & .agent-screen-chat .chats-composer:has(.send-btn[hidden]) {
+    grid-template-columns:auto minmax(0,1fr) auto;
+    & .send-btn {display:none}
+    & .chats-phone-btn {background:var(--inverse-bg);color:var(--inverse-text)}
+  }
+  & .msg-blocks, & .msg-user {min-width:0}
+  & .agent-screen-chat .chat-foot {padding:8px clamp(14px,5vw,30px) 16px}
+  & .agent-screen-chat .chats-composer {background:var(--glass);border-radius:26px}
+  & .agent-screen-chat .chats-composer .composer-input {font-size:17px; min-height:36px}
+  & .agent-screen-chat .chats-composer :is(.chats-compose-icon,.send-btn) {width:36px;height:36px;border-radius:50%}
+}
+.agents-shell[data-mobile="true"] .agent-panel {
+  --agent-panel-width: min(380px, var(--content-width));
+  --agent-panel-inner-width: var(--agent-panel-width);
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 35;
+  & .agent-tab { height: 36px; }
+  & .agent-field-value { margin-left: 0; width: 100%; }
+}
+
+.web-shell .modal-scrim {
+  top: calc(var(--visible-top, 0px) / var(--app-scale, 1));
+  height: var(--app-vh);
+  padding: max(12px, var(--safe-top)) max(12px, var(--safe-right)) max(12px, var(--safe-bottom)) max(12px, var(--safe-left));
+}
+
+@media (pointer: coarse) {
+  .web-shell :is(.app-shell, .modal-scrim, .avatar-editor) :is(input, select, textarea):not([type=range]) {
+    font-size: max(1rem, calc(16px / var(--app-scale, 1)));
+  }
+  .web-shell .menu-item, .web-shell .settings-nav-item, .web-shell .seg-item { min-height: 38px; }
+  .web-shell .agent-item { touch-action: pan-y; -webkit-touch-callout: none; }
+}
+
+@media (max-width: 560px) {
+  .web-shell .settings-page { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 16px 14px 28px; }
+  .web-shell .settings-rail, .web-shell .settings-row-action { min-width: 0; max-width: 100%; }
+  .web-shell .settings-nav, .web-shell .settings-nav-group { gap: 2px; }
+  .web-shell .settings-row-list { margin-inline: -16px; }
+  .web-shell .settings-row { gap: 10px; padding-inline: 16px; }
+  .web-shell .settings-row-description, .web-shell .settings-connection-status { overflow-wrap: anywhere; }
+  .web-shell .settings-actions { flex-wrap: wrap; }
+  .web-shell .agent-create { max-height: 100%; }
+  .web-shell .agent-create-body, .web-shell .agent-create-config { padding-inline: 14px; }
+  .web-shell .agent-create-name { grid-template-columns: 1fr; }
+  .web-shell .agent-create .agent-palette { gap: 10px; }
+  .web-shell .agents-shell[data-mobile="true"] .agent-panel {
+    --agent-panel-width: var(--content-width);
+    border-left: none;
+  }
+  .web-shell .agent-create-head, .web-shell .agent-create-foot { flex: none; }
+  .web-shell .agent-create-body, .web-shell .agent-create-config {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    min-height: 0;
+    padding-bottom: 6px;
+  }
+  .web-shell .agent-create-body > * { flex: none; }
+  .web-shell .agent-create-foot { padding: 10px 14px; }
+  .web-shell .composer-input::placeholder { white-space: nowrap; text-overflow: ellipsis; }
+  .web-shell .chats-composer .chats-attachments { max-height: min(120px, calc(0.2 * var(--app-vh))); }
+}
+@media (max-width: 360px) {
+
+  .web-shell .agent-screen-chat .chats-composer { gap: 1px; padding: 4px; }
+}
+@media (max-height: 500px) {
+  .web-shell .agents-shell { --chats-header-height: 44px; }
+  .web-shell .agent-screen-chat .chats-composer .composer-input { max-height: calc(0.23 * var(--app-vh)); }
+  .web-shell .agent-screen-chat .chat-foot { padding-block: 4px; }
+}
+
+
+.web-shell .roster-empty {
+  flex:1;
+  display:grid;
+  place-items:center;
+}
+.web-shell .roster-empty button {
+  background:var(--surface-2);
+  padding:12px 20px;
+  border-radius:24px;
+  color:var(--text-1);
+}
+
+/* Both screens stay mounted so scrolling and drafts survive the return trip. */
+@media (prefers-reduced-motion: no-preference) {
+  .agents-shell[data-mobile="true"] {
+    --slide-duration: 310ms;
+    --slide-ease: cubic-bezier(.22,.74,.18,1);
+    & .app-sidebar, & .app-main {
+      transition: transform var(--slide-duration) var(--slide-ease),
+        opacity 235ms ease, visibility 0s, background-color 200ms ease, color 180ms ease;
+    }
+    &[data-roster="true"] .app-main {
+      transform:translate3d(100%,0,0);
+      opacity:0;
+      transition-delay:0s,0s,var(--slide-duration);
+    }
+    &[data-roster="false"] .app-sidebar {
+      transform:translate3d(-28%,0,0);
+      opacity:0;
+      transition-delay:0s,0s,var(--slide-duration);
+    }
+    & .featured-agent {animation:mobile-pin-in 340ms var(--slide-ease)}
+    & .featured-star {animation:mobile-star-in 340ms 80ms cubic-bezier(.3,1.5,.4,1) backwards}
+    & :is(.agent-item,.float-control,.featured-open,.agent-actions,.chats-compose-icon,.send-btn) {
+      transition:scale 180ms ease, background-color 155ms ease, opacity 155ms ease;
+      -webkit-tap-highlight-color:transparent;
+    }
+    & :is(.float-control,.agent-actions,.chats-compose-icon,.send-btn):active {scale:.9}
+    & :is(.agent-item,.featured-open):active {scale:.972}
+    & .agent-search {transition:scale 180ms ease}
+    & .agent-search:focus-within {scale:1.025}
+
+    & .agent-screen-chat .send-btn:not([hidden]) {animation:mobile-star-in 190ms ease-out}
+  }
+}
+@keyframes mobile-pin-in {
+  from {opacity:0; transform:translateY(12px) scale(.9)}
+  to {opacity:1;transform:none}
+}
+@keyframes mobile-star-in {
+  from {opacity:0;scale:.35}
+  to {opacity:1;scale:1}
+}
+
+.agents-shell[data-mobile="true"] {
+  & .agent-avatar-wrap, & .featured-glow {
+    filter:drop-shadow(0 2px 8px color-mix(in srgb,currentColor 27%,transparent));
+  }
+  & .featured-glow {display:flex;filter:drop-shadow(0 4px 16px color-mix(in srgb,currentColor 32%,transparent))}
+  & .agent-item {overflow:visible}
+  & .app-sidebar {z-index:1}
+  & .app-main {position:relative;z-index:2}
+  &[data-roster="true"] .app-main {pointer-events:none}
+
+}
+@media (prefers-reduced-motion:no-preference) {
+  .web-shell .agents-shell[data-mobile="true"] :is(.roster-head,.sidebar-body,.agents-head) {
+    animation:roster-arrive 275ms cubic-bezier(.22,.74,.18,1);
+  }
+  .web-shell .settings-view {animation:settings-arrive 300ms cubic-bezier(.22,.74,.18,1)}
+  .web-shell .settings-body {animation:section-arrive 230ms ease-out}
+  .web-shell .settings-nav-item {transition:background-color .2s ease,color .2s ease}
+  .web-shell .agents-shell[data-mobile="true"] :is(.agent-name,.agent-line,.agent-last-time,.featured-open,.agent-search .field,.chat-head-agent,.agent-screen-chat,.msg-blocks,.msg-user,.chats-composer),
+  .web-shell :is(.settings-shell,.settings-page,.settings-card,.settings-scroll,.settings-view,.settings-content,.settings-rail) {
+    transition:background-color 240ms ease,color 240ms ease,border-color 240ms ease;
+  }
+}
+@keyframes settings-arrive {
+  from {opacity:0; transform:translateY(-56px)}
+  to {opacity:1;transform:none}
+}
+@keyframes section-arrive {
+  from {opacity:0;transform:translateY(9px)}
+  to {opacity:1;transform:none}
+}
+
+@keyframes roster-arrive {
+  from {opacity:0;translate:-18px 0}
+  to {opacity:1;translate:0 0}
+}
+
+.agents-shell[data-mobile="true"] .chat-thread :is(.msg-user,.msg-assistant) {
+  position:relative;touch-action:pan-y pinch-zoom;
+  -webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
+  transition:translate .24s cubic-bezier(.2,.8,.2,1);
+  &[data-drag]{transition:none}
+  &[data-reply="left"]::after,&[data-reply="right"]::after{
+    content:"↩";position:absolute;top:50%;translate:0 -50%;
+    display:grid;place-items:center;width:34px;height:34px;border-radius:50%;
+    color:var(--text-1);background:var(--surface-2);font-size:21px;
+  }
+  &[data-reply="left"]::after{left:calc(100% + 6px)}
+  &[data-reply="right"]::after{right:calc(100% + 6px)}
+}
+@media (pointer:coarse),(max-width:760px){
+ .msg-menu.glass.menu{padding:7px;border-radius:21px;box-shadow:0 12px 48px #0003;z-index:200;transform-origin:center}
+ .msg-menu .menu-item{min-height:42px;border-radius:14px;padding-inline:12px}
+ .msg-menu .msg-menu-reaction{height:39px;font-size:21px;border-radius:50%}
+ .msg-menu .msg-menu-reaction:active{scale:1.16}
+}
+@media (pointer:coarse) and (prefers-reduced-motion:no-preference){
+ .msg-menu.glass.menu{animation:message-pop .22s cubic-bezier(.18,.89,.35,1.18) both}
+}
+@keyframes message-pop{from{opacity:0;transform:scale(.84) translateY(6px)}}
+
+:root[data-provider-icons="off"] .agents-shell :is(.agent-name-with-model,.featured-open,.chat-head-agent) .model-mark {display:none}
+.featured-open strong {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  max-width:100%;
+  min-width:0;
+}
+.featured-open strong span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:root[data-message-font="serif"] .agent-screen-chat .chat-thread :is(.msg-blocks,.msg-user .t-body,.chats-markdown,.msg-blocks p,.msg-blocks li,.msg-reply-quote) {
+  font-family:var(--font-message-default) !important;
+}
+.appearance .seg[aria-label="Message font"] .seg-item:last-child {font-family:var(--font-message-default)}
+.agents-shell[data-mobile="true"] .agent-screen-chat{isolation:isolate}
+.agent-grid-wave { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent-grid-wave {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    mask-image: linear-gradient(transparent, black 62px, black calc(100% - 88px), transparent);
+  }
+
+  /* Let the chat slide into place before the light blooms below the name. */
+  .agent-grid-wave::before {
+    content: "";
+    position: absolute;
+    inset: -100px -20% auto;
+    height: 324px;
+    background:
+      radial-gradient(ellipse 28% 7% at center, color-mix(in srgb, currentColor 55%, white), transparent),
+      radial-gradient(ellipse 53% 51% at center, currentColor, color-mix(in srgb, currentColor 45%, transparent) 38%, transparent 85%);
+    animation: agent-flash 690ms 146ms ease-out both;
+  }
+
+  .agent-grid-wave::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    --line: color-mix(in srgb, currentColor 90%, transparent);
+    background-image:
+      radial-gradient(circle at center, currentColor 1.5px, transparent 2.5px),
+      radial-gradient(circle at center, color-mix(in srgb, currentColor 24%, transparent), transparent 9px),
+      linear-gradient(transparent 27px, var(--line) 27.8px, var(--line) 28.2px, transparent 29px),
+      linear-gradient(90deg, transparent 27px, var(--line) 27.8px, var(--line) 28.2px, transparent 29px);
+    background-size: 56px 56px;
+    background-position: center 34px;
+    mask-image: linear-gradient(transparent 32%, #0003 39%, #0008 46%, black 49%, black 50%, #0006 52%, transparent 55%);
+    mask-size: 100% 200%;
+    mask-repeat: no-repeat;
+    animation: grid-wave 2150ms 260ms cubic-bezier(.27,.34,.48,.96) both;
+  }
+}
+
+@keyframes agent-flash {
+  0% { opacity: 0; transform: scale(.2,.15); }
+  21% { opacity: .8; transform: scale(.78,.68); }
+  46% { opacity: .32; transform: translateY(18px) scale(1.05,.95); }
+  100% { opacity: 0; transform: translateY(64px) scale(1.35); visibility: hidden; }
+}
+
+@keyframes grid-wave {
+  0% { mask-position: 0 105%; opacity: 0; }
+  10% { opacity: 1; }
+  74% { opacity: .95; }
+  100% { mask-position: 0 -36%; opacity: 0; visibility: hidden; }
+}

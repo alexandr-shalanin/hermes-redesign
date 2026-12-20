@@ -28,7 +28,8 @@ const appVersion = (() => {
  */
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const target = (env.HERMES_SERVER || '').trim().replace(/\/+$/, '')
+  const web = mode === 'web'
+  const target = (web ? '' : env.HERMES_SERVER || '').trim().replace(/\/+$/, '')
   let origin = target
   try {
     origin = new URL(target).origin
@@ -66,9 +67,10 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    build: web ? { outDir: 'dist-web' } : undefined,
     define: {
       __HERMES_PROXY_TARGET__: JSON.stringify(target),
-      __HERMES_DEFAULT_TOKEN__: JSON.stringify((env.HERMES_TOKEN || '').trim()),
+      __HERMES_DEFAULT_TOKEN__: JSON.stringify((web ? '' : env.HERMES_TOKEN || '').trim()),
       __APP_VERSION__: JSON.stringify(appVersion),
       __BUILD_STAMP__: JSON.stringify(new Date().toISOString()),
     },

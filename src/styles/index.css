@@ -15,13 +15,6 @@
 @import "./boot.css";
 @import "./windows-controls.css";
 @import "./agent-desktop.css";
-@import "./themes/violet-veil.css";
-@import "./themes/endgame.css";
-@import "./themes/ivory.css";
-@import "./themes/north-atlantic.css";
-@import "./themes/nacre.css";
-@import "./themes/mist.css";
-@import "./themes/command-98.css";
 
 /* Map design tokens into Tailwind utilities (bg-s1, text-t2, rounded-lg…). */
 @theme inline {

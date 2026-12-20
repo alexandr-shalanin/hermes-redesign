@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { getUiScale } from '../lib/useAppearance'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import {
-  ChevronDown,
+  Moon, Sun, Star, ChevronDown,
+  Ellipsis,
   Eye,
   EyeOff,
   Pencil,
@@ -23,6 +24,11 @@ import type { Agent } from './data'
 import { ModelMark } from './ModelMark'
 
 interface AgentsSidebarProps {
+  offline: boolean
+  mobile: boolean
+  inactive: boolean
+  dark: boolean
+  onTheme: () => void
   compact: boolean
   onCreateAgent: () => void
   agents: Agent[]
@@ -71,6 +77,7 @@ interface DragSession {
 const DRAG_THRESHOLD = 5
 
 export function AgentsSidebar({
+  mobile, inactive, offline, dark, onTheme,
   compact,
   onCreateAgent,
   agents,
@@ -87,6 +94,7 @@ export function AgentsSidebar({
   lastActivity,
   onOpenSettings,
 }: AgentsSidebarProps) {
+  const bodyRef = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [hiddenOpen, setHiddenOpen] = useState(false)
@@ -173,7 +181,7 @@ export function AgentsSidebar({
     event: ReactPointerEvent<HTMLButtonElement>,
     agent: Agent,
   ) {
-    if (event.button !== 0 || agent.hidden) return
+    if (event.pointerType === 'touch' || event.button !== 0 || agent.hidden) return
     const list = listRef.current
     const row = event.currentTarget.closest<HTMLElement>('.agent-list > li')
     if (!list || !row || !list.contains(row)) return
@@ -323,6 +331,38 @@ export function AgentsSidebar({
 
   const visible = agents.filter((agent) => !agent.hidden && matches(agent))
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
+  const featured = mobile && !q ? visible.find(a => a.pinned) : undefined
+  // Read row positions only when the user changes the pin, never during streaming.
+  const beforePin = useRef<Map<Element, number> | null>(null)
+  function togglePin(agent: Agent) {
+    if (mobile) {
+      const body = bodyRef.current
+      if (body && !q && body.scrollTop === 0 && listRef.current &&
+          !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        beforePin.current = new Map(Array.from(listRef.current.children,
+          row => [row, row.getBoundingClientRect().top]))
+      }
+      setQuery('')
+      if (body) body.scrollTop = 0
+    }
+    onTogglePinned(agent)
+  }
+
+  useLayoutEffect(() => {
+    const positions = beforePin.current
+    beforePin.current = null
+    if (!positions || !listRef.current) return
+    const moves = Array.from(listRef.current.children, row => {
+      const top = row.getBoundingClientRect().top
+      return { row, offset: (positions.get(row) ?? top) - top }
+    })
+    for (const { row, offset } of moves) {
+      if (!offset) continue
+      row.animate?.([{ transform: `translateY(${offset}px)` }, { transform: 'none' }],
+        { duration: 300, easing: 'cubic-bezier(.22,.74,.18,1)' })
+    }
+  }, [featured?.id])
+
   const hidden = agents.filter((agent) => agent.hidden && matches(agent))
   const hiddenCount = agents.filter((agent) => agent.hidden).length
   const hiddenExpanded = hiddenOpen || Boolean(q)
@@ -461,11 +501,11 @@ export function AgentsSidebar({
           onContextMenu={(event) => openMenu(event, agent)}
           {...dragHandlers}
         >
-          <span className="agent-avatar-wrap">
+          <span className="agent-avatar-wrap" style={mobile ? { color: agent.mascot.color } : undefined}>
             <AgentAvatar
               agent={agent}
               activity={activity[agent.id]}
-              size={42}
+              size={mobile ? 48 : 42}
               followCursor={working ? undefined : 'row'}
             />
             {unread ? (
@@ -500,6 +540,13 @@ export function AgentsSidebar({
             </span>
           </span>
         </button>
+        {!compact && (
+          <button type="button" className="agent-actions" aria-label={`Actions for ${agent.name}`}
+            aria-haspopup="menu" aria-expanded={menu?.agent.id === agent.id}
+            onClick={event => openMenu(event, agent)}>
+            <Ellipsis size={17} />
+          </button>
+        )}
       </li>
     )
   }
@@ -509,9 +556,18 @@ export function AgentsSidebar({
       id="agents-sidebar"
       className="sidebar app-sidebar is-open"
       aria-label="Agents"
+      inert={inactive}
     >
+      {mobile && <div className="roster-head">
+        <button className="float-control" aria-label="Settings" onClick={onOpenSettings}><Settings size={21}/></button>
+        <strong className="roster-title">Agents</strong>
+        <button className="float-control" aria-label="Create agent" onClick={onCreateAgent}><Plus size={30} strokeWidth={1.6}/></button>
+      </div>}
       <div className="sidebar-head" aria-hidden="true" />
       <div className="agents-head">
+        {mobile && <button className="float-control" aria-label={dark ? 'Light theme' : 'Dark theme'} onClick={onTheme}>
+          {dark ? <Sun size={21}/> : <Moon size={21}/>}
+        </button>}
         <div className="field-wrap agent-search">
           <Search size={15} strokeWidth={1.5} />
           <input
@@ -524,9 +580,29 @@ export function AgentsSidebar({
         </div>
       </div>
 
-      <div className="sidebar-body">
+      <div className="sidebar-body" ref={bodyRef}>
+        {featured && (
+          <div className="featured-agent" key={featured.id}>
+            <button type="button" className="featured-open" onClick={() => onSelectAgent(featured.id)}
+              onContextMenu={event => openMenu(event, featured)}>
+              <span className="featured-glow" style={{ color: featured.mascot.color }}><AgentAvatar agent={featured} activity={activity[featured.id]} size={96}/></span>
+              <strong><span>{featured.name}</span><ModelMark model={featured.currentModel}/></strong>
+              {unreadAgents[featured.id] && <span className="featured-unread" aria-label="Unread message"/>}
+            </button>
+            <button type="button" className="featured-star" aria-label={`Actions for ${featured.name}`}
+              aria-haspopup="menu" aria-expanded={menu?.agent.id === featured.id}
+              onClick={event => openMenu(event, featured)}>
+              <Star size={13} fill="currentColor"/>
+            </button>
+          </div>
+        )}
+        {mobile && !q && (offline || !agents.length) && (
+          <button type="button" className="roster-connect" onClick={offline ? onOpenSettings : onCreateAgent}>
+            {offline ? 'Connect to Hermes' : 'Create agent'}
+          </button>
+        )}
         <ul className="agent-list" ref={listRef}>
-          {visible.map((agent, index) => renderAgent(agent, index, true))}
+          {visible.map((agent, index) => agent !== featured && renderAgent(agent, index, !mobile))}
         </ul>
 
         {hidden.length > 0 ? (
@@ -560,7 +636,7 @@ export function AgentsSidebar({
           </div>
         ) : null}
 
-        {visible.length === 0 && hidden.length === 0 ? (
+        {q && visible.length === 0 && hidden.length === 0 ? (
           <p className="t-caption side-empty">
             Nothing matches “{query.trim()}”.
           </p>
@@ -608,7 +684,7 @@ export function AgentsSidebar({
             role="menuitem"
             onClick={() => {
               setMenu(null)
-              onTogglePinned(menu.agent)
+              togglePin(menu.agent)
             }}
           >
             {menu.agent.pinned ? <PinOff size={15} /> : <Pin size={15} />}

@@ -38,20 +38,29 @@ interface AppearanceSectionProps {
 export function AppearanceSection({
   pref, resolved, onPrefChange, appearance, onAppearanceChange, wallpapers,
 }: AppearanceSectionProps) {
+  const desktop = '__TAURI_INTERNALS__' in window
   const [panel, setPanel] = useState<(typeof APPEARANCE_PANELS)[number]['value']>('general')
 
   return (
     <div className="appearance">
-      <div className="appearance-nav">
+      {desktop && <div className="appearance-nav">
         <Segmented label="Appearance sections" full options={APPEARANCE_PANELS} value={panel} onChange={setPanel} />
-      </div>
+      </div>}
 
       {panel === 'general' ? (
         <>
           <section className="settings-card">
             <h3 className="t-h3">Display mode</h3>
-            <Segmented label="Display mode" full options={DISPLAY_MODES} value={pref} onChange={onPrefChange} />
+            <Segmented label="Display mode" full options={desktop ? DISPLAY_MODES : DISPLAY_MODES.slice(1)} value={pref} onChange={onPrefChange} />
           </section>
+          {!desktop && <section className="settings-card">
+            <h3 className="t-h3">Message font</h3>
+            <Segmented label="Message font" full options={[{value:'standard',label:'Standard'},{value:'serif',label:'Serif'}] as const}
+              value={appearance.messageFont ?? 'standard'} onChange={messageFont=>onAppearanceChange({messageFont})}/>
+            <h3 className="t-h3">Provider icons</h3>
+            <Segmented label="Provider icons" full options={[{value:'on',label:'Show'},{value:'off',label:'Hide'}] as const}
+              value={appearance.providerIcons === false ? 'off' : 'on'} onChange={value=>onAppearanceChange({providerIcons:value==='on'})}/>
+          </section>}
           <section className="settings-card">
             <div className="settings-card-head">
               <h3 className="t-h3">App icon</h3>

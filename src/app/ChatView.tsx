@@ -2,7 +2,7 @@ import { VaultCard } from './VaultCard'
 import type { VaultPrompt } from '../lib/serverVault'
 import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { PanelRight, CircleAlert, X } from 'lucide-react'
+import { ChevronLeft, Ellipsis, PanelRight, CircleAlert, X } from 'lucide-react'
 import { IconButton } from '../ui/IconButton'
 import {
   AssistantMessage,
@@ -36,7 +36,7 @@ import type { MessageSegment } from './chatGroups'
 import { CustomThemeContext } from '../lib/customThemes'
 import { formatClock, formatSessionTime } from '../lib/hermes'
 import { displayModelName } from '../lib/models'
-import { MessageMenu, useMessageMenu } from './MessageMenu'
+import { MessageMenu, useMessageMenu, quoteFromMessage } from './MessageMenu'
 import type { Agent, ChatAttachment, ChatMessage, ChatModel, MessageQuote, MessageReaction, ModelGroup } from './data'
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'))
@@ -62,7 +62,10 @@ interface ChatViewProps {
   agent?: Agent
   agentActivity?: AgentActivity
   agentChat?: boolean
+  onBack?: () => void
+  unreadCount?: number
   detailsOpen?: boolean
+  onConnect?: () => void
   messages: ChatMessage[]
   draft: string
   onDraftChange: (value: string) => void
@@ -96,7 +99,9 @@ export function ChatView({
   agent,
   agentActivity,
   agentChat = false,
+  onBack, unreadCount,
   detailsOpen,
+  onConnect,
   messages,
   draft,
   onDraftChange,
@@ -132,6 +137,17 @@ export function ChatView({
   const [attachments, setAttachments] = useState<File[]>([])
   const [replyTo, setReplyTo] = useState<MessageQuote>()
   const messageMenu = useMessageMenu()
+  function reply(quote:MessageQuote){
+    setReplyTo(quote)
+    scrollRef.current?.parentElement?.querySelector('textarea')?.focus({preventScroll:true})
+  }
+  function gestures(message:ChatMessage){
+    if(!onBack) return {}
+    return {
+      onQuickReply:()=>reply(quoteFromMessage(message,assistantName)),
+      onHold:(x:number,y:number)=>messageMenu.openAt(message,x-112,y>200?y-172:y+14),
+    }
+  }
   const customTheme = useContext(CustomThemeContext)
   const bubbleTone = agentChat && agent
     ? (agentBubbleTone(agent.mascot.color) as CSSProperties)
@@ -228,7 +244,7 @@ export function ChatView({
           replyTo={message.replyTo}
           reaction={reaction}
           onReactionClick={removeReaction}
-          onContextMenu={(event) => messageMenu.open(event, message)}
+          {...gestures(message)} onContextMenu={(event) => onBack && matchMedia("(pointer:coarse)").matches ? event.preventDefault() : messageMenu.open(event, message)}
         >
           {message.attachments?.length ? (
             <AttachmentChips
@@ -278,7 +294,7 @@ export function ChatView({
         time={message.time}
         reaction={reaction}
         onReactionClick={removeReaction}
-        onContextMenu={(event) => messageMenu.open(event, message)}
+        {...gestures(message)} onContextMenu={(event) => onBack && matchMedia("(pointer:coarse)").matches ? event.preventDefault() : messageMenu.open(event, message)}
         above={captionImages ? gallery : undefined}
         below={gallery && !captionImages ? gallery : undefined}
         footer={files}
@@ -373,6 +389,9 @@ export function ChatView({
     <>
       {agentChat && agent && onOpenAgent ? (
         <header className="conversation-head" data-tauri-drag-region>
+          {onBack && <button className="float-control roster-back" aria-label="Show agents" onClick={onBack}>
+            <ChevronLeft size={25}/>{!!unreadCount && <span>{unreadCount}</span>}
+          </button>}
           <button type="button" className="chat-head-agent" aria-expanded={detailsOpen} onClick={onOpenAgent}>
             <AgentAvatar agent={agent} size={26} />
             <span className="chat-pill-name">{title}</span>
@@ -384,7 +403,7 @@ export function ChatView({
             active={detailsOpen}
             onClick={onOpenAgent}
           >
-            <PanelRight size={17} strokeWidth={1.6} />
+            {onBack ? <Ellipsis size={23}/> : <PanelRight size={17} strokeWidth={1.6} />}
           </IconButton>
         </header>
       ) : (
@@ -422,6 +441,7 @@ export function ChatView({
                   </span>
                   <h2>{title}</h2>
                   {agent?.role && <p>{agent.role}</p>}
+                  {onConnect && <button className="chats-retry" type="button" onClick={onConnect}>Connect to Hermes</button>}
                 </div>
               ) : null}
 
@@ -468,6 +488,7 @@ export function ChatView({
               : 'Complete or cancel the request above to send a message.'}
           </small>}
           <ChatComposer
+            mobile={Boolean(onBack)}
             recipient={title}
             previous={customTheme === 'command-98' ? previousRequest(messages) : undefined}
             value={draft}
@@ -518,7 +539,7 @@ export function ChatView({
         assistantName={assistantName}
         reaction={messageMenu.state ? reactions?.[messageMenu.state.message.id] : undefined}
         onReact={(message, emoji) => onReactMessage?.(message.id, emoji)}
-        onReply={setReplyTo}
+        onReply={reply}
         onClose={messageMenu.close}
       />
     </>

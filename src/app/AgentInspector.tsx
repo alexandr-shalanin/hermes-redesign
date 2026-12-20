@@ -85,6 +85,7 @@ export function AgentInspector({
 
   function showRequest(id: string) {
     const target = document.getElementById(`chat-prompt-${id}`)
+    if (target?.closest('[data-mobile="true"]')) onClose()
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     target?.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'instant' : 'smooth' })
     target?.animate([{ outline: '2px solid var(--text-3)' }, { outline: '2px solid transparent' }], 1200)

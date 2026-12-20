@@ -47,6 +47,7 @@ export interface HermesEnvVar {
 }
 
 export interface HermesProfile {
+  mobileDisplay?: Pick<import('../app/data').Agent, 'role' | 'mascot' | 'avatar' | 'workMode' | 'hidden'>
   name: string
   path: string
   is_default: boolean

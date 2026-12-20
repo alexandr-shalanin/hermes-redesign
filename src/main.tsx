@@ -14,12 +14,15 @@ import '@fontsource/pt-serif/700.css'
 import '@fontsource/andika/400.css'
 import '@fontsource/andika/700.css'
 import './styles/index.css'
+import './styles/mobile.css'
+import { trackViewport } from './lib/viewport'
 import App from './App'
 import { setTransportFetch } from './lib/transport'
 import { setProvisionedOpenCodeEndpoint } from './lib/openCode'
 import type { OpenCodeEndpoint } from './lib/openCode'
 
-if ('__TAURI_INTERNALS__' in window) {
+if (import.meta.env.MODE !== 'web' && '__TAURI_INTERNALS__' in window) {
+  await import('./styles/desktop-themes.css')
   const [{ fetch }, { installDesktopWebSocket }, { invoke }] = await Promise.all([
     import('@tauri-apps/plugin-http'),
     import('./lib/desktopWebSocket'),
@@ -36,6 +39,8 @@ if ('__TAURI_INTERNALS__' in window) {
   if (/Macintosh|Mac OS X/.test(navigator.userAgent)) {
     document.documentElement.classList.add('desktop-macos')
   }
+} else {
+  trackViewport()
 }
 
 createRoot(document.getElementById('root')!).render(

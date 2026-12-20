@@ -15,13 +15,16 @@ export interface Appearance {
   classicTheme: string
   classicThemes: ClassicTheme[]
   customTheme: CustomThemeId | null
+  messageFont?: 'standard' | 'serif'
+  providerIcons?: boolean
   fontSize: number
   uiScale: number
   wallpaperId: string | null
   appIcon: AppIconId
 }
 
-const STORAGE_KEY = 'hermes-appearance'
+const desktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+const STORAGE_KEY = desktop ? 'hermes-appearance' : 'hermes-web-appearance'
 const defaults: Appearance = {
   classicTheme: 'default', classicThemes: [], customTheme: null, fontSize: 100, uiScale: 100, wallpaperId: null, appIcon: DEFAULT_APP_ICON,
 }
@@ -55,6 +58,14 @@ function readPercent(value: unknown, { min, max }: typeof FONT_RANGE) {
 function readAppearance(): Appearance {
   try {
     const stored: Partial<Appearance> | null = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')
+    if (!desktop) return {
+      ...defaults,
+      messageFont: stored?.messageFont === 'serif' ? 'serif' : 'standard',
+      providerIcons: stored?.providerIcons !== false,
+      fontSize: readPercent(stored?.fontSize, FONT_RANGE),
+      uiScale: readPercent(stored?.uiScale, SCALE_RANGE),
+      appIcon: normalizeAppIcon(stored?.appIcon),
+    }
     const classicThemes = readClassicThemes(stored?.classicThemes)
     const selected = stored?.classicTheme ?? defaults.classicTheme
     return {
@@ -80,7 +91,7 @@ export function useAppearance(resolved: ResolvedTheme) {
   // A shared demo link can preview a theme without replacing saved preferences.
   const [preview] = useState(() => {
     const params = new URLSearchParams(location.search)
-    if (params.get('demo') !== '1') return
+    if (!desktop || params.get('demo') !== '1') return
     return CUSTOM_THEMES.find(theme => theme.id === params.get('theme'))
   })
   const [appearance, setAppearance] = useState(() => {
@@ -91,9 +102,11 @@ export function useAppearance(resolved: ResolvedTheme) {
 
   useLayoutEffect(() => {
     const root = document.documentElement
+    root.dataset.messageFont = appearance.messageFont ?? 'standard'
+    root.dataset.providerIcons = appearance.providerIcons === false ? 'off' : 'on'
     root.style.setProperty('--app-font-scale', String(appearance.fontSize / 100))
     root.style.setProperty('--app-scale', String(appearance.uiScale / 100))
-  }, [appearance.fontSize, appearance.uiScale])
+  }, [appearance.fontSize, appearance.uiScale, appearance.messageFont, appearance.providerIcons])
 
   useLayoutEffect(() => {
     applyDocumentAppIcon(appearance.appIcon)

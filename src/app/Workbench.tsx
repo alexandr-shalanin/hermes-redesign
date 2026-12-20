@@ -1,10 +1,13 @@
+import { storedReply } from './storedReply'
+import { AgentGridWave } from './AgentGridWave'
 import { cleanThread, mergeTurn, precedingHistory } from './mergeTurn'
 import { useMessageSync } from './useMessageSync'
 import { RemoteFile } from './RemoteFile'
 import { useAgentSync, sharedAgent } from './useAgentSync'
+import { isWebAgent, profileIdentity } from './profileIdentity'
 import { parseVaultRequest, secureVaultEndpoint } from '../lib/serverVault'
 import type { VaultPrompt } from '../lib/serverVault'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Plus } from 'lucide-react'
 import { useTheme } from '../lib/useTheme'
@@ -93,6 +96,7 @@ const CONNECTION_KEY = 'hermes-connection'
 const LEGACY_SERVER_KEY = 'hermes-server'
 const SESSION_PROFILES_KEY = 'hermes-session-profiles'
 const MESSAGE_REACTIONS_KEY = 'hermes-message-reactions'
+const WEB_PIN_KEY = 'hermes-web-pinned-agent'
 const AGENT_OVERRIDES_KEY = 'hermes-agent-overrides'
 const LOCAL_AGENTS_KEY = 'hermes-local-agents'
 const AGENT_SESSION_OWNERS_KEY = 'hermes-agent-session-owners'
@@ -103,12 +107,19 @@ const CHAT_DRAFTS_KEY = 'hermes-chat-drafts'
 const UNREAD_AGENTS_KEY = 'hermes-unread-agents'
 const CALL_SUMMARIES_KEY = 'hermes-call-summaries'
 const DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
-const DEFAULT_SERVER = 'http://127.0.0.1:9119'
+const DEFAULT_SERVER = DESKTOP || typeof window === 'undefined' ? 'http://127.0.0.1:9119' :
+  window.location.origin === 'https://turbo-gust-1a7z3yk.vercel.app'
+    ? 'https://virtual-petal-sztkhm.mycloudvps.de/mobile'
+    : window.location.origin + '/hermes'
+// A QR link can only fill in the key for the bridge serving this page.
+// Confirming the connection still requires an explicit tap.
+const pairingKey = !DESKTOP && typeof window !== 'undefined' && window.location.hash.match(/^#pair=([a-zA-Z0-9_-]{24})$/)?.[1]
+if (pairingKey) window.history.replaceState(null, '', location.pathname + location.search)
 const PROXY_TARGET = typeof __HERMES_PROXY_TARGET__ === 'string' ? __HERMES_PROXY_TARGET__ : ''
 const PROXY_URL = !DESKTOP && PROXY_TARGET ? `${window.location.origin}/hermes` : ''
 const ENV_TOKEN = !DESKTOP && typeof __HERMES_DEFAULT_TOKEN__ === 'string' ? __HERMES_DEFAULT_TOKEN__ : ''
 /** The packaged desktop app only ever shows data from a real gateway. */
-const USE_DEMO = !DESKTOP
+const USE_DEMO = !DESKTOP && !pairingKey && opensDemo()
 /** Keep in sync with --agent-panel-motion in app.css (plus a small buffer). */
 const INSPECTOR_CLOSE_MS = 280
 /** Per-turn model note for voice calls: answer fast and briefly, without tool/memory detours. */
@@ -326,13 +337,25 @@ function applyAgentOrder<T extends { id: string }>(items: T[]): T[] {
   )
 }
 
-/** Base roster plus agents the user created locally. */
+function readWebPin(): string {
+  try {
+    const saved = localStorage.getItem(WEB_PIN_KEY)
+    if (saved !== null) return saved
+    // Older builds stored one flag per agent and allowed multiple pins.
+    return Object.entries(readAgentOverrides()).find(([id, agent]) =>
+      isWebAgent(id) && agent.pinned && !agent.hidden)?.[0] ?? ''
+  } catch {
+    return ''
+  }
+}
+
 function storedAgents() {
   // Older versions automatically gave every new agent the same placeholder role.
   const local = readLocalAgents().map(agent =>
     typeof agent.role !== 'string' || agent.role === 'Custom agent' ? { ...agent, role: '' } : agent,
   )
-  return applyAgentOrder(applyAgentOverrides([...AGENTS, ...local], readAgentOverrides()))
+  const roster = DESKTOP ? [...AGENTS, ...local] : local.filter(agent => isWebAgent(agent.id))
+  return applyAgentOrder(applyAgentOverrides(roster, readAgentOverrides()))
 }
 
 interface Relay {
@@ -363,6 +386,8 @@ interface ChatTurn extends ChatRun {
   segments: MessageSegment[]
   runtime?: string
   executionGeneration?: number
+  recovering?: boolean
+  submittedText?: string
   dispatched: boolean
   timer?: number
   reaction?: ReactionHint
@@ -551,7 +576,7 @@ function withCallSummaries(threadKey: string, messages: ChatMessage[]): ChatMess
 }
 
 function opensDemo() {
-  return new URLSearchParams(window.location.search).get('demo') === '1'
+  return typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === '1'
 }
 
 function readStoredConnection(): HermesEndpoint | null {
@@ -636,12 +661,6 @@ function initialAgentActivity(): Record<string, AgentActivity> {
 
 function profileForAgent(agent: Agent): string {
   return agent.profile || agent.id
-}
-
-function agentDisplayName(name: string, displayName?: string | null): string {
-  const explicit = displayName?.trim()
-  if (explicit) return explicit
-  return name ? name.charAt(0).toUpperCase() + name.slice(1) : name
 }
 
 function mascotForProfile(name: string) {
@@ -777,7 +796,7 @@ export function Workbench() {
   const commandMode = appearance.customTheme === 'command-98'
   const wallpaper = commandMode ? undefined : wallpapers.items.find((item) => item.id === appearance.wallpaperId)
   const [bootReady, setBootReady] = useState(
-    () => opensDemo() || (!DESKTOP && !PROXY_URL && !readStoredConnection()),
+    () => Boolean(pairingKey) || USE_DEMO || (!DESKTOP && !PROXY_URL && !readStoredConnection()),
   )
   const bootFinished = useRef(bootReady)
   const bootDeadline = useRef(0)
@@ -785,7 +804,7 @@ export function Workbench() {
   const [bootPhase, setBootPhase] = useState('Connecting to Hermes')
   const [bootDetail, setBootDetail] = useState('Preparing your workspace')
   const [bootProgress, setBootProgress] = useState({ done: 0, total: 0 })
-  const [tab, setTab] = useState<AppTab>(() => DESKTOP && !readStoredConnection() ? 'settings' : 'agents')
+  const [tab, setTab] = useState<AppTab>(() => pairingKey || (DESKTOP && !readStoredConnection()) ? 'settings' : 'agents')
   const [settingsAgentProfile, setSettingsAgentProfile] = useState<string>()
 
   const [sessionProfiles, setSessionProfiles] = useState<Record<string, string>>(
@@ -794,14 +813,26 @@ export function Workbench() {
   const sessionProfilesRef = useRef(sessionProfiles)
   sessionProfilesRef.current = sessionProfiles
   const [agents, setAgents] = useState<Agent[]>(() =>
-    USE_DEMO && opensDemo() ? [...storedAgents(), ...demoAgents] : storedAgents())
+    USE_DEMO ? [...storedAgents(), ...demoAgents] : storedAgents())
   const [selectedAgentId, setSelectedAgentId] = useState(
-    () => USE_DEMO && opensDemo() ? 'hermes' : storedAgents()[0]?.id ?? AGENTS[0].id,
+    agents.find(agent => !agent.hidden)?.id ?? '',
   )
   const [creatingAgent, setCreatingAgent] = useState(false)
   const [inspectorAgentId, setInspectorAgentId] = useState<string | null>(() =>
     window.innerWidth / (appearance.uiScale / 100) >= 1120 ? selectedAgentId : null)
   const sidebar = useSidebarWidth(tab === 'agents' && Boolean(inspectorAgentId), appearance.uiScale / 100)
+  const mobile = !DESKTOP && (sidebar.layoutWidth <= 900 || window.innerWidth <= 900)
+  const [webPin, setWebPin] = useState(readWebPin)
+  function saveWebPin(id: string) {
+    setWebPin(id)
+    sync({pin:id})
+    try { localStorage.setItem(WEB_PIN_KEY, id) } catch { /* session only */ }
+  }
+
+  const [drawer, setDrawer] = useState(true)
+  const expanded = mobile && (drawer || agents.length === 0) && tab === 'agents'
+  const compact = !mobile && sidebar.compact
+
   const [inspectorClosing, setInspectorClosing] = useState(false)
   const [deleteAgentTarget, setDeleteAgentTarget] = useState<Agent | null>(null)
   const [deletingAgent, setDeletingAgent] = useState(false)
@@ -818,7 +849,7 @@ export function Workbench() {
   const [filePreview, setFilePreview] = useState<ChatAttachment>()
   const [openArtifact, setOpenArtifact] = useState<HtmlArtifact | null>(null)
   const [threads, setThreads] = useState<Record<string, ChatMessage[]>>(
-    () => USE_DEMO && opensDemo() ? demoConversations(new URLSearchParams(location.search).has('messages')) : {},
+    () => USE_DEMO ? demoConversations(new URLSearchParams(location.search).has('messages')) : {},
   )
 
   const [live, setLive] = useState(false)
@@ -838,10 +869,10 @@ export function Workbench() {
   const [historyError, setHistoryError] = useState<{ id: string; message: string } | null>(null)
 
   const [serverUrl, setServerUrl] = useState(
-    () => readStoredConnection()?.url ?? (PROXY_URL || DEFAULT_SERVER),
+    () => pairingKey ? DEFAULT_SERVER : readStoredConnection()?.url ?? (PROXY_URL || DEFAULT_SERVER),
   )
   const [token, setToken] = useState(
-    () => readStoredConnection()?.token ?? (PROXY_URL ? ENV_TOKEN : ''),
+    () => pairingKey || (readStoredConnection()?.token ?? (PROXY_URL ? ENV_TOKEN : '')),
   )
   const [connection, setConnection] = useState<ConnectionState>({
     kind: 'idle',
@@ -905,6 +936,7 @@ export function Workbench() {
   }, [unreadAgents])
 
   useEffect(() => {
+    if (!DESKTOP) return
     const selector = 'input, textarea, [contenteditable="true"]'
 
     function applyOne(element: Element) {
@@ -969,7 +1001,7 @@ export function Workbench() {
   }, [selectedAgentId, agentSessionIds])
 
   useEffect(() => {
-    if (tab !== 'agents') return
+    if (tab !== 'agents' || expanded) return
     const clearActiveAgentUnread = () => {
       if (document.hidden) return
       const id = selectedAgentId
@@ -988,17 +1020,18 @@ export function Workbench() {
       window.removeEventListener('focus', clearActiveAgentUnread)
       document.removeEventListener('visibilitychange', clearActiveAgentUnread)
     }
-  }, [tab, selectedAgentId])
+  }, [tab, selectedAgentId, expanded])
 
   useEffect(() => {
     if (agents.length && !agents.some((agent) => agent.id === selectedAgentId)) {
-      setSelectedAgentId(agents[0].id)
+      setSelectedAgentId((agents.find(agent => !agent.hidden) ?? agents[0]).id)
     }
   }, [agents, selectedAgentId])
 
-  const activeAgent =
-    agents.find((agent) => agent.id === selectedAgentId) ?? agents[0]
-  activeViewRef.current = { tab, agentId: activeAgent?.id ?? null }
+  // The empty state never renders a conversation or starts a session.
+  const selected = agents.find(agent => agent.id === selectedAgentId) ?? agents.find(agent => !agent.hidden) ?? agents[0]
+  const activeAgent = selected ?? AGENTS[0]
+  activeViewRef.current = { tab, agentId: expanded ? null : selected?.id ?? null }
   callOpenRef.current = callOpen
   const inspectedAgent =
     (inspectorAgentId &&
@@ -1064,6 +1097,7 @@ export function Workbench() {
 
   const agentRoster = agents.map((agent) => ({
     ...agent,
+    pinned: DESKTOP ? agent.pinned : agent.id === webPin,
     currentModel: currentModel(agent),
   }))
 
@@ -1469,12 +1503,14 @@ export function Workbench() {
       chatId,
       threadKey,
       replyId: `${userId}-reply`,
+      submittedText: inflight?.user,
       ...(threadKey.startsWith('agent:')
         ? { agentId: threadKey.slice('agent:'.length) }
         : {}),
       ...(profile ? { profile, sessionProfile: profile } : {}),
       userMessage: {
         id: userId,
+        timestamp: startedSeconds,
         role: 'user',
         blocks: typeof inflight?.user === 'string' && inflight.user
           ? [{ kind: 'text', text: inflight.user }]
@@ -1735,6 +1771,69 @@ export function Workbench() {
     }
   }
 
+  // Reattach to the original session only. A lost acknowledgement does not
+  // tell us whether the server accepted the prompt, so never resubmit it.
+  function recoverTurn(turn: ChatTurn) {
+    const gateway = gatewayRef.current
+    if (!gateway || !endpoint || !turnIsCurrent(turn) || turn.recovering) return
+    turn.recovering = true
+    const profile = turn.sessionProfile || turn.profile || agentProfileForSession(turn.chatId)
+    const agentId = agentIdForTurn(turn)
+    if (agentId) updateAgentStatus(agentId, 'connecting', false)
+    const current = () => gatewayRef.current === gateway && turnIsCurrent(turn)
+    let misses = 0
+
+    const resume = async () => {
+      if (!current()) return
+      if (!navigator.onLine || document.hidden) {
+        turn.timer = window.setTimeout(resume, 2000)
+        return
+      }
+      try {
+        const snapshot = await gateway.resumeSession<ResumeSnapshot>(turn.chatId, profile)
+        if (!current()) return
+        runtimeRef.current.set(turn.chatId, snapshot.session_id)
+        const sameGeneration = turn.executionGeneration == null || snapshot.execution_generation == null ||
+          snapshot.execution_generation === turn.executionGeneration
+        if (snapshot.running && sameGeneration) {
+          turn.runtime = snapshot.session_id
+          turn.executionGeneration = snapshot.execution_generation ?? turn.executionGeneration
+          const partial = snapshot.inflight?.assistant
+          if (partial && partial.startsWith(turn.text)) appendTurnText(turn, partial.slice(turn.text.length))
+          turn.recovering = false
+          restoreApprovalsFromResume(snapshot, turn.chatId, turn.threadKey)
+          if (agentId) updateAgentStatus(agentId, snapshot.pending_approval ? 'approval' : 'thinking')
+          publishTurn(turn)
+          return
+        }
+
+        // Completion may have been emitted while Safari was suspended.
+        const history = await fetchHistory(endpoint, turn.chatId, profile)
+        if (!current()) return
+        const replies = storedReply(history.messages, turn.submittedText ?? '', turn.userMessage.timestamp ?? 0)
+        if (replies.length) {
+          turn.text = replies.join('\n\n')
+          turn.segments = replies.map(text => ({kind:'text', text}))
+          turn.canDelegate = false
+          finishTurn(turn, 'Completed')
+          void refreshRoster()
+          return
+        }
+        // Give the database time to commit the final response.
+        misses++
+      } catch {
+        if (!current()) return
+        if (navigator.onLine && !document.hidden) misses++
+      }
+      if (misses >= 12) {
+        finishTurn(turn, 'Failed', {error:'Could not confirm the response. Check the conversation before sending again.'})
+        return
+      }
+      turn.timer = window.setTimeout(resume, Math.min(5000, 1000 + misses * 500))
+    }
+    turn.timer = window.setTimeout(resume, 500)
+  }
+
   function handleGatewayEvent(raw: unknown) {
     const { type, payload = {}, session_id: sessionId, execution_generation } = raw as {
       execution_generation?: number
@@ -1788,22 +1887,12 @@ export function Workbench() {
       setLiveSessions({})
       runtimeRef.current.clear()
       reasoningRef.current.clear()
-      const activeTurns = [...turnsRef.current.values()]
-      if (live && activeTurns.length) {
-        for (const active of activeTurns) {
-          finishTurn(active, 'Failed', {
-            error: 'The gateway disconnected before the response finished.',
-            restoreDraft: !active.dispatched,
-          })
+      if (live) {
+        for (const active of turnsRef.current.values()) {
+          if (active.dispatched) recoverTurn(active)
+          else finishTurn(active, 'Failed', { error: 'Connection lost before sending.', restoreDraft: true })
         }
-      } else {
-        updateAgentStatus(activeAgent.id, 'error')
-          }
-      setConnection((current) =>
-        current.kind === 'checking'
-          ? current
-          : { kind: 'error', message: 'The gateway socket closed.' },
-      )
+      }
       return
     }
 
@@ -1930,7 +2019,7 @@ export function Workbench() {
     if (!endpoint) throw new Error('No server is connected.')
     if (!gatewayRef.current) {
       const gateway = new HermesGateway(endpoint)
-      gateway.onEvent((params) => eventHandlerRef.current(params))
+      gateway.onEvent((params) => { if (gatewayRef.current === gateway) eventHandlerRef.current(params) })
       gateway.onServerRequest((request) => {
         if (gatewayRef.current === gateway) serverRequestHandlerRef.current(request)
       })
@@ -1947,13 +2036,11 @@ export function Workbench() {
     ))))
     const localIds = new Set(readLocalAgents().map((agent) => agent.id))
     const serverAgents = profiles
-      .filter((profile) => !NON_AGENT_PROFILES.has(profile.name) && profile.name !== AGENT_PROFILE_NAME)
+      .filter((profile) => (DESKTOP || isWebAgent(profile.name)) && !NON_AGENT_PROFILES.has(profile.name) && profile.name !== AGENT_PROFILE_NAME)
       .filter((profile) => !localIds.has(profile.name))
       .map((profile) => ({
         id: profile.name,
-        name: agentDisplayName(profile.name, profile.display_name),
-        role: '',
-        tagline: profile.description?.trim() || `Hermes profile · ${profile.name}`,
+        ...profileIdentity(profile),
         greeting:
           profile.description?.trim() ||
           `Hermes profile ${profile.name} on the server.`,
@@ -1961,7 +2048,14 @@ export function Workbench() {
         server: true,
         local: false,
         initialStatus: 'idle' as AgentStatus,
-        mascot: mascotForProfile(profile.name),
+        mascot: profile.mobileDisplay?.mascot ?? mascotForProfile(profile.name),
+        ...(profile.mobileDisplay && {
+          role: profile.mobileDisplay.role,
+          tagline: profile.mobileDisplay.role,
+          avatar: profile.mobileDisplay.avatar,
+          workMode: profile.mobileDisplay.workMode,
+          hidden: profile.mobileDisplay.hidden,
+        }),
       }))
 
     setAgents((current) => {
@@ -1973,16 +2067,13 @@ export function Workbench() {
               ...agent,
               hidden: existing.hidden,
               pinned: existing.pinned,
-              role: existing.role,
-              avatar: existing.avatar,
-              mascot: existing.mascot,
             }
           : agent
       })
       const builtin = current.filter((agent) => agent.id === 'hermes')
       const local = current.filter((agent) => agent.local)
       const result = [
-        ...(builtin.length ? builtin : AGENTS),
+        ...(DESKTOP ? (builtin.length ? builtin : AGENTS) : []),
         ...mergedServer,
         ...local,
       ]
@@ -2012,7 +2103,7 @@ export function Workbench() {
     applyServerProfiles(profiles)
     const agentProfiles = new Set([
       AGENT_PROFILE_NAME,
-      ...profiles.filter((profile) => !NON_AGENT_PROFILES.has(profile.name)).map((profile) => profile.name),
+      ...profiles.filter((profile) => (DESKTOP || isWebAgent(profile.name)) && !NON_AGENT_PROFILES.has(profile.name)).map((profile) => profile.name),
     ])
     const nextAgentSessions = sessionList.filter((session) =>
       isUserSessionSource(session) && isAgentSession(session, agentProfiles))
@@ -2036,6 +2127,7 @@ export function Workbench() {
         profile === AGENT_PROFILE_NAME ? sessionOwners[session.id] : undefined
       const sessionTime = session.last_active ?? session.started_at ?? 0
       const agentId = ownedBy || agentIdForProfile(profile)
+      if (!DESKTOP && !isWebAgent(agentId)) continue
       const existing = nextAgentMeta[latestAgentSessions[agentId]]
       const existingIsLegacy = (existing?.profile_name || existing?.profile) === AGENT_PROFILE_NAME && agentId !== 'hermes'
       if (!latestAgentSessions[agentId] || (existingIsLegacy && !ownedBy) ||
@@ -2067,7 +2159,7 @@ export function Workbench() {
     const names = new Set([
       AGENT_PROFILE_NAME,
       ...profiles
-        .filter((profile) => !NON_AGENT_PROFILES.has(profile.name))
+        .filter((profile) => (DESKTOP || isWebAgent(profile.name)) && !NON_AGENT_PROFILES.has(profile.name))
         .map((profile) => profile.name),
     ])
     const lists = await Promise.all(
@@ -2123,6 +2215,8 @@ export function Workbench() {
       for (const id of new Set([...Object.keys(overrides), ...agents.map(agent => agent.id)])) {
         if (sharedAgent(id)) overrides[id] = { ...overrides[id], pinned: state.pin === id }
       }
+      setWebPin(state.pin)
+      try { localStorage.setItem(WEB_PIN_KEY, state.pin) } catch { /* session only */ }
     }
     writeAgentOverrides(overrides)
     if (state.order.length) writeAgentOrder([...readAgentOrder().filter(id => !sharedAgent(id)), ...state.order])
@@ -2139,7 +2233,6 @@ export function Workbench() {
     const requestId = ++rosterRequest.current
     try {
       const profileList = await fetchProfiles(source)
-        .catch(() => ({ profiles: [] as HermesProfile[] }))
       const agentSessions = await fetchAgentSessions(source, profileList.profiles)
       if (gatewayRef.current === gateway && rosterRequest.current === requestId) {
         applyRoster(agentSessions, profileList.profiles, source)
@@ -2239,7 +2332,7 @@ export function Workbench() {
 
       gatewayRef.current?.close()
       const gateway = new HermesGateway(next)
-      gateway.onEvent((params) => eventHandlerRef.current(params))
+      gateway.onEvent((params) => { if (gatewayRef.current === gateway) eventHandlerRef.current(params) })
       gateway.onServerRequest((request) => {
         if (gatewayRef.current === gateway) serverRequestHandlerRef.current(request)
       })
@@ -2259,7 +2352,7 @@ export function Workbench() {
       setHistoryLoading({})
       setChatModelPicks({})
       setAgents(storedAgents())
-      if (USE_DEMO && opensDemo()) {
+      if (!DESKTOP) {
         setThreads({})
         setOpenArtifact(null)
         setInspectorAgentId(null)
@@ -2292,7 +2385,7 @@ export function Workbench() {
       }
 
       // Keep the agent-only profile in place without delaying the first paint.
-      void ensureAgentProfile(next)
+      if (DESKTOP) void ensureAgentProfile(next)
         .then(() => refreshRoster(next))
         .catch(() => undefined)
 
@@ -2350,7 +2443,7 @@ export function Workbench() {
 
   useEffect(() => {
     if (bootFinished.current || bootedRef.current) return
-    if (opensDemo()) {
+    if (USE_DEMO) {
       finishBoot()
       return
     }
@@ -2362,7 +2455,7 @@ export function Workbench() {
     const onPhase = (phase: string) => setBootPhase(phase)
     const onProgress = (done: number, total: number) => {
       setBootProgress({ done, total })
-      if (total > 0) setBootDetail(`${done} of ${total} chats`)
+      if (total > 0) setBootDetail(`${done} of ${total} agents`)
     }
     const complete = (connected: boolean) => {
       if (connected) {
@@ -2532,12 +2625,19 @@ export function Workbench() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, endpoint])
 
+  function openSettings() {
+    setSettingsAgentProfile(undefined)
+    changeTab('settings')
+  }
+
   function changeTab(next: AppTab) {
+    setDrawer(next === 'agents')
     setTab(next)
     if (next === 'agents' && live) void refreshRoster()
   }
 
   function openInspector(id: string) {
+    setDrawer(false)
     if (inspectorTimer.current) {
       window.clearTimeout(inspectorTimer.current)
       inspectorTimer.current = 0
@@ -2563,6 +2663,7 @@ export function Workbench() {
   }
 
   function selectAgent(id: string) {
+    setDrawer(false)
     setUnreadAgents((current) => {
       if (!current[id]) return current
       const next = { ...current }
@@ -2571,7 +2672,8 @@ export function Workbench() {
     })
     setSelectedAgentId(id)
     setTab('agents')
-    if (inspectorAgentId) openInspector(id)
+    if (mobile) setInspectorAgentId(null)
+    else if (inspectorAgentId) openInspector(id)
   }
 
   function reorderAgents(sourceId: string, beforeId: string | null) {
@@ -2645,6 +2747,7 @@ export function Workbench() {
     }
 
     if (agents.filter((agent) => !agent.hidden).length <= 1) return
+    if (!DESKTOP && webPin === id) saveWebPin('')
 
     setAgents((current) =>
       current.map((agent) =>
@@ -2766,6 +2869,7 @@ export function Workbench() {
       ? remaining
       : remaining.map((item) => ({ ...item, hidden: false }))
 
+    if (!DESKTOP && webPin === id) saveWebPin('')
     setAgents(nextAgents)
     sync({id,remove:true})
     forgetAgentOverride(id)
@@ -2939,7 +3043,7 @@ export function Workbench() {
 
   async function createAgent(input: CreateAgentInput) {
     const id = input.id
-    if (DESKTOP && (!live || !endpoint)) throw new Error('Connect to Hermes before creating an agent.')
+    if (!USE_DEMO && (!live || !endpoint)) throw new Error('Connect to Hermes before creating an agent.')
     if (live && endpoint) {
       const gateway = ensureGateway()
       const created = await provisionDesktopAgent(endpoint, gateway, id, input.name, input.role, input.model, input.workMode)
@@ -3354,6 +3458,7 @@ export function Workbench() {
         ? withHtmlArtifactRule(promptText, productSkill,
           messageInstructions(teamSkill, agents, turn.agentId ?? '', turn.relay?.from))
         : promptText
+      turn.submittedText = promptText
       turn.dispatched = true
       const result = await gateway.request<{ voice_stopped?: boolean; execution_generation?: number }>('prompt.submit', {
         session_id: runtime,
@@ -3370,7 +3475,11 @@ export function Workbench() {
       if (!turnIsCurrent(turn)) return
       const message = describeHermesError(error)
       const unknownDelivery = turn.dispatched && /did not answer|socket closed/i.test(message)
-      if (!unknownDelivery && turn.runtime) {
+      if (unknownDelivery) {
+        recoverTurn(turn)
+        return
+      }
+      if (turn.runtime) {
         await Promise.allSettled(stagedImages.map((path) =>
           gateway.request('image.detach', {
             session_id: turn.runtime,
@@ -3384,7 +3493,7 @@ export function Workbench() {
       const stopped = turn.stage === 'Stopping' && !turn.dispatched
       finishTurn(turn, stopped ? 'Stopped' : 'Failed', {
         error: stopped ? undefined : message,
-        restoreDraft: !unknownDelivery,
+        restoreDraft: true,
       })
     }
   }
@@ -3739,6 +3848,7 @@ export function Workbench() {
 
   function sendAgent(text: string, replyTo?: MessageQuote, files: File[] = []) {
     const key = threadKey
+    if (!live && !USE_DEMO) return
     if (live) {
       if (turnsRef.current.has(key) || startingThreads.current.has(key) || pendingKeys[key]) return
       if (!text && !files.length) return
@@ -3889,6 +3999,12 @@ export function Workbench() {
   }
 
   function saveConnection() {
+    if (!DESKTOP) {
+      void connectLive({ url: serverUrl, token }, { persist: true }).then(ok => {
+        if (ok) changeTab('agents')
+      })
+      return
+    }
     const url = normalizeUrl(serverUrl)
     const persistedToken = isLoopbackUrl(url) ? '' : token
     try {
@@ -3926,6 +4042,7 @@ export function Workbench() {
     setAgentSessionId(null)
     setConnection({ kind: 'idle' })
     setSavedAt(null)
+    if (!DESKTOP) setToken('')
     resetAgentActivity()
     setAgents(storedAgents())
     setInspectorAgentId(null)
@@ -3974,6 +4091,12 @@ export function Workbench() {
       (historyLoading[historyKey] ||
         (!historyLoadedRef.current.has(historyKey) && threads[threadKey] === undefined)),
   )
+  const offline = !DESKTOP && !live && !USE_DEMO
+  const startCreating = () => {
+    if (offline) openSettings()
+    else setCreatingAgent(true)
+  }
+  const backToRoster = useCallback(() => setDrawer(true), [])
   const hasSidebar = tab !== 'settings'
   const sidebarId = 'agents-sidebar'
 
@@ -4002,15 +4125,17 @@ export function Workbench() {
     <div
       className={`app-shell ${tab}-shell`}
       data-sidebar-open={hasSidebar}
-      data-compact={sidebar.compact}
+      data-mobile={mobile}
+      data-roster={expanded}
+      data-compact={compact}
       data-snapping={sidebar.snapping}
       style={{ '--chats-sidebar-preferred-width': `${sidebar.width}px` } as CSSProperties}
     >
       <div className="app-titlebar" data-tauri-drag-region />
-      {hasSidebar && (
+      {hasSidebar && !mobile && (
         <div className="app-left-toolbar" data-tauri-drag-region>
-          {!sidebar.compact && (
-            <IconButton small label="Create agent" title="Create agent" onClick={() => setCreatingAgent(true)}>
+          {!compact && (
+            <IconButton small label="Create agent" title="Create agent" onClick={startCreating}>
               <Plus size={19} strokeWidth={1.7} />
             </IconButton>
           )}
@@ -4019,8 +4144,13 @@ export function Workbench() {
 
       {hasSidebar ? (
         <AgentsSidebar
-          compact={sidebar.compact}
-          onCreateAgent={() => setCreatingAgent(true)}
+          mobile={mobile}
+          inactive={mobile && !expanded}
+          offline={offline}
+          dark={resolved === 'dark'}
+          onTheme={() => setPref(resolved === 'dark' ? 'light' : 'dark')}
+          compact={compact}
+          onCreateAgent={startCreating}
           agents={agentRoster}
           activity={agentActivityView}
           previews={agentPreviews}
@@ -4029,7 +4159,11 @@ export function Workbench() {
           onSelectAgent={selectAgent}
           onReorderAgent={reorderAgents}
           onEditAgent={editAgentFromSidebar}
-          onTogglePinned={agent => updateAgent(agent.id, { pinned: !agent.pinned })}
+          onTogglePinned={agent => {
+            if (DESKTOP) return updateAgent(agent.id, { pinned: !agent.pinned })
+            if (agent.hidden) toggleAgentHidden(agent.id)
+            saveWebPin(agent.pinned ? '' : agent.id)
+          }}
           onToggleHidden={toggleAgentHidden}
           onRequestDeleteAgent={(agent) => {
             if (deletingAgent) return
@@ -4037,19 +4171,17 @@ export function Workbench() {
             setDeleteAgentTarget(agent)
           }}
           lastActivity={lastActivity}
-          onOpenSettings={() => {
-            setSettingsAgentProfile(undefined)
-            changeTab('settings')
-          }}
+          onOpenSettings={openSettings}
         />
       ) : null}
 
-      {hasSidebar ? (
+      {hasSidebar && !mobile ? (
         <SidebarResizeHandle width={sidebar.width} minWidth={sidebar.minWidth} maxWidth={sidebar.maxWidth} onResize={sidebar.setWidth} controls={sidebarId} />
       ) : null}
 
       <main
         key={tab}
+        inert={expanded}
         className={`app-main${
           inspectedAgent && tab === 'agents' ? ' is-inspecting' : ''
         }`}
@@ -4089,9 +4221,18 @@ export function Workbench() {
             onClearAgentContext={clearAgentContext}
             initialAgentProfile={settingsAgentProfile}
           />
+        ) : !selected ? (
+          <div className="roster-empty">
+            <button type="button" className="roster-connect" onClick={startCreating}>
+              {offline ? 'Connect to Hermes' : 'Create agent'}
+            </button>
+          </div>
         ) : (
           <div className="agent-screen">
             <div className="agent-screen-chat">
+              {mobile && !expanded && (
+                <AgentGridWave key={activeAgent.id} agentId={activeAgent.id} color={activeAgent.mascot.color} />
+              )}
               <AgentTeam.Provider value={{ agents, open: selectAgent, send: (id, message) => deliverMessage(activeAgent, id, message) }}>
               <ChatView
                 key={threadKey}
@@ -4110,13 +4251,16 @@ export function Workbench() {
                 approvals={activeApprovals}
                 onApprovalRespond={respondApproval}
                 loadingHistory={loadingHistory}
-                busyElsewhere={false}
+                busyElsewhere={offline}
+                onConnect={offline ? openSettings : undefined}
                 actionError={chatActionError}
                 onDismissError={() => setChatActionError('')}
                 reactions={messageReactions}
                 onReactMessage={toggleMessageReaction}
                 model={model}
                 modelGroups={modelGroups}
+                onBack={mobile ? backToRoster : undefined}
+                unreadCount={agents.filter(agent => unreadAgents[agent.id]).length}
                 onOpenAgent={() => toggleAgentEditor(activeAgent.id)}
                 onModelChange={(id) => {
                   const group = modelGroups.find((item) => item.models.some((option) => option.id === id))
@@ -4129,7 +4273,7 @@ export function Workbench() {
                 }}
                 onSend={(text, replyTo, files) => sendAgent(text, replyTo, files)}
                 onSteer={(text, replyTo) => steerTurn(threadKey, text, replyTo)}
-                onStartCall={openVoiceCall}
+                onStartCall={offline ? openSettings : openVoiceCall}
                 onOpenAttachment={openAttachment}
                 onOpenArtifact={setOpenArtifact}
                 imageEndpoint={endpoint}

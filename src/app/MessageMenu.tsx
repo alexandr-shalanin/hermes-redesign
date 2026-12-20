@@ -18,7 +18,7 @@ export interface MessageMenuState {
 export function messageText(message: ChatMessage) {
   if (message.fromAgent) return ''
   return message.blocks
-    .map((block) => block.kind === 'text' ? block.text : block.kind === 'code' ? block.code : block.kind === 'products' ? productLinks(block.items) : '')
+    .map((block) => block.kind === 'text' ? block.text : block.kind === 'code' ? block.code : block.kind === 'products' ? productLinks(block.items) : block.kind==='artifact' ? block.artifact.name : '')
     .filter(Boolean)
     .join('\n\n')
 }
@@ -50,7 +50,7 @@ export function useMessageMenu() {
 
   const close = useCallback(() => setState(null), [])
 
-  return { state, open, close }
+  return { state, open, close, openAt:(message:ChatMessage,x:number,y:number)=>setState({message,x,y}) }
 }
 
 export function MessageMenu({
@@ -77,10 +77,10 @@ export function MessageMenu({
     const width = menu.offsetWidth || 232
     const height = menu.offsetHeight || 176
     const left = Math.max(8, Math.min(state.x / scale, window.innerWidth / scale - width - 8))
-    const top = Math.max(8, Math.min(state.y / scale, window.innerHeight / scale - height - 8))
+    const top = Math.max(8, Math.min(state.y / scale, (window.visualViewport?.height ?? window.innerHeight) / scale - height - 8))
     menu.style.left = `${left}px`
     menu.style.top = `${top}px`
-    menu.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
+    if(!matchMedia('(pointer:coarse)').matches) menu.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
   }, [state])
 
   useEffect(() => {
@@ -118,10 +118,23 @@ export function MessageMenu({
 
   async function copy() {
     if (!state) return
+    const text = messageText(state.message)
+    if (navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(text)
+        return
+      } catch { /* try selection on browsers without clipboard permission */ }
+    }
+    const field = document.createElement('textarea')
+    field.value = text
+    field.readOnly = true
+    field.style.cssText = 'position:fixed;top:0;left:0;opacity:0'
+    document.body.appendChild(field)
     try {
-      await navigator.clipboard.writeText(messageText(state.message))
-    } catch {
-      /* clipboard unavailable */
+      field.select()
+      document.execCommand('copy')
+    } finally {
+      field.remove()
     }
   }
 
@@ -138,7 +151,7 @@ export function MessageMenu({
         if (event.key === 'Escape') event.stopPropagation()
       }}
     >
-      {message?.role === 'assistant' && onReact ? (
+      {onReact ? (
         <>
           <div className="msg-menu-reactions" role="group" aria-label="React to message">
             {MESSAGE_REACTIONS.map((emoji) => (

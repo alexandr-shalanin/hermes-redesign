@@ -51,10 +51,11 @@ function newestFirst(left: Wallpaper, right: Wallpaper) {
 
 export function useWallpapers() {
   const [items, setItems] = useState<Wallpaper[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => '__TAURI_INTERNALS__' in window)
   const [error, setError] = useState('')
 
   useEffect(() => {
+    if (!('__TAURI_INTERNALS__' in window)) return
     let active = true
     void libraryRequest<Wallpaper[]>('readonly', (store) => store.getAll())
       .then((saved) => {

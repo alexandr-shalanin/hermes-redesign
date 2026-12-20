@@ -3,6 +3,60 @@ import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { Brain, Check, CheckCircle2, ChevronRight, Copy, TriangleAlert, Wrench } from 'lucide-react'
 import type { MessageQuote, MessageReaction } from '../app/data'
 
+type GestureProps = {
+  onQuickReply?: () => void
+  onHold?: (x:number,y:number) => void
+}
+
+function useBubbleGesture({onQuickReply,onHold}:GestureProps) {
+  const active = useRef<{id:number;x:number;y:number;timer:number;drag:boolean;held:boolean;dx:number}|undefined>(undefined)
+  useEffect(()=>()=>window.clearTimeout(active.current?.timer),[])
+  if(!onQuickReply || !onHold) return {}
+  function reset(node:HTMLElement){
+    window.clearTimeout(active.current?.timer)
+    active.current=undefined
+    node.style.removeProperty('translate')
+    delete node.dataset.drag
+    delete node.dataset.reply
+  }
+  return {
+    onPointerDown(e:React.PointerEvent<HTMLDivElement>){
+      const node=e.currentTarget
+      reset(node)
+      if(!e.isPrimary || e.pointerType==='mouse' ||
+        (e.target as Element).closest('button,a,input,video,audio,pre,table,[role=button]')) return
+      const {clientX:x,clientY:y,pointerId:id}=e
+      const timer=window.setTimeout(()=>{
+        const g=active.current
+        if(!g || g.drag) return
+        g.held=true
+        onHold?.(x,y)
+      },420)
+      active.current={id,x,y,timer,drag:false,held:false,dx:0}
+    },
+    onPointerMove(e:React.PointerEvent<HTMLDivElement>){
+      const g=active.current
+      if(!g || g.id!==e.pointerId || g.held) return
+      const dx=e.clientX-g.x, dy=e.clientY-g.y
+      if(!g.drag && Math.hypot(dx,dy)<9) return
+      window.clearTimeout(g.timer)
+      const node=e.currentTarget
+      if(!g.drag && Math.abs(dx)<Math.abs(dy)*1.4) return reset(node)
+      g.drag=true
+      g.dx=dx
+      node.dataset.drag='true'
+      node.dataset.reply=Math.abs(dx)>=54 ? (dx>0?'right':'left') : ''
+      node.style.translate=Math.max(-74,Math.min(74,dx*.85))+'px 0'
+    },
+    onPointerCancel(e:React.PointerEvent<HTMLDivElement>){reset(e.currentTarget)},
+    onPointerUp(e:React.PointerEvent<HTMLDivElement>){
+      const g=active.current
+      reset(e.currentTarget)
+      if(g?.drag && g.id===e.pointerId && Math.abs(g.dx)>=54) onQuickReply?.()
+    },
+  }
+}
+
 function ReactionChip({
   reaction,
   onRemove,
@@ -62,7 +116,7 @@ export function AssistantMessage({
   activity,
   reaction,
   onReactionClick,
-  onContextMenu,
+  onContextMenu, onQuickReply, onHold,
   above,
   below,
   footer,
@@ -74,12 +128,15 @@ export function AssistantMessage({
   activity?: ReactNode
   reaction?: MessageReaction
   onReactionClick?: () => void
+  onQuickReply?: GestureProps["onQuickReply"]
+  onHold?: GestureProps["onHold"]
   onContextMenu?: (event: ReactMouseEvent<HTMLDivElement>) => void
   above?: ReactNode
   below?: ReactNode
   footer?: ReactNode
   children?: ReactNode
 }) {
+  const gesture=useBubbleGesture({onQuickReply,onHold})
   const hasContent = Boolean(children) || Boolean(reaction)
 
   return (
@@ -87,7 +144,7 @@ export function AssistantMessage({
       className={`msg-assistant${className ? ` ${className}` : ''}`}
       role={name ? undefined : 'group'}
       aria-label={name ? undefined : 'Assistant reply'}
-      onContextMenu={onContextMenu}
+      onContextMenu={onContextMenu} {...gesture}
     >
       {name || time ? (
         <div className="msg-meta">
@@ -121,17 +178,20 @@ export function UserMessage({
   replyTo,
   reaction,
   onReactionClick,
-  onContextMenu,
+  onContextMenu, onQuickReply, onHold,
 }: {
   children: ReactNode
   id?: string
   replyTo?: MessageQuote
   reaction?: MessageReaction
   onReactionClick?: () => void
+  onQuickReply?: GestureProps["onQuickReply"]
+  onHold?: GestureProps["onHold"]
   onContextMenu?: (event: ReactMouseEvent<HTMLDivElement>) => void
 }) {
+  const gesture=useBubbleGesture({onQuickReply,onHold})
   return (
-    <div className="msg-user" id={id} onContextMenu={onContextMenu}>
+    <div className="msg-user" id={id} onContextMenu={onContextMenu} {...gesture}>
       {replyTo ? <ReplyQuote quote={replyTo} /> : null}
       <div className="t-body">{children}</div>
       {reaction ? (

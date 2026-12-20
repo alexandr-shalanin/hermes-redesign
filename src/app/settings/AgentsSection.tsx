@@ -6,7 +6,8 @@ import { MonoTag, StatusDot } from '../../ui/Badge'
 import { fetchModelOptions } from '../../lib/hermes'
 import type { HermesEndpoint, HermesModelOptions } from '../../lib/hermes'
 import { displayModelName } from '../../lib/models'
-import { AGENT_TEMPLATE_NAME } from '../../lib/agentProfile'
+import { isWebAgent, profileIdentity } from '../profileIdentity'
+import { AGENT_PROFILE_NAME, AGENT_TEMPLATE_NAME } from '../../lib/agentProfile'
 import {
   fetchProfiles,
   fetchSoul,
@@ -50,7 +51,10 @@ export function AgentsSection({ endpoint, onAgentsChanged, onProfileModelChanged
   )
   const [expanded, setExpanded] = useState<string | null>(initialProfile ?? null)
 
-  const list = (profiles.data?.profiles ?? []).filter((profile) => profile.name !== AGENT_TEMPLATE_NAME).sort((a, b) => {
+  const list = (profiles.data?.profiles ?? []).filter(profile =>
+    profile.name !== AGENT_TEMPLATE_NAME && ('__TAURI_INTERNALS__' in window ||
+      (!profile.is_default && profile.name !== AGENT_PROFILE_NAME && isWebAgent(profile.name)))
+  ).sort((a, b) => {
     if (a.is_default !== b.is_default) return a.is_default ? -1 : 1
     return a.name.localeCompare(b.name)
   })
@@ -227,11 +231,11 @@ function ProfileRow({
     <div className={`settings-profile${expanded ? ' is-open' : ''}`}>
       <button type="button" className="settings-profile-head" onClick={onToggle} aria-expanded={expanded}>
         <span className="settings-avatar" aria-hidden="true">
-          {(profile.display_name || profile.name).slice(0, 1).toUpperCase()}
+          {profileIdentity(profile).name.slice(0, 1).toUpperCase()}
         </span>
         <span className="settings-profile-name">
           <span>
-            {profile.display_name || (profile.is_default ? 'Hermes' : profile.name)}
+            {profile.is_default ? 'Hermes' : profileIdentity(profile).name}
             {profile.name !== 'default' ? <MonoTag>{profile.name}</MonoTag> : null}
             {profile.is_default ? <MonoTag>default</MonoTag> : null}
           </span>

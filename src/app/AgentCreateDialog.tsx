@@ -155,7 +155,7 @@ export function AgentCreateDialog({
             <input
               placeholder="Agent name"
               aria-label="Agent name"
-              autoFocus
+              autoFocus={!window.matchMedia('(pointer: coarse)').matches}
               value={name}
               onChange={event => setName(event.target.value)}
             />

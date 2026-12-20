@@ -36,6 +36,9 @@ import { AppearanceSection } from './settings/AppearanceSection'
 import { SettingsRow } from './settings/SettingsParts'
 import type { IconComponent } from '../ui/types'
 
+const desktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+const appName = desktop ? 'Hermes Desktop' : 'Hermes Web'
+
 export type ConnectionState =
   | { kind: 'idle' }
   | { kind: 'checking' }
@@ -212,7 +215,7 @@ export function SettingsView({
             </nav>
 
             <div className="settings-rail-foot">
-              <span className="t-caption">Hermes Desktop · v{__APP_VERSION__}</span>
+              <span className="t-caption">{appName} · v{__APP_VERSION__}</span>
             </div>
           </aside>
 
@@ -221,12 +224,12 @@ export function SettingsView({
               <div>
                 <h1 className="settings-title">Settings</h1>
                 <p className="t-caption">
-                  Customize the connection, models, agents and the desktop shell.
+                  Customize the connection, models, agents and appearance.
                 </p>
               </div>
             </header>
 
-            <div className="settings-body">
+            <div key={section} className="settings-body">
               {section === 'connection' ? (
                 <>
                   <ConnectionPanel
@@ -340,9 +343,9 @@ function AboutPanel() {
   return (
     <section className="settings-card">
       <div className="settings-card-head">
-        <h2 className="t-h3">Hermes Desktop</h2>
+        <h2 className="t-h3">{appName}</h2>
         <p className="t-caption">
-          v{__APP_VERSION__} · build {BUILD_STAMP} · Tauri 2 · React 19
+          v{__APP_VERSION__} · build {BUILD_STAMP}{desktop && ' · Tauri 2'} · React 19
         </p>
       </div>
       <div className="settings-row-list">
@@ -373,7 +376,7 @@ function AboutPanel() {
             </a>
           }
         />
-        <SettingsRow
+        {desktop && <SettingsRow
           title="Design system"
           description="Tokens, components and mascot status previews."
           action={
@@ -382,7 +385,7 @@ function AboutPanel() {
               <a className="settings-link" href="/statuses">Statuses</a>
             </span>
           }
-        />
+        />}
       </div>
     </section>
   )
@@ -440,8 +443,9 @@ function ConnectionPanel({
         <div className="settings-card-head">
           <h2 className="t-h3">Gateway</h2>
           <p className="t-caption">
-            The desktop app talks to the Hermes backend over REST and WebSocket.
-            The token is attached to every request and stays on this machine.
+            {desktop
+              ? 'The desktop app talks to the Hermes backend over REST and WebSocket. The token is attached to every request and stays on this machine.'
+              : 'Connect to your Hermes server. Saving stores the address and access token in this browser.'}
           </p>
         </div>
 
@@ -450,8 +454,8 @@ function ConnectionPanel({
             title="Server address"
             description={
               <>
-                The backend started by <code>hermes serve</code> on 9119 or 9120.
-                A Tailscale address works too.
+                {desktop ? <>The backend started by <code>hermes serve</code> on 9119 or 9120. A Tailscale address works too.</>
+                  : 'Keep the default address for the local bridge or use your own HTTPS gateway.'}
               </>
             }
             action={
@@ -462,7 +466,10 @@ function ConnectionPanel({
                 spellCheck={false}
                 autoComplete="off"
                 placeholder="http://100.x.y.z:9120"
-                onChange={(event) => onServerUrlChange(event.target.value)}
+                onChange={(event) => {
+                  if (!desktop && token) onTokenChange('')
+                  onServerUrlChange(event.target.value)
+                }}
               />
             }
           />
@@ -471,8 +478,9 @@ function ConnectionPanel({
             title="Access token"
             description={
               <>
-                <code>HERMES_DASHBOARD_SESSION_TOKEN</code>. On a loopback backend you
-                can leave it empty and let the app read the token from the server page.
+                {desktop ? <><code>HERMES_DASHBOARD_SESSION_TOKEN</code>. On a loopback backend you
+                  can leave it empty and let the app read the token from the server page.</>
+                  : 'Use the access key shown when Hermes Web starts, or your gateway token for a direct connection.'}
               </>
             }
             action={
@@ -572,7 +580,7 @@ function ConnectionPanel({
               </Button>
             ) : null}
             <Button size="sm" variant="primary" disabled={!canSave} onClick={onSave}>
-              Save
+              {desktop ? 'Save' : 'Save and connect'}
             </Button>
           </div>
         </div>
@@ -599,7 +607,7 @@ function VaultSetup({ endpoint, target }: { endpoint: HermesEndpoint; target: st
 
   const messages = {
     checking: 'Checking server tools…',
-    enabled: 'The server reports desktop_vault is enabled. Use a desktop chat to sign in.',
+    enabled: 'The server reports desktop_vault is enabled. Ask an agent to sign in.',
     disabled: 'The server plugin is installed. Enable it for the connected profile.',
     missing: 'Ask the server owner to install or update the Desktop vault integration, then check again.',
     error: 'Could not verify the server plugin.',

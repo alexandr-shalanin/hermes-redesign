@@ -5,6 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:web": "vite --mode web",
+    "build:web": "tsc && vite build --mode web",
+    "web": "node scripts/serve-web.mjs --gateway",
+    "web:lan": "node scripts/serve-web.mjs --gateway --lan",
+    "web:static": "node scripts/serve-web.mjs",
     "connect": "bash scripts/hermes-connect.sh",
     "build": "tsc && vite build",
     "preview": "vite preview",
@@ -41,11 +46,14 @@
     "@tauri-apps/plugin-websocket": "^2.5.1",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
+    "http-proxy-3": "^2.0.2",
     "lucide-react": "^1.89.0",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1"
+    "remark-gfm": "^4.0.1",
+    "sirv": "^3.0.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

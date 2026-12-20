@@ -8,7 +8,7 @@ const STORAGE_KEY = 'hermes-theme'
 function readPref(): ThemePref {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
-    if (stored === 'light' || stored === 'dark' || stored === 'system') {
+    if (stored === 'light' || stored === 'dark' || (stored === 'system' && '__TAURI_INTERNALS__' in window)) {
       return stored
     }
   } catch {
