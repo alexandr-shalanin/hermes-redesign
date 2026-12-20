@@ -1,4 +1,7 @@
+import { cleanThread, mergeTurn, precedingHistory } from './mergeTurn'
+import { useMessageSync } from './useMessageSync'
 import { RemoteFile } from './RemoteFile'
+import { useAgentSync, sharedAgent } from './useAgentSync'
 import { parseVaultRequest, secureVaultEndpoint } from '../lib/serverVault'
 import type { VaultPrompt } from '../lib/serverVault'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -854,6 +857,7 @@ export function Workbench() {
   const rosterRequest = useRef(0)
   const historyLoadedRef = useRef<Set<string>>(new Set())
   const startingThreads = useRef(new Set<string>())
+  const mirroredSessions = useRef(new Map<string,number>())
   const turnsRef = useRef<Map<string, ChatTurn>>(new Map())
   const agentSessionOwnersRef = useRef<Record<string, string>>(
     readAgentSessionOwners(),
@@ -1019,7 +1023,8 @@ export function Workbench() {
   const agentSession = agentSessionId ? agentMeta[agentSessionId] : undefined
   const historyId = live && tab === 'agents' ? agentSessionId : null
   const historyKey = historyId && `${threadKey}:${historyId}`
-  const messages = threads[threadKey] ?? []
+  const threadMessages = threads[threadKey]
+  const messages = useMemo(()=>cleanThread(threadMessages ?? []),[threadMessages])
   const agentSessionModel = agentSessionId ? chatModelPicks[agentSessionId]?.id : undefined
   const activeAgentProfileModel = live ? profileModels[profileForAgent(activeAgent)] : undefined
   const model = live
@@ -1068,6 +1073,7 @@ export function Workbench() {
 
   function publishTurn(turn: ChatTurn) {
     if (!turnIsCurrent(turn)) return
+    mirror.current(turn)
     setChatTurns((current) => ({ ...current, [turn.threadKey]: { ...turn } }))
   }
 
@@ -1276,6 +1282,7 @@ export function Workbench() {
       }
     }
 
+    mirror.current(turn,replies)
     setThreads((current) => {
       const thread = current[key] ?? []
       const kept = restoreDraft ? thread.filter((message) => message.id !== turn.userMessage.id) : thread
@@ -1393,7 +1400,7 @@ export function Workbench() {
     threadKey: string,
     profile?: string,
   ) {
-    if (!snapshot.running) return
+    if (!snapshot.running || (mirroredSessions.current.get(chatId) ?? 0) > Date.now()) return
     if (turnsRef.current.has(threadKey)) return
     const inflight = snapshot.inflight
     const assistant = typeof inflight?.assistant === 'string' ? inflight.assistant : ''
@@ -2075,6 +2082,56 @@ export function Workbench() {
     return lists.flatMap((list) => list.sessions)
   }
 
+  const mirror = useMessageSync(live ? endpoint : null, ({key,session,user,text,replies}) => {
+    const id = key.slice(6)
+    if(user.id.startsWith('resume-')) return
+    const label = key + ':' + session
+    // A resumed gateway subscription observes the same turn as its sender.
+    mirroredSessions.current.set(session,Date.now()+(replies ? 3000 : 600000))
+    const observer = turnsRef.current.get(key)
+    if(observer?.chatId===session && observer.userMessage.id.startsWith('resume-')){
+      turnsRef.current.delete(key)
+      setChatTurns(prev=>{const next={...prev};delete next[key];return next})
+      updateAgentStatus(id,'idle')
+    }
+    setAgentSessionIds(prev => prev[id] === session ? prev : {...prev,[id]:session})
+    const partial = contentFromText(text, false)
+    const response: ChatMessage[] = replies ?? (text ? [{id:user.id+'-stream',role:'assistant',blocks:partial.blocks,images:partial.images}] : [])
+    setThreads(current => {
+      const thread = current[key] ?? []
+      return {...current,[key]:mergeTurn(thread,user,response)}
+    })
+    if (!historyLoadedRef.current.has(label) && endpoint) {
+      historyLoadedRef.current.add(label)
+      Promise.all([fetchHistory(endpoint,session,id),...archivedAgentHistory(endpoint,id,session,id)])
+        .then(([history,...earlier]) => {
+          const prior = [...earlier.flatMap(item=>item ? mapHistory(item.messages) : []),...precedingHistory(mapHistory(history.messages),user)]
+          setThreads(current=>{
+            const thread=current[key] ?? []
+            if(thread[0]?.id!==user.id) return current
+            return {...current,[key]:[...prior,...thread]}
+          })
+        }).catch(()=>historyLoadedRef.current.delete(label))
+    }
+  })
+  const sync = useAgentSync(live ? endpoint : null, (state, refresh) => {
+    const overrides = readAgentOverrides()
+    for (const [id, fields] of Object.entries(state.agents)) {
+      if (sharedAgent(id)) overrides[id] = { ...overrides[id], ...fields }
+    }
+    if (state.pin !== null) {
+      for (const id of new Set([...Object.keys(overrides), ...agents.map(agent => agent.id)])) {
+        if (sharedAgent(id)) overrides[id] = { ...overrides[id], pinned: state.pin === id }
+      }
+    }
+    writeAgentOverrides(overrides)
+    if (state.order.length) writeAgentOrder([...readAgentOrder().filter(id => !sharedAgent(id)), ...state.order])
+    const removed = new Set(state.removed)
+    if (readLocalAgents().some(a => removed.has(a.id))) writeLocalAgents(readLocalAgents().filter(a => !removed.has(a.id)))
+    setAgents(current => applyAgentOrder(applyAgentOverrides(current.filter(a => !removed.has(a.id)), overrides)))
+    if (refresh) void refreshRoster()
+  })
+
   async function refreshRoster(targetEndpoint?: HermesEndpoint | null) {
     const source = targetEndpoint ?? endpoint
     if (!source) return
@@ -2197,6 +2254,7 @@ export function Workbench() {
         window.clearTimeout(active.timer)
       }
       turnsRef.current.clear()
+      mirroredSessions.current.clear()
       setChatTurns({})
       setHistoryLoading({})
       setChatModelPicks({})
@@ -2378,7 +2436,7 @@ export function Workbench() {
     const archived = archivedAgentHistory(endpoint, activeAgent.id, historyId, profile)
     Promise.all([fetchHistory(endpoint, historyId, profile), ...archived])
       .then(([history, ...earlier]) => {
-        if (cancelled) return
+        if (cancelled || historyLoadedRef.current.has(historyKey)) return
         historyLoadedRef.current.add(historyKey)
         setThreads((current) => ({
           ...current,
@@ -2532,6 +2590,7 @@ export function Workbench() {
         return current
       }
       writeAgentOrder(next.map((agent) => agent.id))
+      sync({order:next.map(agent => agent.id).filter(sharedAgent)})
       return next
     })
   }
@@ -2549,6 +2608,8 @@ export function Workbench() {
       ),
     )
     rememberAgentOverride(id, patch)
+    if (patch.pinned !== undefined) sync({id, pin:patch.pinned ? id : ''})
+    else sync({id, patch:{ ...patch, ...('avatar' in patch ? {avatar:patch.avatar ?? null} : {}) }})
   }
 
   async function changeAgentWorkMode(id: string, workMode: AgentWorkMode) {
@@ -2579,6 +2640,7 @@ export function Workbench() {
         ),
       )
       rememberAgentOverride(id, { hidden: false })
+      sync({id, patch:{hidden:false}})
       return
     }
 
@@ -2590,6 +2652,7 @@ export function Workbench() {
       ),
     )
     rememberAgentOverride(id, { hidden: true })
+    sync({id, patch:{hidden:true}})
     if (inspectorAgentId === id) setInspectorAgentId(null)
     if (selectedAgentId === id) {
       const next = agents.find((agent) => agent.id !== id && !agent.hidden)
@@ -2704,6 +2767,7 @@ export function Workbench() {
       : remaining.map((item) => ({ ...item, hidden: false }))
 
     setAgents(nextAgents)
+    sync({id,remove:true})
     forgetAgentOverride(id)
     writeLocalAgents(nextAgents)
     writeAgentOrder(readAgentOrder().filter((agentId) => agentId !== id))
@@ -2910,6 +2974,7 @@ export function Workbench() {
       return next
     })
     rememberAgentOverride(id, { role: agent.role, workMode: input.workMode })
+    sync({id, roster:true, patch:{name:agent.name, role:agent.role, mascot:agent.mascot, workMode:agent.workMode}})
     setAgentActivity((current) => ({ ...current, [id]: { status: 'idle' } }))
     setSelectedAgentId(id)
     setCreatingAgent(false)
@@ -2921,6 +2986,7 @@ export function Workbench() {
   async function applyAgentProfileModel(profile: string, choice: ChatModel) {
     setProfileModels((current) => ({ ...current, [profile]: choice }))
     if (!live || !endpoint) return
+    sync({roster:true})
     if (profile === 'default') void refreshModelCatalog()
     const linkedAgents = agents.filter((agent) => profileForAgent(agent) === profile)
     if (!linkedAgents.length) return
@@ -3112,6 +3178,7 @@ export function Workbench() {
   function appendTurnText(turn: ChatTurn, delta: string) {
     if (!delta) return
     turn.text += delta
+    mirror.current(turn)
     const segments = [...turn.segments]
     const last = segments.at(-1)
     if (last?.kind === 'text') {
@@ -3192,7 +3259,7 @@ export function Workbench() {
     target = activeAgent,
     relay?: Relay,
   ): ChatTurn {
-    const userMessageId = 'local-' + Date.now()
+    const userMessageId = 'local-' + crypto.randomUUID()
     const turn: ChatTurn = {
       chatId,
       threadKey,
