@@ -12,6 +12,7 @@ import { parseAgentMessage, type AgentMessage } from './agentMessages'
 import { productParts, wantsProductLinks, type ProductBlock } from './products'
 
 export interface HtmlArtifact {
+  path?: string
   /** File-like name shown on the card, for example "AI automation brief.html". */
   name: string
   /** Human-readable page title from <title> or the first heading. */
@@ -169,6 +170,19 @@ export function parseHtmlArtifacts(text: string, linksOnly = false): ArtifactTex
 
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]
+    const preview = /^\s*::preview\{\s*file\s*=\s*["'“](\/[^"'”\r\n]+)["'”]\s*\}\s*$/.exec(line)
+    // Keep image tags in the existing inline gallery. Other MEDIA files
+    // use the authenticated attachment viewer on demand.
+    const media = /^\s*MEDIA:\s*["'<]?(\/[^<>"'\r\n]+?\.[a-z0-9]{1,12})[>"']?\s*$/i.exec(line)
+    const file = preview ?? (media && !/\.(png|jpe?g|gif|webp|bmp|tiff?|svg)$/i.test(media[1]) ? media : null)
+    if (file) {
+      flushText()
+      changed = true
+      const path = file[1]
+      const name = path.split('/').pop() || 'File'
+      parts.push({kind:'artifact',artifact:{name,title:name,path,html:''}})
+      continue
+    }
     const open = FENCE_OPEN_RE.exec(line)
     const fence = open?.[1]
     if (!fence) {

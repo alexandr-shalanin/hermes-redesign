@@ -215,7 +215,7 @@ function AttachmentPreviewBody({ item }: { item: ChatAttachment }) {
       </div>
       <div className="file-preview-stage is-embedded">
         {kind === 'image' && url ? <img src={url} alt={item.name} /> : null}
-        {kind === 'video' && url ? <video src={url} controls /> : null}
+        {kind === 'video' && url ? <video src={url} controls playsInline preload="metadata" /> : null}
         {kind === 'audio' && url ? <audio src={url} controls /> : null}
         {kind === 'pdf' && url ? <iframe title={item.name} src={url} /> : null}
         {kind === 'text' ? (

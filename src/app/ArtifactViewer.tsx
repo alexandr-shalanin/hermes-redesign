@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { ArrowLeft, FileText } from 'lucide-react'
+import { FileLightbox } from './RemoteFile'
+import { FileText } from 'lucide-react'
 import { DEFAULT_ARTIFACT_THEME, artifactDocument } from '../lib/artifacts'
 import type { ArtifactTheme, HtmlArtifact } from '../lib/artifacts'
 import { isExternalHref, openExternal } from '../lib/links'
@@ -49,7 +50,7 @@ export function ArtifactCard({
         <span className="artifact-card-name" title={title}>
           <span className="artifact-card-base">{title}</span>
         </span>
-        <span className="artifact-card-meta">Статья</span>
+        <span className="artifact-card-meta">{artifact.path ? artifact.name.split(".").pop()?.toUpperCase() : <>Статья</>}</span>
       </span>
     </button>
   )
@@ -143,23 +144,7 @@ export function ArtifactViewer({
   }, [onClose])
 
   return (
-    <section className="artifact-viewer" role="dialog" aria-modal="true" aria-label={title}>
-      <header className="artifact-viewer-head" data-tauri-drag-region>
-        <button
-          type="button"
-          className="icon-btn artifact-viewer-back"
-          aria-label="Back to chat"
-          title="Back to chat"
-          onClick={onClose}
-        >
-          <ArrowLeft size={18} strokeWidth={1.6} />
-        </button>
-        <div className="artifact-viewer-heading">
-          <span className="artifact-viewer-name" title={title}>{title}</span>
-          <span className="artifact-viewer-meta">Статья</span>
-        </div>
-      </header>
-      <div className="artifact-viewer-body">
+    <FileLightbox title={title} onClose={onClose}>
         <iframe
           ref={frameRef}
           className="artifact-viewer-frame"
@@ -168,7 +153,6 @@ export function ArtifactViewer({
           sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
           referrerPolicy="no-referrer"
         />
-      </div>
-    </section>
+    </FileLightbox>
   )
 }

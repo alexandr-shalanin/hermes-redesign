@@ -143,3 +143,17 @@ test('strips custom page styling and applies the chat reading theme', () => {
   assert.match(doc, /font-family: AppSans/)
   assert.match(doc, /font-size: 16px/)
 })
+
+test('preview file directives become cards between paragraphs', () => {
+  const parts=parseHtmlArtifacts('Before\n::preview{file="/root/cat-demo.html"}\nAfter')
+  assert.deepEqual(parts.map(p=>p.kind),['text','artifact','text'])
+  assert.equal(parts[1].kind==='artifact' && parts[1].artifact.name,'cat-demo.html')
+})
+
+test('gateway video cards keep captions, code and image handling', () => {
+  const parts=parseHtmlArtifacts('Before\nMEDIA:/root/anim/kotyonok-i-myachik.mp4\nAfter')
+  assert.deepEqual(parts.map(p=>p.kind),['text','artifact','text'])
+  assert.equal(parts[1].kind==='artifact' && parts[1].artifact.path,'/root/anim/kotyonok-i-myachik.mp4')
+  assert.equal(parseHtmlArtifacts('MEDIA:/root/pic.png')[0].kind,'text')
+  assert.equal(parseHtmlArtifacts('MEDIA:"/root/a b.pdf"')[0].kind,'artifact')
+})

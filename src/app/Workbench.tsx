@@ -1,3 +1,4 @@
+import { RemoteFile } from './RemoteFile'
 import { parseVaultRequest, secureVaultEndpoint } from '../lib/serverVault'
 import type { VaultPrompt } from '../lib/serverVault'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -38,7 +39,6 @@ import {
 import type { ApprovalChoice, ApprovalPayload, ApprovalRequest } from '../lib/approvals'
 import { toChatAttachments } from './attachments'
 import { BootScreen } from './BootScreen'
-import { invoke } from '@tauri-apps/api/core'
 import { DEMO_CHAT_MODELS } from './chatDemo'
 import { isWorking, statusForTool } from './agentStatus'
 import type { AgentActivity, AgentStatus } from './agentStatus'
@@ -812,6 +812,7 @@ export function Workbench() {
   const [chatModelPicks, setChatModelPicks] = useState<Record<string, ChatModel>>({})
   const [refreshingModels, setRefreshingModels] = useState(false)
   const [chatActionError, setChatActionError] = useState('')
+  const [filePreview, setFilePreview] = useState<ChatAttachment>()
   const [openArtifact, setOpenArtifact] = useState<HtmlArtifact | null>(null)
   const [threads, setThreads] = useState<Record<string, ChatMessage[]>>(
     () => USE_DEMO && opensDemo() ? demoConversations(new URLSearchParams(location.search).has('messages')) : {},
@@ -2970,23 +2971,8 @@ export function Workbench() {
     await applyAgentProfileModel(profile, choice)
   }
 
-  async function openAttachment(item: ChatAttachment) {
-    try {
-      if (!item.file) throw new Error('File contents are no longer available.')
-      if (DESKTOP) {
-        // Send the UTF-8 name, a NUL delimiter and the unmodified file bytes.
-        const payload = await new Blob([item.name, '\0', item.file]).arrayBuffer()
-        await invoke('open_chat_attachment', payload)
-      } else {
-        const link = document.createElement('a')
-        link.href = URL.createObjectURL(item.file)
-        link.download = item.name
-        link.click()
-        window.setTimeout(() => URL.revokeObjectURL(link.href), 60000)
-      }
-    } catch (error) {
-      setChatActionError(`Couldn’t open ${item.name}. ${String(error)}`)
-    }
+  function openAttachment(item: ChatAttachment) {
+    setFilePreview(item)
   }
 
   function setChatDraft(id: string, value: string) {
@@ -4104,7 +4090,8 @@ export function Workbench() {
             ) : null}
           </div>
         )}
-        {openArtifact ? (
+        {filePreview && <RemoteFile item={filePreview} endpoint={endpoint} onClose={()=>setFilePreview(undefined)}/>}
+        {openArtifact?.path && endpoint ? <RemoteFile key={openArtifact.path} endpoint={endpoint} path={openArtifact.path} onClose={()=>setOpenArtifact(null)}/> : openArtifact ? (
           <ArtifactViewer artifact={openArtifact} onClose={() => setOpenArtifact(null)} />
         ) : null}
       </main>

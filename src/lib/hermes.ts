@@ -464,6 +464,18 @@ export async function readGatewayImage(
   throw lastError instanceof Error ? lastError : new Error('The gateway did not return this image.')
 }
 
+export async function readPreviewFile(endpoint: HermesEndpoint, path: string, signal: AbortSignal) {
+  const {data_url} = await request<{data_url?: string}>(endpoint,
+    '/api/files/read?' + new URLSearchParams({path}), {signal})
+  const match = data_url?.match(/^data:([^;,]*)[^,]*;base64,(.*)$/s)
+  if (!match) throw Error('File unavailable')
+  if (match[2].length > 32_000_000) throw Error('File too large for preview')
+  const bytes = Uint8Array.from(atob(match[2]), char=>char.charCodeAt(0))
+  const name = path.split('/').pop() || 'File'
+  const type = /\.pdf$/i.test(name) ? 'application/pdf' : match[1]
+  return new File([bytes], name, {type})
+}
+
 export async function readWorkspaceFile(endpoint: HermesEndpoint, path: string, signal: AbortSignal) {
   const file = await request<{ data_url?: string; size?: number }>(
     endpoint, `/api/files/read?${new URLSearchParams({ path })}`, { signal },

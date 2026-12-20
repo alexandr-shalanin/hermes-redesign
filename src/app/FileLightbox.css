@@ -1,0 +1,28 @@
+dialog.file-lightbox {
+  position:fixed; inset:0; width:100%;height:100%;max-width:none;max-height:none;
+  padding:0;border:0;margin:0;background:transparent;color:var(--text-1);overflow:hidden;
+}
+dialog.file-lightbox[open]{display:grid;place-items:center}
+.file-lightbox::backdrop {background:rgb(0 0 0 / 60%);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+.file-window {
+  display:flex;flex-direction:column;width:min(86vw,1300px);height:84dvh;min-height:0;
+  background:var(--bg);border-radius:18px;overflow:hidden;
+  box-shadow:0 20px 90px #0008,0 0 0 1px #ffffff20;
+}
+.file-window header{display:flex;align-items:center;padding:4px 8px 4px 18px;gap:4px;border-bottom:1px solid var(--border)}
+.file-window header span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:600}
+.file-window button{display:grid;place-items:center;width:40px;height:40px;color:inherit;background:transparent;border:0;border-radius:50%;cursor:pointer}
+.file-window button:hover{background:var(--surface-2)}
+.file-window-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain}
+.file-window-body>p{margin:auto;padding:16px}
+.file-window-body .workspace-file-preview-head{display:none}
+.file-window-body .file-preview-stage{flex:1;overflow:auto;min-height:0}
+.file-window-body iframe.artifact-viewer-frame{background:white}
+@media(max-width:720px){
+  .file-window{width:95vw;height:min(90dvh,calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px));border-radius:16px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .file-window{animation:file-pop 220ms cubic-bezier(.2,.8,.2,1) both}
+ .file-lightbox::backdrop{animation:image-lightbox-in 180ms ease both}
+}
+@keyframes file-pop{from{opacity:0;transform:scale(.94) translateY(10px)}}
