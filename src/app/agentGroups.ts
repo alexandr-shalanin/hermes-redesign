@@ -1,4 +1,6 @@
 import type { Agent, ChatMessage } from './data'
+import type { HermesEndpoint } from '../lib/hermes'
+import { mergeGroupMessages, openGroupSync } from './groupSync'
 import { useEffect, useRef, useState } from 'react'
 
 function sensitive(text: string) {
@@ -62,13 +64,21 @@ export function publicStep(step: GroupStep) {
   return step.mode === 'discussion' || step.mode === 'direct' || step.index === step.members.length - 1
 }
 
+function canStore(item: ChatMessage) {
+  return !sensitive(messageText(item)) && !sensitive(item.replyTo?.excerpt ?? '')
+}
+
 // Keep group history (including File objects) out of individual agent transcripts.
-export function useGroups(server: string, threads: Record<string, ChatMessage[]>,
+export function useGroups(server: string, endpoint: HermesEndpoint | null, threads: Record<string, ChatMessage[]>,
   setThreads: React.Dispatch<React.SetStateAction<Record<string, ChatMessage[]>>>) {
   const key = 'hermes.groups:' + server
   const [groups, setGroups] = useState<AgentGroup[]>([])
   const [ready, setReady] = useState('')
   const [error, setError] = useState('')
+  const [syncError, setSyncError] = useState('')
+  const sync = useRef<ReturnType<typeof openGroupSync> | null>(null)
+  const local = useRef({groups,threads})
+  local.current = {groups,threads}
   const database = useRef<IDBDatabase | null>(null)
   const saved = useRef(new Map<string, ChatMessage[]>())
   useEffect(() => {
@@ -124,26 +134,63 @@ export function useGroups(server: string, threads: Record<string, ChatMessage[]>
       tx.onabort = failed
       const store = tx.objectStore('threads')
       if (!messages) store.delete(id)
-      else store.put(messages.filter(item => !sensitive(messageText(item)) && !sensitive(item.replyTo?.excerpt ?? '')), id)
+      else store.put(messages.filter(canStore), id)
     } catch { failed() }
   }
 
+  function replaceGroups(next: AgentGroup[]) {
+    local.current.groups = next
+    try { localStorage.setItem(key, JSON.stringify(next)) }
+    catch { setError('Group changes could not be saved in this browser.') }
+    setGroups(next)
+  }
+
+  useEffect(() => {
+    setSyncError('')
+    const host = 'https://virtual-petal-sztkhm.mycloudvps.de'
+    if (ready !== key || !endpoint?.token || ![host,host+'/mobile'].includes(server.replace(/\/+$/, ''))) return
+    const client = openGroupSync(key,endpoint,() => local.current,canStore,(definitions,messages) => {
+      if (definitions.size) {
+        const next = new Map(local.current.groups.map(group => [group.id,group]))
+        for (const [id,group] of definitions) {
+          if (group) next.set(id,group)
+          else {
+            next.delete(id)
+            saved.current.delete(id)
+            write(id)
+          }
+        }
+        replaceGroups([...next.values()])
+      }
+      setThreads(current => {
+        const next = {...current}
+        for (const [id,group] of definitions) if (!group) delete next[id]
+        for (const [id,items] of messages) next[id] = mergeGroupMessages(current[id] ?? [],items)
+        return next
+      })
+    },setSyncError)
+    sync.current = client
+    return () => { client.close(); sync.current = null }
+  }, [ready,key,server,endpoint?.url,endpoint?.token,setThreads])
+
   useEffect(() => {
     if (ready !== key) return
+    let changed = false
     for (const { id } of groups) {
       const thread = threads[id]
       if (!thread || saved.current.get(id) === thread) continue
       saved.current.set(id, thread)
       write(id, thread)
+      changed = true
     }
+    if (changed) void sync.current?.wake()
   }, [groups, threads, ready, key])
 
   function update(group: AgentGroup, remove = false) {
-    const next = groups.filter(row => row.id !== group.id)
+    const next = local.current.groups.filter(row => row.id !== group.id)
     if (!remove) next.unshift(group)
-    try { localStorage.setItem(key, JSON.stringify(next)) }
-    catch { setError('Group changes could not be saved in this browser.') }
-    setGroups(next)
+    replaceGroups(next)
+    sync.current?.edit(group,remove)
     if (remove) {
       saved.current.delete(group.id)
       write(group.id)
@@ -155,7 +202,7 @@ export function useGroups(server: string, threads: Record<string, ChatMessage[]>
     }
     return next
   }
-  return { groups, ready: ready === key, update, error }
+  return { groups, ready: ready === key, update, error: error || syncError }
 }
 
 function messageText(message: ChatMessage) {
