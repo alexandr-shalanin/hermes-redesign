@@ -59,11 +59,11 @@ export function AgentGroupDialog({ group, agents, busy, onClose, onSave, onDelet
           {(['normal','discussion'] as const).map(value => <button key={value} type="button"
             aria-pressed={mode === value} onClick={() => setMode(value)}>{value === 'normal' ? 'Normal' : 'Discussion'}</button>)}
         </div>
-        <p>{mode === 'normal' ? 'Only the lead replies. Other members work in the background.' :
+        <p>{mode === 'normal' ? 'The lead answers and involves others only when needed. Assign roles in chat.' :
           'Everyone speaks in two rounds. The lead closes the discussion.'} Use @name to ask someone directly.</p>
         {group ? <>
-          <strong>Task order</strong>
-          <p>First to last. The lead always gives the final answer.</p>
+          <strong>{mode === 'normal' ? 'Lead and helpers' : 'Task order'}</strong>
+          <p>{mode === 'normal' ? 'The lead goes first. Selected helpers work in the order below.' : 'First to last. The lead always gives the final answer.'}</p>
           <div className="group-order">{members.map((id,index) => {
             const agent = agents.find(a => a.id === id)!
             return <div className="group-option" key={id}>
@@ -77,7 +77,7 @@ export function AgentGroupDialog({ group, agents, busy, onClose, onSave, onDelet
           })}</div>
           <strong>Members · {members.length}</strong>
         </> : <p>Select at least two agents and choose a lead.</p>}
-        <div className="group-options">
+        <div className="group-options" role="group" aria-label="Choose agents" tabIndex={0}>
           {agents.map(agent => {
             const checked = members.includes(agent.id)
             return <div className="group-option" key={agent.id}>
