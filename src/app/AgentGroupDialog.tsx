@@ -38,7 +38,7 @@ export function AgentGroupDialog({ group, agents, busy, onClose, onSave, onDelet
   if (group && confirm) return <ConfirmDialog title={'Delete group' + ' «' + group.name + '»?'}
     confirmLabel={'Delete'} cancelLabel={'Cancel'}
     onConfirm={() => onDelete(group)} onCancel={() => setConfirm(false)}>
-    {'This removes the group and its local chat. Agents and their personal chats will stay.'}
+    {'This removes the group and its history on all synced devices. Agents and their personal chats will stay.'}
   </ConfirmDialog>
 
   const editor = <form className={group ? 'group-editor group-panel' : 'glass modal group-editor'}

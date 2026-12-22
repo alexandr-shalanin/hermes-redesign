@@ -870,7 +870,7 @@ export function Workbench() {
   const [selectedGroup, setSelectedGroup] = useState('')
   const [editingGroup, setEditingGroup] = useState<AgentGroup | 'new' | null>(null)
   const groupServer = endpoint?.url === PROXY_URL ? PROXY_TARGET : endpoint?.url
-  const groupData = useGroups(groupServer ?? 'demo', threads, setThreads)
+  const groupData = useGroups(groupServer ?? 'demo', endpoint, threads, setThreads)
   const { groups } = groupData
   const activeGroup = groupsTab ? groups.find(group => group.id === selectedGroup) ?? groups[0] : undefined
   const members = activeGroup ? groupMembers(activeGroup, agents) : []
@@ -4071,7 +4071,7 @@ export function Workbench() {
         turnsRef.current.has(activeGroup.id) || (!text && !files.length)) return
     const key = activeGroup.id
     const userMessage: ChatMessage = {
-      id: key + '-u-' + Date.now(), role: 'user', timestamp: Date.now() / 1000,
+      id: key + '-u-' + crypto.randomUUID(), role: 'user', timestamp: Date.now() / 1000,
       blocks: text ? [{ kind: 'text', text }] : [], replyTo, attachments: toChatAttachments(files),
     }
     setThreads(current => ({ ...current, [key]: [...(current[key] ?? []), userMessage] }))

@@ -1,3 +1,4 @@
+import { createGroups } from './group-sync.mjs'
 import { readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -26,9 +27,11 @@ export function createSync(directory, seed) {
   function send(res) {
     res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(state))
   }
+  let groups
   const messages = createMessages()
   async function handle(req, res) {
     const params = new URL(req.url,'http://localhost').searchParams
+    if(params.get('groups')==='1') return (groups ??= createGroups(directory))(req,res,params)
     if(params.get('stream')==='1') return messages(req,res,params)
     if (req.method === 'GET') {
       if (new URL(req.url,'http://localhost').searchParams.get('since') !== state.revision) return send(res)
