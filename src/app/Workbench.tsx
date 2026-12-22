@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { MessageCircle, Plus, UsersRound } from 'lucide-react'
 import { AgentGroupDialog } from './AgentGroupDialog'
-import { useGroups, groupHistory, groupMembers, groupPrompt, groupPlan, publicStep, recentGroupWork, type AgentGroup, type GroupStep } from './agentGroups'
+import { useGroups, groupHistory, groupMembers, groupPrompt, groupPlan, leadDecision, streamGroupStep, publicStep, recentGroupWork, type AgentGroup, type GroupStep } from './agentGroups'
 import { Button } from '../ui/Button'
 import { useTheme } from '../lib/useTheme'
 import { useAppearance } from '../lib/useAppearance'
@@ -1117,12 +1117,23 @@ export function Workbench() {
     const chatId = turn.chatId
     const key = turn.threadKey
     const step = turn.group
-    const finalStep = step && step.index === step.members.length - 1
+    const decision = step?.routing ? leadDecision(step,turn.text) : undefined
+    const delegated = status === 'Completed' && turn.stage !== 'Stopping' ? decision?.next : undefined
+    const finalStep = step && !delegated && step.index === step.members.length - 1
     if (step) {
       options.restoreDraft = false
       if (turn.stage === 'Stopping' && status !== 'Failed') status = 'Stopped'
+      if (decision || (step.routing && status !== 'Completed' && !streamGroupStep(step,turn.text))) {
+        // Never render or persist the internal routing envelope.
+        turn.segments = []
+        turn.text = decision?.answer ?? ''
+        if (decision?.invalid && status === 'Completed') {
+          status = 'Failed'
+          options.error = 'The lead could not assign the task. Please retry.'
+        }
+      }
       if (status === 'Stopped') options.error = 'Group task stopped.'
-      if (status === 'Completed' && !turn.text.trim() && !turn.previewPath) {
+      if (!delegated && status === 'Completed' && !turn.text.trim() && !turn.previewPath) {
         status = 'Failed'
         options.error = 'No answer received. The group task stopped.'
       }
@@ -1283,6 +1294,8 @@ export function Workbench() {
         message.authorProfile = turn.profile
         if (status === 'Completed' && (finalStep || step.mode === 'direct')) {
           message.groupParticipants = [...new Set(step.members.map(agent => agent.id))]
+          const roles = decision?.roles ?? step.roleChanges
+          if (roles && Object.keys(roles).length) message.groupRoles = roles
         }
       }
       if (turn.runtime) {
@@ -1356,10 +1369,11 @@ export function Workbench() {
 
     if (!step) mirror.current(turn,replies)
     if (live && key.startsWith('agent:')) syncHistory.current(key.slice(6))
-    if (step && !publicStep(step)) {
+    const helperFailed = !!step?.assignments && !finalStep && status === 'Failed' && turn.stage !== 'Stopping'
+    if (step && (delegated || !publicStep(step))) {
       // Private notes go only to subsequent agents, including when a turn fails.
       replies.length = 0
-      if (status !== 'Completed') replies.push({
+      if (!helperFailed && status !== 'Completed') replies.push({
         id: turn.replyId, role: 'assistant', error: true, run,
         blocks: [{ kind: 'text', text: options.error || 'Group task stopped.' }],
       })
@@ -1389,10 +1403,13 @@ export function Workbench() {
         updateAgentStatus(statusAgentId, status === 'Failed' ? 'error' : status === 'Completed' ? 'done' : 'idle')
       }
     }
-    if (step && status === 'Completed' && !finalStep) {
+    if (delegated) {
+      void startGroupStep(key, turn.userMessage, turn.files, delegated)
+    } else if (step && (status === 'Completed' || helperFailed) && !finalStep) {
       void startGroupStep(key, turn.userMessage, turn.files, {
         ...step, index: step.index + 1,
-        contributions: [...step.contributions, { name: step.members[step.index].name, text: turn.text || turn.previewPath || '' }],
+        contributions: [...step.contributions, { name: step.members[step.index].name,
+          text: helperFailed ? 'Assignment failed. No verified result.' : turn.text || turn.previewPath || '' }],
       })
     }
   }
@@ -4061,7 +4078,7 @@ export function Workbench() {
     }
     setThreads(current => ({ ...current, [key]: [...(current[key] ?? []), userMessage] }))
     void startGroupStep(key, userMessage, files, {
-      ...groupPlan(activeGroup, members, text), index: 0, context: groupHistory(threads[key] ?? []), contributions: [],
+      ...groupPlan(activeGroup, members, text, threads[key]), index: 0, context: groupHistory(threads[key] ?? []), contributions: [],
       task: replyTo ? 'Quoted message: ' + JSON.stringify(replyTo.excerpt) + '\n\n' + text : text,
     })
   }
@@ -4384,7 +4401,7 @@ export function Workbench() {
   const groupPreviews = Object.fromEntries(groups.map(group => {
     const turn = chatTurns[group.id]
     const step = turn?.group
-    if (step) groupProgress[group.id] = (step.index + 1) + '/' + step.members.length + ' · ' + step.members[step.index].name + ' · ' + turn.stage
+    if (step) groupProgress[group.id] = (step.members.length > 1 ? (step.index + 1) + '/' + step.members.length + ' · ' : '') + step.members[step.index].name + ' · ' + turn.stage
     return [group.id, previewOf(threads[group.id], '')]
   }))
   const createLabel = groupsTab ? 'Create group' : 'Create agent'
@@ -4529,7 +4546,7 @@ export function Workbench() {
               <ChatView
                 key={activeGroup.id}
                 title={activeGroup.name}
-                agent={members.find(member => member.id === groupTurn?.agentId) ?? members.at(-1) ?? activeAgent}
+                agent={members.find(member => member.id === (groupTurn?.agentId ?? activeGroup.lead)) ?? activeAgent}
                 agentChat
                 group={{ members, lead: activeGroup.lead, mode: activeGroup.mode ?? 'normal',
                   progress: groupProgress[activeGroup.id], notice: groupNotice || groupData.error,
@@ -4538,7 +4555,7 @@ export function Workbench() {
                 draft={chatDrafts[activeGroup.id] ?? ''}
                 onDraftChange={value => setChatDraft(activeGroup.id, value)}
                 pending={!!groupTurn}
-                liveSegments={groupTurn?.group && publicStep(groupTurn.group) ? groupTurn.segments : undefined}
+                liveSegments={groupTurn?.group && streamGroupStep(groupTurn.group,groupTurn.text) ? groupTurn.segments : undefined}
                 liveMessageId={groupTurn?.userMessage.id}
                 vaultPrompt={vaultPrompts.find(prompt => prompt.threadKey === activeGroup.id)}
                 approvals={approvals.filter(item => item.threadKey === activeGroup.id)}

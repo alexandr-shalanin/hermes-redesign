@@ -2,17 +2,43 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { groupHistory, groupMembers, groupPrompt, readGroups, groupPlan, publicStep, recentGroupWork } from '../src/app/agentGroups'
 import type { Agent } from '../src/app/data'
+import { leadDecision, streamGroupStep } from '../src/app/agentGroups'
 
 const pair = ['Dave', 'Ave'].map(name => ({ name, id: name } as Agent))
 const team = { id: 'group:1', name: 'Team', members: ['Dave', 'Ave'], lead: 'Ave', ordered: true }
 
-test('only the final normal response is public even when the lead starts', () => {
+test('only the lead starts in normal mode, independently of member order', () => {
   const first = { ...team, lead: 'Dave' }
   const plan = groupPlan(first, groupMembers(first, pair), 'mail@Ave.example')
-  assert.deepEqual(plan.members.map(a => a.name), ['Dave', 'Ave', 'Dave'])
-  assert.deepEqual(plan.members.map((_,index) => publicStep({
-    ...plan, index, task: '', context: '[]', contributions: [],
-  })), [false, false, true])
+  assert.deepEqual(plan.members.map(a => a.name), ['Dave'])
+  const step = {...plan, index:0, task:'hello', context:'[]', contributions:[]}
+  assert.equal(leadDecision(step,'Hello!'),undefined)
+  assert.equal(streamGroupStep(step,'Hello!'),true)
+  assert.equal(streamGroupStep(step,'TEAM_'),false)
+  assert.deepEqual(plan.routing?.helpers.map(a => a.name),['Ave'])
+})
+
+test('roles persist in group history and the lead can recruit a subset once', () => {
+  const members = [...pair,{id:'Markus',name:'Markus'} as Agent]
+  const start = {...groupPlan(team,members,''),index:0,task:'roles',context:'[]',contributions:[]}
+  const decide = (data:object) => leadDecision(start,start.routing!.marker+' '+JSON.stringify(data))
+  const saved = decide({roles:[{member:1,role:'Telegram'}],answer:'OK'})
+  assert.equal(saved?.next,undefined)
+  assert.deepEqual(saved?.roles,{Dave:'Telegram'})
+  const next = groupPlan(team,members,'news',[{role:'assistant',id:'1',blocks:[],groupRoles:saved?.roles}])
+  assert.match(groupPrompt({...start,...next}),/Telegram/)
+  const task = {member:1,task:'Collect news'}
+  const worker = decide({tasks:[task]})!.next!
+  assert.deepEqual(worker.members.map(m => m.id),['Dave','Ave'])
+  assert.equal(publicStep(worker),false)
+  assert.match(groupPrompt(worker),/Collect news/)
+  assert.equal(leadDecision(worker,start.routing!.marker+' {}'),undefined)
+  assert.equal(publicStep({...worker,index:1}),true)
+  assert.equal(decide({tasks:[task,task]})?.invalid,true)
+  assert.equal(decide({tasks:[{...task,member:3}]})?.invalid,true)
+  const both = decide({tasks:[{member:2,task:'Check it'},task]})!.next!
+  assert.deepEqual(both.assignments,['Collect news','Check it'])
+  assert.deepEqual(both.members.map(m => m.name),['Dave','Markus','Ave'])
 })
 
 test('discussion replies are bounded and @ overrides either mode', () => {

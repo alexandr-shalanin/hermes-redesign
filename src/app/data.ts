@@ -170,6 +170,7 @@ export interface ChatMessage {
   author?: string
   authorProfile?: string
   groupParticipants?: string[]
+  groupRoles?: Record<string,string>
   id: string
   /** Local arrival time for new replies. History loads have no timestamp. */
   receivedAt?: number
