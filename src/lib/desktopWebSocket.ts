@@ -34,6 +34,11 @@ class DesktopWebSocket {
     try {
       const plugin = await import('@tauri-apps/plugin-websocket')
       const socket = await plugin.default.connect(url)
+      if (this.readyState !== DesktopWebSocket.CONNECTING) {
+        // The gateway may have timed out while the native handshake was in flight.
+        await socket.disconnect().catch(() => undefined)
+        return
+      }
       this.socket = socket
       this.readyState = DesktopWebSocket.OPEN
       this.unlisten = socket.addListener((message) => {
@@ -53,6 +58,7 @@ class DesktopWebSocket {
       })
       this.onopen?.(new Event('open'))
     } catch (error) {
+      if (this.closeEmitted) return
       this.readyState = DesktopWebSocket.CLOSED
       this.onerror?.(new Event('error'))
       this.onclose?.(
@@ -76,7 +82,7 @@ class DesktopWebSocket {
   send(data: string | ArrayBufferLike | Blob | ArrayBufferView) {
     if (!this.socket || this.readyState !== DesktopWebSocket.OPEN) return
     if (typeof data === 'string') {
-      void this.socket.send(data)
+      void this.socket.send(data).catch(() => this.close(1006))
       return
     }
     if (data instanceof Blob) {
@@ -103,7 +109,8 @@ class DesktopWebSocket {
       this.emitClose(code, reason)
       return
     }
-    void this.socket.disconnect().finally(() => this.emitClose(code, reason))
+    void this.socket.disconnect().catch(() => undefined)
+    this.emitClose(code, reason)
   }
 }
 

@@ -16,14 +16,21 @@ interface State {
 
 export const sharedAgent = (id: string) => /^agent-[a-zA-Z0-9_-]+$/.test(id)
 
+// Keep the same server allowlist when the web client uses Vite's local proxy.
+export function supportsAgentSync(base?: string) {
+  const host = 'https://virtual-petal-sztkhm.mycloudvps.de'
+  const target = typeof __HERMES_PROXY_TARGET__ === 'string' && typeof window !== 'undefined' &&
+    base === window.location.origin + '/hermes' ? __HERMES_PROXY_TARGET__ : base
+  return target === host || target === host + '/mobile'
+}
+
 export function useAgentSync(endpoint: HermesEndpoint | null, apply: (data: State, refresh: boolean) => void) {
   const receive = useRef(apply)
   receive.current = apply
   const send = useRef<(change:Change)=>void>(()=>{})
   useEffect(() => {
     const base = endpoint?.url.replace(/\/+$/, '')
-    const host = 'https://virtual-petal-sztkhm.mycloudvps.de'
-    if (!endpoint?.token || (base !== host && base !== host+'/mobile')) return
+    if (!endpoint?.token || !supportsAgentSync(base)) return
     const url = base+'/api/agent-sync'
     const headers = { Authorization:'Bearer '+endpoint.token, 'Content-Type':'application/json' }
     const storage = 'hermes-sync-outbox:'+base

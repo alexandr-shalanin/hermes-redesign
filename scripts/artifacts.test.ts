@@ -11,6 +11,28 @@ import {
 } from '../src/lib/artifacts'
 import { cleanUserMessageText } from '../src/lib/gatewayHistory'
 
+test('a saved HTML file in a normal reply becomes a single preview card', () => {
+  const path = '/root/.hermes/profiles/agent-123/cache/scratch/basketball-quiz.html'
+  const reply = 'Готово. Файл: `' + path + '`.\n::preview{file="' + path + '"}'
+  assert.deepEqual(parseHtmlArtifacts(reply), [
+    { kind: 'text', text: 'Готово.' },
+    { kind: 'artifact', artifact: { name: 'basketball-quiz.html', title: 'basketball-quiz.html', html: '', path } },
+  ])
+})
+
+test('local HTML links, inline code and plain paths support spaces and punctuation', () => {
+  const cards = parseHtmlArtifacts('[Открыть](file:///root/тест 1.html)\n`/root/тест 2.htm`\n/root/test.HTML.')
+  assert.deepEqual(cards.flatMap(part => part.kind === 'artifact' ? [part.artifact.path] : []),
+    ['/root/тест 1.html', '/root/тест 2.htm', '/root/test.HTML'])
+})
+
+test('web links and code examples never open a gateway file', () => {
+  for (const text of ['https://site.test/a.html', '[link](https://site.test/a.html)', '//site.test/a.html',
+    '/root/../x.html', '/root/x.html.bak', '    /root/a.html', '```sh\ncat /root/a.html\n```']) {
+    assert.deepEqual(parseHtmlArtifacts(text), [{ kind: 'text', text: text.trim() }])
+  }
+})
+
 const page = (title: string, body = '<h1>Report</h1>') =>
   `<!DOCTYPE html><html><head><title>${title}</title></head><body>${body}</body></html>`
 

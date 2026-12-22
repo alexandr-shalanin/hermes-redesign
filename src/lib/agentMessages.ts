@@ -42,13 +42,14 @@ export function receiptAfterTurn(result: {
 
 export function messageInstructions(skill: string, roster: Teammate[], self: string, sender?: Teammate) {
   const instructions = skill.replace(/^---\r?\n[\s\S]*?\n---\r?\n/, '').trim()
+  const start = 'When starting a task that requires work or tools, first write one brief chat update in your own words in the user’s language. Say what concrete action you are starting and what you are working on. Avoid generic acknowledgements and canned phrases. Put this text alongside the first tool call before executing it. Continue without waiting for a reply. Do not send an external notification. Answer simple questions directly and respect strict output formats.'
   if (sender) return [
     '[HERMES_AGENT_FROM] ' + JSON.stringify({ id: sender.id, name: sender.name }),
     'This turn is an incoming message from the agent above.',
-    instructions,
+    instructions, start,
   ].join('\n')
   const peers = roster.filter(agent => agent.id !== self).map(({ id, name }) => ({ id, name }))
-  return peers.length ? instructions + '\nTeammates (JSON) ' + JSON.stringify(peers) : ''
+  return [peers.length ? instructions + '\nTeammates (JSON) ' + JSON.stringify(peers) : '', start].filter(Boolean).join('\n')
 }
 
 export function parseAgentMessage(body: string): AgentMessage | undefined {
@@ -71,11 +72,21 @@ export function addressedTask(request: string, roster: Teammate[]) {
   const command = /^(?:пожалуйста[,\s]+|please\s+)?(?:передай|напиши|отправь|попроси|поручи|скажи|делегируй|сообщи|перешли|tell|ask|message|send to)\s+(?:агенту\s+|агента\s+|(?:сообщение|задание|задачу)\s+)?@?(.+)$/isu.exec(request.trim())
   if (!command) return
   const rest = command[1]
-  const matched = roster.filter(({ name }) => name && rest.slice(0, name.length).toLowerCase() === name.toLowerCase() &&
-    /^[\s,:—-]/.test(rest.slice(name.length)))
-  if (matched.length !== 1) return
-  const target = matched[0]
-  const text = rest.slice(target.name.length).replace(/^[\s,:—-]+/, '')
+  const aliases: Record<string,string[]> = {
+    dave:['дейв','дэйв','дев'], ave:['эйв','ейв','аве'], markus:['маркус'],
+    maxwell:['максвелл','максвел'], jacob:['джейкоб','якоб'],
+    kip:['кип'], nora:['нора','норе','нору'], haru:['хару'],
+  }
+  const matches = roster.flatMap(target => {
+    const name = target.name.trim().toLowerCase()
+    const variants = [name, ...(aliases[name] ?? [])].flatMap(n =>
+      /[бвгджзклмнпрстфхцчшщ]$/i.test(n) ? [n,n+'у',n+'а'] : [n])
+    const prefix = variants.find(n => n && rest.toLowerCase().startsWith(n) && /^[\s,:—-]/.test(rest.slice(n.length)))
+    return prefix ? [{target,prefix}] : []
+  })
+  if (matches.length !== 1) return
+  const {target,prefix} = matches[0]
+  const text = rest.slice(prefix.length).replace(/^[\s,:—-]+/, '').replace(/^агенту\s+/i,'')
   if (text && text.length <= 4000) return { target, text }
 }
 

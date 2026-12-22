@@ -13,6 +13,7 @@ import {
   Search,
   Settings,
   Trash2,
+  UsersRound,
 } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
 import { formatSessionTime } from '../lib/hermes'
@@ -20,9 +21,13 @@ import { sidebarPreview } from './sidebarPreview'
 import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentActivity } from './agentStatus'
 import type { Agent } from './data'
+import type { AgentGroup } from './agentGroups'
 import { ModelMark } from './ModelMark'
 
 interface AgentsSidebarProps {
+  groups?: AgentGroup[]
+  progress: Record<string, string>
+  onSelectGroup: (id: string) => void
   compact: boolean
   onCreateAgent: () => void
   agents: Agent[]
@@ -71,6 +76,7 @@ interface DragSession {
 const DRAG_THRESHOLD = 5
 
 export function AgentsSidebar({
+  groups, progress, onSelectGroup,
   compact,
   onCreateAgent,
   agents,
@@ -312,6 +318,8 @@ export function AgentsSidebar({
   }, [])
 
   const q = compact ? '' : query.trim().toLowerCase()
+  const matchingGroups = groups?.filter(group => group.name.toLowerCase().includes(q) ||
+    group.members.some(id => agents.find(agent => agent.id === id)?.name.toLowerCase().includes(q)))
   const plainPreviews = new Map(
     agents.map((agent) => [agent.id, sidebarPreview(previews[agent.id])]),
   )
@@ -517,7 +525,7 @@ export function AgentsSidebar({
           <input
             className="field field-sm"
             placeholder="Search"
-            aria-label="Search agents"
+            aria-label={groups ? 'Search groups' : 'Search agents'}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -525,6 +533,19 @@ export function AgentsSidebar({
       </div>
 
       <div className="sidebar-body">
+        {matchingGroups ? <div className="agent-groups">
+          {matchingGroups.map(group => <button key={group.id} type="button" className="group-row"
+            title={group.name} aria-current={selectedAgentId === group.id ? 'page' : undefined}
+            onClick={() => onSelectGroup(group.id)}>
+            <UsersRound size={22} />
+            {!compact && <span>{group.name}<small>{progress[group.id] || previews[group.id] ||
+              group.members.map(id => agents.find(agent => agent.id === id)?.name ?? '—').join(', ')}</small></span>}
+            {unreadAgents[group.id] && <i aria-label="Unread message" />}
+          </button>)}
+          {!matchingGroups.length && !compact && <p className="t-caption side-empty">
+            {q ? 'No matching groups' : 'No groups yet'}
+          </p>}
+        </div> : <>
         <ul className="agent-list" ref={listRef}>
           {visible.map((agent, index) => renderAgent(agent, index, true))}
         </ul>
@@ -565,12 +586,13 @@ export function AgentsSidebar({
             Nothing matches “{query.trim()}”.
           </p>
         ) : null}
+        </>}
       </div>
 
 
       <div className="side-foot">
         {compact && (
-          <button type="button" className="side-link" aria-label="Create agent" title="Create agent" onClick={onCreateAgent}>
+          <button type="button" className="side-link" aria-label={groups ? 'Create group' : 'Create agent'} title={groups ? 'Create group' : 'Create agent'} onClick={onCreateAgent}>
             <Plus size={19} strokeWidth={1.7} />
           </button>
         )}

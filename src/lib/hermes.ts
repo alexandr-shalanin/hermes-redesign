@@ -37,6 +37,7 @@ export interface HermesSessionPreview {
 }
 
 export interface HermesSessionRecord extends HermesSessionPreview {
+  transcript_revision?: number
   created_source?: string | null
   user_id?: string | null
   session_key?: string | null
@@ -391,8 +392,13 @@ export async function fetchHistory(
   endpoint: HermesEndpoint,
   sessionId: string,
   profile?: string,
+  latest?: number,
 ): Promise<HermesHistory> {
   const query = new URLSearchParams({ inline_images: 'false' })
+  if (latest) {
+    query.set('order','latest')
+    query.set('limit',String(latest))
+  }
   if (profile) query.set('profile', profile)
   return request<HermesHistory>(
     endpoint,
@@ -464,10 +470,16 @@ export async function readGatewayImage(
   throw lastError instanceof Error ? lastError : new Error('The gateway did not return this image.')
 }
 
-export async function readPreviewFile(endpoint: HermesEndpoint, path: string, signal: AbortSignal) {
-  const {data_url} = await request<{data_url?: string}>(endpoint,
-    '/api/files/read?' + new URLSearchParams({path}), {signal})
-  const match = data_url?.match(/^data:([^;,]*)[^,]*;base64,(.*)$/s)
+export async function readPreviewFile(endpoint: HermesEndpoint, path: string, signal: AbortSignal, profile?: string, sessionId?: string) {
+  const query = new URLSearchParams({ path })
+  if (profile && profile !== 'default') query.set('profile', profile)
+  if (sessionId) query.set('session_id', sessionId)
+  const read = (route: string) => request<{data_url?: string; dataUrl?: string}>(endpoint, route + '?' + query, { signal })
+  const result = await read('/api/files/read').catch(error => {
+    if (!(error instanceof HermesRequestError) || ![404, 405].includes(error.status ?? 0)) throw error
+    return read('/api/fs/read-data-url')
+  })
+  const match = (result.data_url ?? result.dataUrl)?.match(/^data:([^;,]*)[^,]*;base64,(.*)$/s)
   if (!match) throw Error('File unavailable')
   if (match[2].length > 32_000_000) throw Error('File too large for preview')
   const bytes = Uint8Array.from(atob(match[2]), char=>char.charCodeAt(0))

@@ -1,10 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { transportFetch } from '../lib/transport'
+import { supportsAgentSync } from './useAgentSync'
 import type { HermesEndpoint } from '../lib/hermes'
 import type { ChatMessage } from './data'
 
-type Turn = {threadKey:string; chatId:string; userMessage:ChatMessage; text:string}
-type Update = {client:string; key:string; session:string; user:ChatMessage; text:string; replies?:ChatMessage[]}
+import type { MessageSegment } from './chatGroups'
+type Step = Extract<MessageSegment,{kind:'text'|'user'}>
+type Turn = {threadKey:string; chatId:string; userMessage:ChatMessage; text:string; segments?:MessageSegment[]; followupFor?:string}
+type Update = {client:string; key:string; session:string; user:ChatMessage; text:string; replies?:ChatMessage[]; steps?:Step[]; followupFor?:string}
 
 export function useMessageSync(endpoint:HermesEndpoint|null, apply:(u:Update)=>void) {
   const receive = useRef(apply)
@@ -12,14 +15,14 @@ export function useMessageSync(endpoint:HermesEndpoint|null, apply:(u:Update)=>v
   const send = useRef<(turn:Turn, replies?:ChatMessage[])=>void>(()=>{})
   useEffect(()=>{
     const base = endpoint?.url.replace(/\/+$/, '')
-    if (!endpoint?.token || !/^https:\/\/virtual-petal-sztkhm\.mycloudvps\.de(\/mobile)?$/.test(base || '')) return
+    if (!endpoint?.token || !supportsAgentSync(base)) return
     const url = base+'/api/agent-sync?stream=1'
     const headers = {Authorization:'Bearer '+endpoint.token,'Content-Type':'application/json'}
     const client = crypto.randomUUID()
     const controller = new AbortController()
     const signal = controller.signal
     const pending = new Map<string,Update>()
-    const last = new WeakMap<Turn,string>()
+    const last = new WeakMap<Turn,{text:string; steps:number}>()
     let busy = false
     const pause = (ms:number)=>new Promise(resolve=>setTimeout(resolve,ms))
     async function flush(){
@@ -37,11 +40,16 @@ export function useMessageSync(endpoint:HermesEndpoint|null, apply:(u:Update)=>v
       busy=false
     }
     send.current=(turn,replies)=>{
-      if(turn.userMessage.id.startsWith('resume-') || !turn.threadKey.startsWith('agent:agent-') || (!replies && last.get(turn)===turn.text)) return
-      last.set(turn,turn.text)
-      const {id,role,blocks,timestamp,replyTo} = turn.userMessage
-      pending.set(id,{client,key:turn.threadKey,session:turn.chatId,user:{id,role,blocks,timestamp,replyTo},
-        text:replies?'':turn.text,replies:replies?.map(({id,role,blocks,timestamp,time,images,error})=>({id,role,blocks,timestamp,time,images,error}))})
+      if(turn.userMessage.id.startsWith('resume-') || !turn.threadKey.startsWith('agent:agent-')) return
+      const prior=last.get(turn)
+      const count=turn.segments?.length ?? 0
+      if (!replies && prior?.text===turn.text && prior.steps===count) return
+      last.set(turn,{text:turn.text,steps:count})
+      const steps=!replies && turn.segments?.some(s=>s.kind==='user' || s.kind==='activity')
+        ? turn.segments.filter((s):s is Step=>s.kind==='user'||s.kind==='text') : undefined
+      const {id,role,blocks,timestamp,replyTo,fromAgent} = turn.userMessage
+      pending.set(id,{client,steps,followupFor:turn.followupFor,key:turn.threadKey,session:turn.chatId,user:{id,role,blocks:fromAgent ? [] : blocks,timestamp,replyTo,fromAgent},
+        text:replies?'':turn.text,replies:replies?.map(({id,role,blocks,timestamp,time,images,error,handoff})=>({id,role,blocks,timestamp,time,images,error,handoff:handoff && {...handoff,state:"archived" as const}}))})
       void flush()
     }
     async function listen(){

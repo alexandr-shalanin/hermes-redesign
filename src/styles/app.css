@@ -3859,3 +3859,6 @@ body.is-agent-dragging * {
   > :is(.sidebar-head, .sidebar-body, .chats-sidebar-controls, .side-foot, .agents-head) {
   opacity: 0;
 }
+
+.completion-notices { position:fixed; right:20px; top:54px; z-index:2000; display:grid; gap:8px; }
+.completion-notices button { border:1px solid color-mix(in srgb,currentColor 15%,transparent); background:var(--surface-1,Canvas); color:var(--text-1); border-radius:16px; padding:14px 20px; box-shadow:0 6px 24px #0002; cursor:pointer; animation:message-in .2s ease-out; }
