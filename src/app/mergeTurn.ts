@@ -2,7 +2,7 @@ import type { ChatMessage } from './data'
 
 function signature(message:ChatMessage) {
   return JSON.stringify([message.blocks.filter(b=>b.kind!=='tool').map(b=>b.kind==='text'?b.text.trim():b),
-    message.images ?? [],message.handoff,message.attachments?.map(a=>a.name)])
+    message.images ?? [],message.handoff?.to,message.attachments?.map(a=>a.name)])
 }
 
 // A real user prompt, including a repeated prompt, always starts a new turn.
@@ -56,7 +56,26 @@ export function mergeTurn(thread:ChatMessage[],user:ChatMessage,response:ChatMes
       }
     }
   }
-  const next=thread.filter(m=>!ids.has(m.id))
+  const next=thread.filter(m=>!ids.has(m.id) && !m.id.startsWith(user.id+'-stream-'))
   next.splice(index<0?next.length:index,0,user,...response)
   return next
+}
+
+// Preserve local quote, reaction ID and File objects, but never let client
+// insertion order replace the sequence returned by the gateway.
+export function reconcileHistory(saved:ChatMessage[], current:ChatMessage[]) {
+  const local = current.filter(m=>/^(local-|steer-)/.test(m.id) && m.timestamp && !m.id.endsWith('-stream'))
+  if (!local.length) return saved
+  const used = new Set<string>()
+  return saved.map(row=>{
+    if (!row.timestamp) return row
+    const match = local.find(m=>m.role===row.role && !used.has(m.id) &&
+      Math.abs(m.timestamp!-row.timestamp!) < 12 &&
+      (signature(m)===signature(row) || (m.role==='user' && !!m.attachments?.length &&
+       m.blocks.every(b=>b.kind==='text' && row.blocks.some(r=>r.kind==='text' && r.text.startsWith(b.text))))))
+    if (!match) return row
+    used.add(match.id)
+    return {...row,id:match.id,handoff:match.handoff ?? row.handoff,replyTo:match.replyTo,attachments:match.attachments,
+      blocks:match.attachments?.length ? match.blocks : row.blocks,run:match.run}
+  })
 }

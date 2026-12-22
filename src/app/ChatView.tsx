@@ -2,7 +2,7 @@ import { VaultCard } from './VaultCard'
 import type { VaultPrompt } from '../lib/serverVault'
 import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { ChevronLeft, Ellipsis, PanelRight, CircleAlert, X } from 'lucide-react'
+import { UsersRound, Settings2, ChevronLeft, Ellipsis, PanelRight, CircleAlert, X } from 'lucide-react'
 import { IconButton } from '../ui/IconButton'
 import {
   AssistantMessage,
@@ -58,6 +58,7 @@ function ReplyText({
 }
 
 interface ChatViewProps {
+  group?: { members: Agent[]; lead: string; mode: 'normal' | 'discussion'; progress?: string; notice?: string; onStop: () => void }
   title: string
   agent?: Agent
   agentActivity?: AgentActivity
@@ -89,12 +90,14 @@ interface ChatViewProps {
   onSteer?: (text: string, replyTo?: MessageQuote) => Promise<boolean>
   onStartCall?: () => void
   onOpenAttachment?: (item: ChatAttachment, items?: ChatAttachment[]) => void
+  imageSessionId?: string
   onOpenArtifact?: (artifact: HtmlArtifact) => void
   imageEndpoint?: HermesEndpoint | null
   imageProfile?: string
 }
 
 export function ChatView({
+  group,
   title,
   agent,
   agentActivity,
@@ -125,7 +128,7 @@ export function ChatView({
   onSteer,
   onStartCall,
   onOpenAttachment,
-  onOpenArtifact,
+  onOpenArtifact, imageSessionId,
   imageEndpoint,
   imageProfile,
 }: ChatViewProps) {
@@ -166,13 +169,6 @@ export function ChatView({
             : 0),
     0,
   ) ?? 0
-  // Messenger-style agents keep the live text behind the status orb and finish
-  // as one bubble. Custom themes stream the answer with their chat reveal.
-  const lastLiveIndex = liveSegments ? liveSegments.length - 1 : -1
-  const streamingTextIndex =
-    pending && !customTheme && lastLiveIndex >= 0 && liveSegments?.[lastLiveIndex]?.kind === 'text'
-      ? lastLiveIndex
-      : -1
   const chatModel: ChatModel = {
     id: model,
     label: model === 'hermes-agent' ? 'Default model' : displayModelName(model),
@@ -275,12 +271,14 @@ export function ChatView({
           />
         ))}
         {artifacts.map((artifact, index) => (
-          <ArtifactCard key={`${artifact.name}:${index}`} artifact={artifact} onOpen={onOpenArtifact} />
+          <ArtifactCard key={`${artifact.name}:${index}`} artifact={artifact.path ? {
+            ...artifact, profile: message.authorProfile ?? imageProfile, sessionId: artifact.sessionId ?? imageSessionId,
+          } : artifact} onOpen={onOpenArtifact} />
         ))}
       </>
     ) : undefined
     const gallery = images.length ? (
-      <AgentImageGallery images={images} endpoint={imageEndpoint} profile={imageProfile} />
+      <AgentImageGallery images={images} endpoint={imageEndpoint} profile={message.authorProfile ?? imageProfile} />
     ) : undefined
     const replyText = content
       .map((block) => block.kind === 'text' ? block.text : '')
@@ -290,7 +288,7 @@ export function ChatView({
     if (content.length || files || gallery) threadItems.push(
       <AssistantMessage
         key={message.id}
-        name={assistantName}
+        name={message.author ?? assistantName}
         time={message.time}
         reaction={reaction}
         onReactionClick={removeReaction}
@@ -299,6 +297,7 @@ export function ChatView({
         below={gallery && !captionImages ? gallery : undefined}
         footer={files}
       >
+        {message.author && <strong className="group-author">{message.author}</strong>}
         {content.map((block, index) => {
           if (block.kind === 'text') {
             return <ReplyText key={index} text={block.text} arriving={arriving} />
@@ -350,9 +349,8 @@ export function ChatView({
       if (segment.kind === 'text' && !segment.text.trim()) return
       const itemNumber = segmentNumber
       segmentNumber += 1
-      if (segment.kind === 'text' && index === streamingTextIndex) return
       const visibleText = segment.kind === 'text'
-        ? segment.text.split(PRODUCT_FENCE, 1)[0].split(MESSAGE_FENCE, 1)[0]
+        ? segment.text.split(PRODUCT_FENCE, 1)[0].split(MESSAGE_FENCE, 1)[0].replace(/^\s*(?:MEDIA:|::preview\{).*$/gim, '')
         : ''
       if (segment.kind === 'text' && !visibleText.trim()) return
       // Keep the live bubble key aligned with the stored split reply id so the
@@ -368,12 +366,13 @@ export function ChatView({
             ? <ArtifactCard artifact={segment.artifact} onOpen={onOpenArtifact} />
             : undefined}
         >
+          {group && agent && <strong className="group-author">{agent.name}</strong>}
           {segment.kind === 'text'
             ? [
                 <ReplyText
                   key={0}
                   text={visibleText}
-                  streaming={Boolean(customTheme)}
+                  streaming={index === liveSegments.length-1}
                   arriving={!customTheme}
                 />,
               ]
@@ -387,7 +386,17 @@ export function ChatView({
 
   return (
     <>
-      {agentChat && agent && onOpenAgent ? (
+      {group ? (
+        <header className="conversation-head group-head">
+          {onBack && <button className="float-control roster-back" aria-label="Show groups" onClick={onBack}><ChevronLeft size={25}/></button>}
+          <button type="button" className="chat-head-agent" disabled={pending} onClick={onOpenAgent}>
+            <UsersRound size={20} /><span className="chat-pill-name">{title}</span>
+            <small className="group-mode-label">{group.mode === 'discussion' ? 'Discussion' : 'Lead · ' + (group.members.find(m => m.id === group.lead)?.name ?? '—')}</small>
+          </button>
+          {pending ? <button className="group-stop" onClick={group.onStop}>Stop</button> :
+            <IconButton small label="Edit group" title="Edit group" onClick={onOpenAgent}><Settings2 size={18}/></IconButton>}
+        </header>
+      ) : agentChat && agent && onOpenAgent ? (
         <header className="conversation-head" data-tauri-drag-region>
           {onBack && <button className="float-control roster-back" aria-label="Show agents" onClick={onBack}>
             <ChevronLeft size={25}/>{!!unreadCount && <span>{unreadCount}</span>}
@@ -430,7 +439,14 @@ export function ChatView({
               {loadingHistory && messages.length === 0 ? (
                 <ChatLoadingSkeleton />
               ) : null}
-              {!loadingHistory && messages.length === 0 && customTheme === 'command-98' ? (
+              {group && !messages.length ? (
+                <div className="chats-empty group-empty">
+                  <div>{group.members.map(member => <AgentAvatar key={member.id} agent={member} size={56} />)}</div>
+                  <h2>{title}</h2>
+                  <p>{group.members.map(member => member.name).join(' → ')}</p>
+                  <p>{group.mode === 'discussion' ? 'Agents discuss the task in two rounds.' : 'Only the lead reports back.'} Mention @name for a direct reply.</p>
+                </div>
+              ) : !loadingHistory && messages.length === 0 && customTheme === 'command-98' ? (
                 <CommandIntro agent={title} />
               ) : !loadingHistory && messages.length === 0 ? (
                 <div className="chats-empty">
@@ -454,7 +470,7 @@ export function ChatView({
                 role="status"
               >
                 <AgentAvatar agent={agent} activity={liveActivity} size={32} />
-                <span className="agent-task-label">{AGENT_STATUS[liveActivity.status].label}</span>
+                <span className="agent-task-label">{group?.progress ?? AGENT_STATUS[liveActivity.status].label}</span>
               </div>
             ) : (
               <Streaming />
@@ -475,6 +491,7 @@ export function ChatView({
 
       <div className="chat-foot" style={bubbleTone}>
         <div className="chat-compose">
+          {group?.notice && <p className="group-progress" role="status">{group.notice}</p>}
           {actionError ? (
             <div className="chats-error chats-action-error" role="alert">
               <CircleAlert size={16} />
@@ -489,6 +506,7 @@ export function ChatView({
           </small>}
           <ChatComposer
             mobile={Boolean(onBack)}
+            members={group?.members}
             recipient={title}
             previous={customTheme === 'command-98' ? previousRequest(messages) : undefined}
             value={draft}
@@ -536,7 +554,7 @@ export function ChatView({
 
       <MessageMenu
         state={messageMenu.state}
-        assistantName={assistantName}
+        assistantName={messageMenu.state?.message.author ?? assistantName}
         reaction={messageMenu.state ? reactions?.[messageMenu.state.message.id] : undefined}
         onReact={(message, emoji) => onReactMessage?.(message.id, emoji)}
         onReply={reply}

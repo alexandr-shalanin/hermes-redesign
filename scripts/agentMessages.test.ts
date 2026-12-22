@@ -79,3 +79,10 @@ test('incoming tasks retain their sender without putting the private body in cha
   assert.ok(!JSON.stringify(restored).includes(hidden))
   assert.deepEqual(visibleRequest(hidden).blocks, [{ kind: 'text', text: hidden }])
 })
+
+test('Russian forms resolve to a single agent and preserve the original instruction',()=>{
+  const roster=[{id:'one',name:'Dave'},{id:'two',name:'Ave'}]
+  assert.deepEqual(addressedTask('передай дейву агенту чтобы проверил отчёт',roster),{target:roster[0],text:'чтобы проверил отчёт'})
+  assert.equal(addressedTask('передай дейву привет',[...roster,{id:'three',name:'Дейв'}]),undefined)
+  assert.equal(addressedTask('не передай дейву привет',roster),undefined)
+})

@@ -1,6 +1,7 @@
 import { storedReply } from './storedReply'
 import { AgentGridWave } from './AgentGridWave'
-import { cleanThread, mergeTurn, precedingHistory } from './mergeTurn'
+import { useTranscriptSync } from './useTranscriptSync'
+import { cleanThread, mergeTurn, precedingHistory, reconcileHistory } from './mergeTurn'
 import { useMessageSync } from './useMessageSync'
 import { RemoteFile } from './RemoteFile'
 import { useAgentSync, sharedAgent } from './useAgentSync'
@@ -9,7 +10,10 @@ import { parseVaultRequest, secureVaultEndpoint } from '../lib/serverVault'
 import type { VaultPrompt } from '../lib/serverVault'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Plus } from 'lucide-react'
+import { MessageCircle, Plus, UsersRound } from 'lucide-react'
+import { AgentGroupDialog } from './AgentGroupDialog'
+import { useGroups, groupHistory, groupMembers, groupPrompt, groupPlan, publicStep, recentGroupWork, type AgentGroup, type GroupStep } from './agentGroups'
+import { Button } from '../ui/Button'
 import { useTheme } from '../lib/useTheme'
 import { useAppearance } from '../lib/useAppearance'
 import { usePearlLight } from './PearlWord'
@@ -33,7 +37,7 @@ import type { CreateAgentInput } from './AgentCreateDialog'
 import { ChatView } from './ChatView'
 import { ArtifactViewer } from './ArtifactViewer'
 import type { HtmlArtifact } from '../lib/artifacts'
-import { parseHtmlArtifacts, withHtmlArtifactRule } from '../lib/artifacts'
+import { htmlFilePath, parseHtmlArtifacts, withHtmlArtifactRule } from '../lib/artifacts'
 import { extractImageRefs } from '../lib/agentMedia'
 import type { AgentImage } from '../lib/agentMedia'
 import { VoiceCall } from './VoiceCall'
@@ -364,6 +368,8 @@ interface Relay {
 }
 
 interface ChatTurn extends ChatRun {
+  previewPath?: string
+  group?: GroupStep
   relay?: Relay
   accepted?: boolean
   canDelegate?: boolean
@@ -585,6 +591,11 @@ function readStoredConnection(): HermesEndpoint | null {
     if (raw) {
       const parsed = JSON.parse(raw) as { url?: unknown; token?: unknown }
       if (typeof parsed.url === 'string' && parsed.url.trim()) {
+        // Loopback credentials are never saved. Reuse this dev server's
+        // current connection only for the exact configured proxy address.
+        if (PROXY_URL && normalizeUrl(parsed.url) === PROXY_URL && !parsed.token) {
+          return { url: PROXY_URL, token: ENV_TOKEN }
+        }
         return {
           url: parsed.url,
           token: typeof parsed.token === 'string' ? parsed.token : '',
@@ -648,6 +659,7 @@ function agentIdForProfile(profile?: string | null): string {
 }
 
 function agentIdForTurn(turn?: ChatTurn) {
+  if (turn?.group) return null
   if (turn?.agentId) return turn.agentId
   if (turn?.threadKey.startsWith('agent:')) return turn.threadKey.slice('agent:'.length)
   return turn?.profile ? agentIdForProfile(turn.profile) : null
@@ -854,6 +866,16 @@ export function Workbench() {
 
   const [live, setLive] = useState(false)
   const [endpoint, setEndpoint] = useState<HermesEndpoint | null>(null)
+  const [groupsTab, setGroupsTab] = useState(false)
+  const [selectedGroup, setSelectedGroup] = useState('')
+  const [editingGroup, setEditingGroup] = useState<AgentGroup | 'new' | null>(null)
+  const groupServer = endpoint?.url === PROXY_URL ? PROXY_TARGET : endpoint?.url
+  const groupData = useGroups(groupServer ?? 'demo', threads, setThreads)
+  const { groups } = groupData
+  const activeGroup = groupsTab ? groups.find(group => group.id === selectedGroup) ?? groups[0] : undefined
+  const members = activeGroup ? groupMembers(activeGroup, agents) : []
+  const visibleId = groupsTab ? activeGroup?.id : selectedAgentId
+  useEffect(() => { setEditingGroup(null) }, [visibleId, tab])
   const [agentMeta, setAgentMeta] = useState<Record<string, HermesSessionRecord>>({})
   const [profileModels, setProfileModels] = useState<Record<string, ChatModel>>({})
   const [agentSessionIds, setAgentSessionIds] = useState<Record<string, string>>({})
@@ -994,7 +1016,7 @@ export function Workbench() {
 
   useEffect(() => {
     setOpenArtifact(null)
-  }, [selectedAgentId, tab])
+  }, [visibleId, tab])
 
   useEffect(() => {
     setAgentSessionId(agentSessionIds[selectedAgentId] ?? null)
@@ -1004,7 +1026,7 @@ export function Workbench() {
     if (tab !== 'agents' || expanded) return
     const clearActiveAgentUnread = () => {
       if (document.hidden) return
-      const id = selectedAgentId
+      const id = visibleId
       if (!id) return
       setUnreadAgents((current) => {
         if (!current[id]) return current
@@ -1020,21 +1042,19 @@ export function Workbench() {
       window.removeEventListener('focus', clearActiveAgentUnread)
       document.removeEventListener('visibilitychange', clearActiveAgentUnread)
     }
-  }, [tab, selectedAgentId, expanded])
+  }, [tab, visibleId, expanded])
 
+  const selected = agents.find(agent => agent.id === selectedAgentId) ??
+    agents.find(agent => agent.pinned && !agent.hidden) ?? agents.find(agent => !agent.hidden) ?? agents[0]
   useEffect(() => {
-    if (agents.length && !agents.some((agent) => agent.id === selectedAgentId)) {
-      setSelectedAgentId((agents.find(agent => !agent.hidden) ?? agents[0]).id)
-    }
-  }, [agents, selectedAgentId])
-
-  // The empty state never renders a conversation or starts a session.
-  const selected = agents.find(agent => agent.id === selectedAgentId) ?? agents.find(agent => !agent.hidden) ?? agents[0]
+    if (selected && selected.id !== selectedAgentId) setSelectedAgentId(selected.id)
+  }, [selected?.id, selectedAgentId])
+  // The empty state below renders no conversation and opens no session.
   const activeAgent = selected ?? AGENTS[0]
-  activeViewRef.current = { tab, agentId: expanded ? null : selected?.id ?? null }
+  activeViewRef.current = { tab, agentId: expanded ? null : visibleId ?? null }
   callOpenRef.current = callOpen
   const inspectedAgent =
-    (inspectorAgentId &&
+    (!groupsTab && inspectorAgentId &&
       agents.find((agent) => agent.id === inspectorAgentId)) ||
     null
   const agentPreviews = useMemo(
@@ -1054,7 +1074,7 @@ export function Workbench() {
   })), [agents, threads, agentMeta, agentSessionIds])
   const threadKey = `agent:${activeAgent.id}`
   const agentSession = agentSessionId ? agentMeta[agentSessionId] : undefined
-  const historyId = live && tab === 'agents' ? agentSessionId : null
+  const historyId = live && selected?.id === selectedAgentId && tab === 'agents' ? agentSessionId : null
   const historyKey = historyId && `${threadKey}:${historyId}`
   const threadMessages = threads[threadKey]
   const messages = useMemo(()=>cleanThread(threadMessages ?? []),[threadMessages])
@@ -1107,7 +1127,7 @@ export function Workbench() {
 
   function publishTurn(turn: ChatTurn) {
     if (!turnIsCurrent(turn)) return
-    mirror.current(turn)
+    if (!turn.group) mirror.current(turn)
     setChatTurns((current) => ({ ...current, [turn.threadKey]: { ...turn } }))
   }
 
@@ -1120,6 +1140,17 @@ export function Workbench() {
     window.clearTimeout(turn.timer)
     const chatId = turn.chatId
     const key = turn.threadKey
+    const step = turn.group
+    const finalStep = step && step.index === step.members.length - 1
+    if (step) {
+      options.restoreDraft = false
+      if (turn.stage === 'Stopping' && status !== 'Failed') status = 'Stopped'
+      if (status === 'Stopped') options.error = 'Group task stopped.'
+      if (status === 'Completed' && !turn.text.trim() && !turn.previewPath) {
+        status = 'Failed'
+        options.error = 'No answer received. The group task stopped.'
+      }
+    }
     const receivedAt = performance.now()
     const replyTime = nowTime()
     const run = { status, durationMs: receivedAt - turn.startedAt }
@@ -1261,9 +1292,36 @@ export function Workbench() {
       })
     }
 
-    if (live) {
-      if (status === 'Completed' && !callOpenRef.current) playAgentReplySound()
-      const finishedAgentId = key.startsWith('agent:') ? key.slice('agent:'.length) : null
+    if (turn.previewPath && !replies.some(reply => reply.blocks.some(block =>
+      block.kind === 'artifact' && block.artifact.path === turn.previewPath))) {
+      const path = turn.previewPath
+      const name = path.split('/').pop()!
+      replies.at(-1)!.blocks.push({ kind: 'artifact', artifact: { path, name, title: name, html: '' } })
+    }
+    if (step) {
+      for (const message of replies) {
+        for (const block of message.blocks) {
+          if (block.kind === 'artifact' && block.artifact.path) block.artifact.sessionId = chatId
+        }
+        message.author = step.members[step.index].name
+        message.authorProfile = turn.profile
+        if (status === 'Completed' && (finalStep || step.mode === 'direct')) {
+          message.groupParticipants = [...new Set(step.members.map(agent => agent.id))]
+        }
+      }
+      if (turn.runtime) {
+        runtimeRef.current.delete(chatId)
+        reasoningRef.current.delete(turn.runtime)
+        void gatewayRef.current?.request('session.close', {
+          session_id: turn.runtime, profile: turn.profile,
+        }, 8000).catch(() => undefined)
+      }
+    }
+    if (live && (!step || finalStep || status !== 'Completed')) {
+      if (status === 'Completed' && !callOpenRef.current) {
+        playAgentReplySound()
+      }
+      const finishedAgentId = step ? key : key.startsWith('agent:') ? key.slice('agent:'.length) : null
       if (
         finishedAgentId &&
         status === 'Completed' &&
@@ -1293,6 +1351,9 @@ export function Workbench() {
     const outgoing = last?.handoff
     if (outgoing && status === 'Completed' && source && turn.canDelegate && !turn.relay) {
       const explicit = request?.kind === 'text' && !turn.segments.some(segment => segment.kind === 'user')
+      const task = explicit ? addressedTask(request.text, agents) : undefined
+      // Only relay the user's own words, even when the model paraphrased them.
+      if (task?.target.id === outgoing.to) outgoing.text = task.text
       outgoing.state = deliveryState(outgoing, source.id, agents, explicit ? request.text : '')
     }
     if (turn.relay) {
@@ -1316,7 +1377,16 @@ export function Workbench() {
       }
     }
 
-    mirror.current(turn,replies)
+    if (!step) mirror.current(turn,replies)
+    if (live && key.startsWith('agent:')) syncHistory.current(key.slice(6))
+    if (step && !publicStep(step)) {
+      // Private notes go only to subsequent agents, including when a turn fails.
+      replies.length = 0
+      if (status !== 'Completed') replies.push({
+        id: turn.replyId, role: 'assistant', error: true, run,
+        blocks: [{ kind: 'text', text: options.error || 'Group task stopped.' }],
+      })
+    }
     setThreads((current) => {
       const thread = current[key] ?? []
       const kept = restoreDraft ? thread.filter((message) => message.id !== turn.userMessage.id) : thread
@@ -1341,6 +1411,12 @@ export function Workbench() {
       if (statusAgentId) {
         updateAgentStatus(statusAgentId, status === 'Failed' ? 'error' : status === 'Completed' ? 'done' : 'idle')
       }
+    }
+    if (step && status === 'Completed' && !finalStep) {
+      void startGroupStep(key, turn.userMessage, turn.files, {
+        ...step, index: step.index + 1,
+        contributions: [...step.contributions, { name: step.members[step.index].name, text: turn.text || turn.previewPath || '' }],
+      })
     }
   }
 
@@ -1896,7 +1972,13 @@ export function Workbench() {
       return
     }
 
-    if (type === 'preview.open') return
+    if (type === 'preview.open') {
+      const owner = turn ?? [...turnsRef.current.values()].find(active =>
+        active.chatId === payload.session_id || (active.runtime && active.runtime === payload.session_id))
+      const path = htmlFilePath(payload.path ?? payload.file ?? payload.url)
+      if (owner && path) owner.previewPath = path
+      return
+    }
 
     if (type === 'request.cancel') {
       const id = typeof payload.id === 'string' ? payload.id : ''
@@ -1990,10 +2072,11 @@ export function Workbench() {
       scheduleLiveSessionsRefresh()
       const text = textFromContent(payload.text)
       setTurnFinalText(turn, text)
-      const stopped = payload.status === 'interrupted' || (!payload.status && turn.stage === 'Stopping')
+      const stopped = payload.status === 'interrupted' || (!payload.status && turn.stage === 'Stopping') ||
+        (turn.group && ['stopped', 'cancelled', 'canceled'].includes(String(payload.status)))
       const error = typeof payload.failure_reason === 'string' ? payload.failure_reason :
         typeof payload.error === 'string' ? payload.error : undefined
-      const status = stopped ? 'Stopped' : error || payload.status === 'error' ? 'Failed' : 'Completed'
+      const status = stopped ? 'Stopped' : error || payload.status === 'error' || (turn.group && payload.status === 'failed') ? 'Failed' : 'Completed'
       finishTurn(turn, status, status === 'Failed' && (!turn.text || error) ? { error: error || 'The response failed.' } : {})
       void refreshRoster()
       return
@@ -2106,6 +2189,7 @@ export function Workbench() {
       ...profiles.filter((profile) => (DESKTOP || isWebAgent(profile.name)) && !NON_AGENT_PROFILES.has(profile.name)).map((profile) => profile.name),
     ])
     const nextAgentSessions = sessionList.filter((session) =>
+      !session.hidden && !agentSessionOwnersRef.current[session.id]?.startsWith('group:') &&
       isUserSessionSource(session) && isAgentSession(session, agentProfiles))
     const nextAgentMeta = Object.fromEntries(nextAgentSessions.map((session) => [session.id, session]))
     setAgentMeta(nextAgentMeta)
@@ -2162,6 +2246,7 @@ export function Workbench() {
         .filter((profile) => (DESKTOP || isWebAgent(profile.name)) && !NON_AGENT_PROFILES.has(profile.name))
         .map((profile) => profile.name),
     ])
+    if (!DESKTOP) names.delete(AGENT_PROFILE_NAME)
     const lists = await Promise.all(
       [...names].map((name) =>
         fetchSessions(source, 100, name)
@@ -2174,25 +2259,120 @@ export function Workbench() {
     return lists.flatMap((list) => list.sessions)
   }
 
-  const mirror = useMessageSync(live ? endpoint : null, ({key,session,user,text,replies}) => {
+  const [remoteTurns, setRemoteTurns] = useState<Record<string,string>>({})
+  const peerTurns = useRef(new Map<string,{id:string; at:number; session:string; started:number}>())
+  function clearPeer(key:string) {
+    if (!peerTurns.current.delete(key)) return
+    setRemoteTurns(prev=>{const next={...prev}; delete next[key]; return next})
+  }
+
+  const syncHistory = useTranscriptSync(live ? endpoint : null, agentSessionIds, activeViewRef.current.agentId,
+    async (id, session, current) => {
+      const key = 'agent:'+id
+      const label = key+':'+session
+      if (!endpoint || !historyLoadedRef.current.has(label)) return false
+      const local = turnsRef.current.get(key)
+      if (local && (!local.dispatched || !local.userMessage.timestamp)) return false
+      const profile = agentProfileForSession(session)
+      if (profile !== id) return true
+      const peer = peerTurns.current.get(key)
+      // Do not replace an in-progress stream with a partial database snapshot.
+      if (peer && Date.now()-peer.at < 5000) return false
+      if (local || peer) {
+        // Check the tail first: a long tool run may produce many megabytes.
+        const tail = await fetchHistory(endpoint,session,profile,1)
+        if (!current() || local!==turnsRef.current.get(key) || peer!==peerTurns.current.get(key)) return false
+        const last=tail.messages.at(-1)
+        const started=local?.userMessage.timestamp ?? peer?.started ?? 0
+        if (!last || last.role!=='assistant' || !textFromContent(last.content).trim() ||
+            (Array.isArray(last.tool_calls) ? last.tool_calls.length : last.tool_calls) ||
+            (last.timestamp??0)<started) return false
+        if (local) {
+          const snapshot=await ensureGateway().resumeSession<ResumeSnapshot>(session,profile)
+          if (snapshot.running || !current() || !turnIsCurrent(local)) return false
+        }
+      }
+      const [history,...older]=await Promise.all([fetchHistory(endpoint,session,profile),
+        ...archivedAgentHistory(endpoint,id,session,profile)])
+      if (!current() || local!==turnsRef.current.get(key) || peer!==peerTurns.current.get(key) ||
+          older.some(item=>!item) || !history.messages.length) return false
+      if (local) {
+        // The socket missed message.complete. Retire only this exact turn,
+        // without replaying the prompt or triggering any handoff twice.
+        const raw=local.userMessage.blocks.find(b=>b.kind==='text')?.text
+        const prompt=raw ? cleanUserMessageText({}, raw) : ''
+        const confirmed=history.messages.some(m=>m.role==='user' &&
+          (m.timestamp??0) >= local.userMessage.timestamp!-3 &&
+          (!prompt || cleanUserMessageText(m,textFromContent(m.content)).startsWith(prompt)))
+        if (!confirmed) return false
+        window.clearTimeout(local.timer)
+        turnsRef.current.delete(key)
+        setChatTurns(prev=>{const next={...prev}; delete next[key]; return next})
+        updateAgentStatus(id,'done')
+      }
+      if (peer) {
+        clearPeer(key)
+        mirroredSessions.current.delete(session)
+      }
+      const saved = withCallSummaries(key,[
+        ...older.flatMap(item=>item ? mapHistory(item.messages) : []),
+        ...mapHistory(history.messages),
+      ])
+      historyLoadedRef.current.add(label)
+      setThreads(prev=>{
+        if (!current() || turnsRef.current.has(key) || peerTurns.current.has(key)) return prev
+        return {...prev,[key]:reconcileHistory(saved,prev[key]??[])}
+      })
+      return true
+    })
+  const mirror = useMessageSync(live ? endpoint : null, ({key,session,user,text,replies,steps,followupFor}) => {
     const id = key.slice(6)
     if(user.id.startsWith('resume-')) return
     const label = key + ':' + session
-    // A resumed gateway subscription observes the same turn as its sender.
-    mirroredSessions.current.set(session,Date.now()+(replies ? 3000 : 600000))
     const observer = turnsRef.current.get(key)
+    if (followupFor) {
+      // The other device steered our running job. Attach it exactly once.
+      if (observer?.userMessage.id===followupFor && observer.chatId===session &&
+          !observer.segments.some(s=>s.kind==='user' && s.message.id===user.id)) {
+        observer.segments=[...observer.segments,{kind:'user',message:user}]
+        publishTurn(observer)
+      }
+      syncHistory.current(id)
+      return
+    }
+    const peer=peerTurns.current.get(key)
+    if (peer && peer.id!==user.id && (user.timestamp??0)<peer.started) {
+      syncHistory.current(id)
+      return
+    }
+    if (replies) {
+      clearPeer(key)
+    } else {
+      peerTurns.current.set(key,{id:user.id, at:Date.now(), session, started:user.timestamp??0})
+      if (peer?.id!==user.id) setRemoteTurns(prev=>({...prev,[key]:user.id}))
+    }
+    mirroredSessions.current.set(session,Date.now()+(replies ? 3000 : 600000))
     if(observer?.chatId===session && observer.userMessage.id.startsWith('resume-')){
       turnsRef.current.delete(key)
       setChatTurns(prev=>{const next={...prev};delete next[key];return next})
       updateAgentStatus(id,'idle')
     }
     setAgentSessionIds(prev => prev[id] === session ? prev : {...prev,[id]:session})
-    const partial = contentFromText(text, false)
-    const response: ChatMessage[] = replies ?? (text ? [{id:user.id+'-stream',role:'assistant',blocks:partial.blocks,images:partial.images}] : [])
+    const response:ChatMessage[] = replies ?? []
+    if (!replies) {
+      for (const step of steps ?? [{kind:'text' as const,text}]) {
+        if (step.kind==='user') response.push(step.message)
+        else if (step.text.trim()) {
+          const content=contentFromText(step.text,false)
+          response.push({id:user.id+'-stream-'+response.length,role:'assistant',blocks:content.blocks,images:content.images})
+        }
+      }
+    }
     setThreads(current => {
       const thread = current[key] ?? []
       return {...current,[key]:mergeTurn(thread,user,response)}
     })
+    if (replies || !peer) syncHistory.current(id)
     if (!historyLoadedRef.current.has(label) && endpoint) {
       historyLoadedRef.current.add(label)
       Promise.all([fetchHistory(endpoint,session,id),...archivedAgentHistory(endpoint,id,session,id)])
@@ -2348,6 +2528,8 @@ export function Workbench() {
       }
       turnsRef.current.clear()
       mirroredSessions.current.clear()
+      peerTurns.current.clear()
+      setRemoteTurns({})
       setChatTurns({})
       setHistoryLoading({})
       setChatModelPicks({})
@@ -2363,6 +2545,8 @@ export function Workbench() {
       resetAgentActivity()
       setRefreshingModels(false)
 
+      setEditingGroup(null)
+      setGroupsTab(false)
       setEndpoint(next)
       setServerUrl(url)
       setToken(workingToken)
@@ -2664,6 +2848,7 @@ export function Workbench() {
 
   function selectAgent(id: string) {
     setDrawer(false)
+    setGroupsTab(false)
     setUnreadAgents((current) => {
       if (!current[id]) return current
       const next = { ...current }
@@ -3282,7 +3467,6 @@ export function Workbench() {
   function appendTurnText(turn: ChatTurn, delta: string) {
     if (!delta) return
     turn.text += delta
-    mirror.current(turn)
     const segments = [...turn.segments]
     const last = segments.at(-1)
     if (last?.kind === 'text') {
@@ -3342,8 +3526,18 @@ export function Workbench() {
       }
       return
     }
-    if (turn.segments.some((segment) => segment.kind === 'text' && segment.text.trim())) {
-      return
+    const streamed = turn.segments.filter(segment=>segment.kind==='text')
+    if (streamed.length) {
+      const last = turn.segments.at(-1)
+      if (last?.kind === 'text' && /\.html?\b/i.test(text) && last.text !== text &&
+          parseHtmlArtifacts(text).some(part => part.kind === 'artifact' && part.artifact.path)) {
+        turn.segments = [...turn.segments.slice(0, -1), { kind: 'text', text }]
+        return
+      }
+      // A completion following a tool or correction may contain a new
+      // answer even if an earlier progress report was already streamed.
+      if (last?.kind==='text' || streamed.some(s=>s.text.trim()===text.trim()) ||
+          streamed.map(s=>s.text).join('').trim()===text.trim()) return
     }
     const segments = [...turn.segments]
     const last = segments.at(-1)
@@ -3417,7 +3611,7 @@ export function Workbench() {
     }
 
     try {
-      const runtime = await getChatRuntime(gateway, turn.chatId, turn.profile, turn.threadKey)
+      const runtime = turn.runtime ?? await getChatRuntime(gateway, turn.chatId, turn.profile, turn.threadKey)
       turn.runtime = runtime
       turn.sessionProfile = turn.profile || agentProfileForSession(turn.chatId)
       checkTurn()
@@ -3456,8 +3650,10 @@ export function Workbench() {
       const promptText = [text || 'Please review the attached files.', ...references].join('\n\n')
       const prompt = turn.threadKey.startsWith('agent:')
         ? withHtmlArtifactRule(promptText, productSkill,
-          messageInstructions(teamSkill, agents, turn.agentId ?? '', turn.relay?.from))
-        : promptText
+          [messageInstructions(teamSkill, agents, turn.agentId ?? '', turn.relay?.from),
+            !turn.relay && turn.agentId ? recentGroupWork(turn.agentId, groups, threads) : ''].filter(Boolean).join('\n'))
+        : turn.group && turn.group.mode !== 'direct' && turn.group.index === turn.group.members.length - 1
+          ? withHtmlArtifactRule(promptText, productSkill) : promptText
       turn.submittedText = promptText
       turn.dispatched = true
       const result = await gateway.request<{ voice_stopped?: boolean; execution_generation?: number }>('prompt.submit', {
@@ -3501,6 +3697,30 @@ export function Workbench() {
   async function steerTurn(threadKey: string, text: string, replyTo?: MessageQuote) {
     const trimmed = text.trim()
     const turn = turnsRef.current.get(threadKey)
+    const peer=peerTurns.current.get(threadKey)
+    if (!turn && peer && trimmed && live) {
+      // A second prompt.submit would create a competing turn for this runtime.
+      // Bind the correction to the generation confirmed by the gateway instead.
+      const gateway=ensureGateway()
+      const profile=threadKey.slice(6)
+      const snapshot=await gateway.resumeSession<ResumeSnapshot>(peer.session,profile)
+      if (gateway!==gatewayRef.current || peerTurns.current.get(threadKey)?.id!==peer.id) return false
+      if (!snapshot.running) {
+        clearPeer(threadKey)
+        syncHistory.current(profile)
+        return false
+      }
+      const result=await gateway.steerSession(snapshot.session_id,profile,trimmed,snapshot.execution_generation)
+      if (result?.status!=='queued' && result?.status!=='redirected') return false
+      const userMessage:ChatMessage={
+        id:'steer-'+crypto.randomUUID(),role:'user',timestamp:Date.now()/1000,
+        blocks:[{kind:'text',text:trimmed}],replyTo,
+      }
+      mirror.current({threadKey,chatId:peer.session,userMessage,text:'',followupFor:peer.id},[])
+      setThreads(prev=>({...prev,[threadKey]:[...(prev[threadKey]??[]),userMessage]}))
+      syncHistory.current(profile)
+      return true
+    }
     if (!trimmed || !turn || turn.stage === 'Stopping') return false
     if (live && (!turn.runtime || !turn.dispatched)) return false
     const messageId = `steer-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
@@ -3820,7 +4040,7 @@ export function Workbench() {
     const key = 'agent:' + target.id
     const sessionId = agentSessionIds[target.id]
     const activity = liveSessions[sessionId]?.status
-    if (turnsRef.current.has(key) || startingThreads.current.has(key) ||
+    if (turnsRef.current.has(key) || peerTurns.current.has(key) || startingThreads.current.has(key) ||
         voiceCallThreadKeyRef.current === key || resettingAgentSessions.current.has(sessionId) ||
         (activity && !['idle', 'ready'].includes(activity))) {
       updateReceipt(relay, 'busy')
@@ -3844,6 +4064,72 @@ export function Workbench() {
     setThreads(current => ({ ...current, [key]: [...(current[key] ?? []), incoming, response] }))
     setUnreadAgents(current => ({ ...current, [target.id]: true }))
     updateReceipt(relay, 'answered')
+  }
+
+  function sendGroup(text: string, replyTo?: MessageQuote, files: File[] = []) {
+    if (!activeGroup || !live || !endpoint || !groupData.ready || members.length !== activeGroup.members.length ||
+        turnsRef.current.has(activeGroup.id) || (!text && !files.length)) return
+    const key = activeGroup.id
+    const userMessage: ChatMessage = {
+      id: key + '-u-' + Date.now(), role: 'user', timestamp: Date.now() / 1000,
+      blocks: text ? [{ kind: 'text', text }] : [], replyTo, attachments: toChatAttachments(files),
+    }
+    setThreads(current => ({ ...current, [key]: [...(current[key] ?? []), userMessage] }))
+    void startGroupStep(key, userMessage, files, {
+      ...groupPlan(activeGroup, members, text), index: 0, context: groupHistory(threads[key] ?? []), contributions: [],
+      task: replyTo ? 'Quoted message: ' + JSON.stringify(replyTo.excerpt) + '\n\n' + text : text,
+    })
+  }
+
+  async function startGroupStep(key: string, userMessage: ChatMessage, files: File[], step: GroupStep) {
+    if (!endpoint) return
+    const member = step.members[step.index]
+    const profile = profileForAgent(member)
+    const turn: ChatTurn = {
+      group: step, threadKey: key, chatId: key, agentId: member.id, profile, userMessage, files,
+      replyId: userMessage.id + '-member-' + step.index, startedAt: performance.now(),
+      stage: 'Preparing', dispatched: false, orchestrating: false, text: '', tools: [], segments: [],
+    }
+    turnsRef.current.set(key, turn)
+    publishTurn(turn)
+    try {
+      const gateway = ensureGateway()
+      if (profile === AGENT_PROFILE_NAME) await ensureAgentProfile(endpoint)
+      else if (member.local && !profileModels[profile]) await provisionNamedAgent(endpoint, profile, member.name, member.role)
+      if (!turnIsCurrent(turn)) return
+      // Each member works in a fresh session, separate from their personal chat.
+      const created = await gateway.request<{ session_id: string; stored_session_id: string }>('session.create', {
+        // Like a voice call, a group step must stay out of the personal session list.
+        source: 'gui', hidden: true, profile,
+        reasoning: agentReasoning(member.workMode, step.task, member.name, !!files.length),
+      })
+      if (gatewayRef.current !== gateway) return
+      rememberAgentSession(created.stored_session_id, key)
+      if (!turnIsCurrent(turn)) {
+        void gateway.request('session.close', { session_id: created.session_id, profile }, 8000).catch(() => undefined)
+        return
+      }
+      turn.chatId = created.stored_session_id
+      turn.runtime = created.session_id
+      await sendLiveTurn(turn, groupPrompt(step))
+    } catch (error) {
+      finishTurn(turn, 'Failed', { error: describeHermesError(error) })
+    }
+  }
+
+  async function stopGroup(key: string) {
+    const turn = turnsRef.current.get(key)
+    if (!turn?.group || turn.stage === 'Stopping') return
+    turn.stage = 'Stopping'
+    publishTurn(turn)
+    try {
+      if (turn.dispatched && turn.runtime) {
+        await ensureGateway().request('session.interrupt', { session_id: turn.runtime, profile: turn.profile }, 6000)
+      }
+      finishTurn(turn, 'Stopped')
+    } catch (error) {
+      finishTurn(turn, 'Failed', { error: 'Could not confirm cancellation. ' + describeHermesError(error) })
+    }
   }
 
   function sendAgent(text: string, replyTo?: MessageQuote, files: File[] = []) {
@@ -4020,6 +4306,8 @@ export function Workbench() {
   }
 
   function disconnect() {
+    setEditingGroup(null)
+    setGroupsTab(false)
     gatewayRef.current?.close()
     gatewayRef.current = null
     runtimeRef.current.clear()
@@ -4029,6 +4317,9 @@ export function Workbench() {
       window.clearTimeout(active.timer)
     }
     turnsRef.current.clear()
+    peerTurns.current.clear()
+    setRemoteTurns({})
+    mirroredSessions.current.clear()
     setChatTurns({})
     setVaultPrompts([])
     setApprovals([])
@@ -4072,6 +4363,10 @@ export function Workbench() {
       .map((key) => key.slice('agent:'.length)),
   )
   const agentActivityView = { ...agentActivity }
+  for (const key of Object.keys(remoteTurns)) {
+    const id = key.slice(6)
+    if (!localAgentTurnIds.has(id)) agentActivityView[id] = {status:'thinking'}
+  }
   for (const [agentId, sessionId] of Object.entries(agentSessionIds)) {
     if (localAgentTurnIds.has(agentId)) continue
     const live = liveSessions[sessionId]
@@ -4096,8 +4391,35 @@ export function Workbench() {
     if (offline) openSettings()
     else setCreatingAgent(true)
   }
-  const backToRoster = useCallback(() => setDrawer(true), [])
+  const backToRoster = useCallback(() => { setEditingGroup(null); setDrawer(true) }, [])
   const hasSidebar = tab !== 'settings'
+  const groupTurn = activeGroup ? chatTurns[activeGroup.id] : undefined
+  const groupPanel = !!activeGroup && editingGroup && editingGroup !== 'new' && editingGroup.id === activeGroup.id
+  function saveGroup(group: AgentGroup) {
+    groupData.update(group)
+    setDrawer(false)
+    setSelectedGroup(group.id)
+    setEditingGroup(null)
+  }
+  function deleteGroup(group: AgentGroup) {
+    const next = groupData.update(group, true)
+    setChatDraft(group.id, '')
+    setDrawer(true)
+    setSelectedGroup(next[0]?.id ?? '')
+    setEditingGroup(null)
+  }
+  const groupNotice = !live || !endpoint ? 'Connect to Hermes in Settings to send a task.'
+    : !groupData.ready ? 'Loading group history…'
+    : activeGroup && members.length !== activeGroup.members.length ? 'An agent is unavailable. Edit the group to continue.' : ''
+  const groupProgress: Record<string, string> = {}
+  const groupPreviews = Object.fromEntries(groups.map(group => {
+    const turn = chatTurns[group.id]
+    const step = turn?.group
+    if (step) groupProgress[group.id] = (step.index + 1) + '/' + step.members.length + ' · ' + step.members[step.index].name + ' · ' + turn.stage
+    return [group.id, previewOf(threads[group.id], '')]
+  }))
+  const createLabel = groupsTab ? 'Create group' : 'Create agent'
+  const startCreate = () => groupsTab && !offline ? setEditingGroup('new') : startCreating()
   const sidebarId = 'agents-sidebar'
 
   if (!bootReady) {
@@ -4134,8 +4456,18 @@ export function Workbench() {
       <div className="app-titlebar" data-tauri-drag-region />
       {hasSidebar && !mobile && (
         <div className="app-left-toolbar" data-tauri-drag-region>
-          {!compact && (
-            <IconButton small label="Create agent" title="Create agent" onClick={startCreating}>
+          {sidebar.compact ? (
+            <IconButton small label={groupsTab ? 'Chats' : 'Groups'} onClick={() => setGroupsTab(!groupsTab)}>
+              {groupsTab ? <MessageCircle size={19} /> : <UsersRound size={19} />}
+            </IconButton>
+          ) : (
+            <div className="roster-tabs" role="tablist" aria-label="Conversations">
+              <button role="tab" aria-selected={!groupsTab} onClick={() => setGroupsTab(false)}>Chats</button>
+              <button role="tab" aria-selected={groupsTab} onClick={() => setGroupsTab(true)}>Groups</button>
+            </div>
+          )}
+          {!sidebar.compact && (
+            <IconButton small label={createLabel} title={createLabel} onClick={startCreate}>
               <Plus size={19} strokeWidth={1.7} />
             </IconButton>
           )}
@@ -4150,11 +4482,16 @@ export function Workbench() {
           dark={resolved === 'dark'}
           onTheme={() => setPref(resolved === 'dark' ? 'light' : 'dark')}
           compact={compact}
-          onCreateAgent={startCreating}
+          onCreateAgent={startCreate}
+          groups={groups}
+          groupsTab={groupsTab}
+          onSwitch={setGroupsTab}
+          onSelectGroup={id => { setSelectedGroup(id); setDrawer(false) }}
+          progress={groupProgress}
           agents={agentRoster}
           activity={agentActivityView}
-          previews={agentPreviews}
-          selectedAgentId={activeAgent.id}
+          previews={{ ...agentPreviews, ...groupPreviews }}
+          selectedAgentId={groupsTab ? activeGroup?.id ?? '' : activeAgent.id}
           unreadAgents={unreadAgents}
           onSelectAgent={selectAgent}
           onReorderAgent={reorderAgents}
@@ -4221,6 +4558,52 @@ export function Workbench() {
             onClearAgentContext={clearAgentContext}
             initialAgentProfile={settingsAgentProfile}
           />
+        ) : groupsTab ? (activeGroup ? (
+          <div className="agent-screen">
+            <div className="agent-screen-chat">
+              <ChatView
+                key={activeGroup.id}
+                onBack={mobile ? backToRoster : undefined}
+                title={activeGroup.name}
+                agent={members.find(member => member.id === groupTurn?.agentId) ?? members.at(-1) ?? activeAgent}
+                agentChat
+                group={{ members, lead: activeGroup.lead, mode: activeGroup.mode ?? 'normal',
+                  progress: groupProgress[activeGroup.id], notice: groupNotice || groupData.error,
+                  onStop: () => void stopGroup(activeGroup.id) }}
+                messages={threads[activeGroup.id] ?? []}
+                draft={chatDrafts[activeGroup.id] ?? ''}
+                onDraftChange={value => setChatDraft(activeGroup.id, value)}
+                pending={!!groupTurn}
+                liveSegments={groupTurn?.group && publicStep(groupTurn.group) ? groupTurn.segments : undefined}
+                liveMessageId={groupTurn?.userMessage.id}
+                vaultPrompt={vaultPrompts.find(prompt => prompt.threadKey === activeGroup.id)}
+                approvals={approvals.filter(item => item.threadKey === activeGroup.id)}
+                onApprovalRespond={respondApproval}
+                busyElsewhere={!!groupNotice}
+                reactions={messageReactions}
+                onReactMessage={toggleMessageReaction}
+                model={model}
+                onOpenAgent={() => setEditingGroup(groupPanel ? null : activeGroup)}
+                onSend={sendGroup}
+                onOpenAttachment={openAttachment}
+                onOpenArtifact={setOpenArtifact}
+                imageEndpoint={endpoint}
+                imageProfile={groupTurn?.profile}
+              />
+            </div>
+            {groupPanel && <AgentGroupDialog key={activeGroup.id} group={activeGroup}
+              agents={agentRoster} busy={!!groupTurn} onClose={() => setEditingGroup(null)}
+              onSave={saveGroup} onDelete={deleteGroup} />}
+          </div>
+        ) : (
+          <div className="group-welcome">
+            <UsersRound size={40} strokeWidth={1.5} />
+            <h2>Bring agents together</h2>
+            <p>{live ? 'Choose two or more agents to work on one task.' : 'Connect to your Hermes server to load your agents.'}</p>
+            {live || opensDemo() ? <Button variant="primary" onClick={startCreate}>New group</Button> :
+              <Button variant="primary" onClick={() => { setSettingsAgentProfile(undefined); changeTab('settings') }}>Open Settings</Button>}
+          </div>
+        )
         ) : !selected ? (
           <div className="roster-empty">
             <button type="button" className="roster-connect" onClick={startCreating}>
@@ -4244,7 +4627,7 @@ export function Workbench() {
                 messages={messages}
                 draft={chatDrafts[threadKey] ?? ''}
                 onDraftChange={(value) => setChatDraft(threadKey, value)}
-                pending={Boolean(activeAgentTurn) || Boolean(pendingKeys[threadKey])}
+                pending={Boolean(activeAgentTurn || remoteTurns[threadKey] || pendingKeys[threadKey])}
                 liveSegments={activeAgentTurn?.segments}
                 liveMessageId={activeAgentTurn?.userMessage.id}
                 vaultPrompt={vaultPrompt}
@@ -4278,6 +4661,7 @@ export function Workbench() {
                 onOpenArtifact={setOpenArtifact}
                 imageEndpoint={endpoint}
                 imageProfile={agentSessionId ? agentProfileForSession(agentSessionId) : profileForAgent(activeAgent)}
+                imageSessionId={agentSessionId ?? undefined}
               />
               </AgentTeam.Provider>
             </div>
@@ -4302,11 +4686,18 @@ export function Workbench() {
           </div>
         )}
         {filePreview && <RemoteFile item={filePreview} endpoint={endpoint} onClose={()=>setFilePreview(undefined)}/>}
-        {openArtifact?.path && endpoint ? <RemoteFile key={openArtifact.path} endpoint={endpoint} path={openArtifact.path} onClose={()=>setOpenArtifact(null)}/> : openArtifact ? (
+        {openArtifact?.path && endpoint ? <RemoteFile key={openArtifact.path} endpoint={endpoint} path={openArtifact.path}
+          profile={openArtifact.profile} sessionId={openArtifact.sessionId} onClose={()=>setOpenArtifact(null)}/> : openArtifact ? (
           <ArtifactViewer artifact={openArtifact} onClose={() => setOpenArtifact(null)} />
         ) : null}
       </main>
 
+      {editingGroup === 'new' && <AgentGroupDialog
+        agents={agentRoster}
+        onClose={() => setEditingGroup(null)}
+        onSave={saveGroup}
+        onDelete={deleteGroup}
+      />}
       {creatingAgent ? (
         <AgentCreateDialog
           onClose={() => setCreatingAgent(false)}

@@ -15,6 +15,7 @@
 @import "./boot.css";
 @import "./windows-controls.css";
 @import "./agent-desktop.css";
+@import "./agent-groups.css";
 
 /* Map design tokens into Tailwind utilities (bg-s1, text-t2, rounded-lg…). */
 @theme inline {

@@ -35,14 +35,16 @@ export function FileLightbox({title,onClose,children,file}:{title:string;onClose
 
 const policy=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'">`
 
-export function RemoteFile({endpoint,path,item,onClose}:{endpoint:HermesEndpoint|null;path?:string;item?:ChatAttachment;onClose:()=>void}){
+export function RemoteFile({endpoint,path,profile,sessionId,item,onClose}:{
+  endpoint:HermesEndpoint|null; path?:string; profile?:string; sessionId?:string; item?:ChatAttachment; onClose:()=>void
+}){
   const [file,setFile]=useState<File>()
   const [html,setHtml]=useState<string>()
   const [error,setError]=useState('')
   useEffect(()=>{
     const controller=new AbortController()
     async function read(){
-      const value=item?.file ?? (endpoint && path && await readPreviewFile(endpoint,path,controller.signal))
+      const value=item?.file ?? (endpoint && path && await readPreviewFile(endpoint,path,controller.signal,profile,sessionId))
       if(!value) throw Error('File unavailable')
       if(controller.signal.aborted) return
       setFile(value)
@@ -50,7 +52,7 @@ export function RemoteFile({endpoint,path,item,onClose}:{endpoint:HermesEndpoint
     }
     read().catch(e=>{if(!controller.signal.aborted) setError(e.message)})
     return ()=>controller.abort()
-  },[endpoint,path,item])
+  },[endpoint,path,item,profile,sessionId])
   const name=item?.name || path?.split('/').pop() || 'File'
   return <FileLightbox title={name} onClose={onClose} file={file}>
     {error ? <p>{error}</p> : html!==undefined ?

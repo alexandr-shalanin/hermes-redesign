@@ -14,6 +14,7 @@ import {
   Search,
   Settings,
   Trash2,
+  UsersRound,
 } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
 import { formatSessionTime } from '../lib/hermes'
@@ -21,6 +22,7 @@ import { sidebarPreview } from './sidebarPreview'
 import { AGENT_STATUS, isWorking } from './agentStatus'
 import type { AgentActivity } from './agentStatus'
 import type { Agent } from './data'
+import type { AgentGroup } from './agentGroups'
 import { ModelMark } from './ModelMark'
 
 interface AgentsSidebarProps {
@@ -29,6 +31,11 @@ interface AgentsSidebarProps {
   inactive: boolean
   dark: boolean
   onTheme: () => void
+  groups: AgentGroup[]
+  progress: Record<string, string>
+  onSelectGroup: (id: string) => void
+  groupsTab: boolean
+  onSwitch: (groups: boolean) => void
   compact: boolean
   onCreateAgent: () => void
   agents: Agent[]
@@ -78,6 +85,8 @@ const DRAG_THRESHOLD = 5
 
 export function AgentsSidebar({
   mobile, inactive, offline, dark, onTheme,
+  groupsTab, onSwitch,
+  groups, progress, onSelectGroup,
   compact,
   onCreateAgent,
   agents,
@@ -96,6 +105,64 @@ export function AgentsSidebar({
 }: AgentsSidebarProps) {
   const bodyRef = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
+  const pager = useRef<HTMLElement>(null)
+  useEffect(() => { setQuery(''); setMenu(null) }, [groupsTab])
+  useEffect(() => {
+    const node = pager.current
+    if (!node || !mobile || inactive) return
+    let start: Touch | undefined
+    let time = 0
+    let dragging = false
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    function reset() {
+      start = undefined
+      dragging = false
+      node?.removeAttribute('data-paging')
+      node?.style.removeProperty('--page-drag')
+    }
+    function begin(event: TouchEvent) {
+      reset()
+      if (event.touches.length !== 1 || (event.target as Element).closest('.agents-head,.agent-actions')) return
+      start = event.touches[0]
+      time = event.timeStamp
+    }
+    function move(event: TouchEvent) {
+      if (!start || !node) return
+      if (event.touches.length !== 1) return reset()
+      const dx = event.touches[0].clientX - start.clientX
+      const dy = event.touches[0].clientY - start.clientY
+      if (!dragging) {
+        if (Math.max(Math.abs(dx),Math.abs(dy)) < 8) return
+        if (Math.abs(dy) * 1.25 > Math.abs(dx) || (groupsTab ? dx < 0 : dx > 0)) return reset()
+        dragging = true
+      }
+      if (event.cancelable) event.preventDefault()
+      const ratio = Math.min(1,Math.max(0,(groupsTab ? dx : -dx) / node.getBoundingClientRect().width))
+      if (!reduced.matches) {
+        node.dataset.paging = 'true'
+        node.style.setProperty('--page-drag', (groupsTab ? 100 : -100) * ratio + '%')
+      }
+    }
+    function end(event: TouchEvent) {
+      if (start && dragging && node) {
+        const distance = (event.changedTouches[0].clientX - start.clientX) * (groupsTab ? 1 : -1)
+        if (distance > node.getBoundingClientRect().width * .28 ||
+            (distance > 42 && distance / Math.max(1,event.timeStamp-time) > .42)) onSwitch(!groupsTab)
+      }
+      reset()
+    }
+    node.addEventListener('touchstart',begin,{passive:true})
+    node.addEventListener('touchmove',move,{passive:false})
+    node.addEventListener('touchend',end)
+    node.addEventListener('touchcancel',reset)
+    return () => {
+      reset()
+      node.removeEventListener('touchstart',begin)
+      node.removeEventListener('touchmove',move)
+      node.removeEventListener('touchend',end)
+      node.removeEventListener('touchcancel',reset)
+    }
+  }, [mobile, inactive, groupsTab, onSwitch])
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [hiddenOpen, setHiddenOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -320,6 +387,8 @@ export function AgentsSidebar({
   }, [])
 
   const q = compact ? '' : query.trim().toLowerCase()
+  const matchingGroups = groups.filter(group => group.name.toLowerCase().includes(q) ||
+    group.members.some(id => agents.find(agent => agent.id === id)?.name.toLowerCase().includes(q)))
   const plainPreviews = new Map(
     agents.map((agent) => [agent.id, sidebarPreview(previews[agent.id])]),
   )
@@ -553,15 +622,19 @@ export function AgentsSidebar({
 
   return (
     <aside
+      ref={pager}
       id="agents-sidebar"
       className="sidebar app-sidebar is-open"
-      aria-label="Agents"
+      aria-label={groupsTab ? "Groups" : "Agents"} data-groups={groupsTab}
       inert={inactive}
     >
       {mobile && <div className="roster-head">
         <button className="float-control" aria-label="Settings" onClick={onOpenSettings}><Settings size={21}/></button>
-        <strong className="roster-title">Agents</strong>
-        <button className="float-control" aria-label="Create agent" onClick={onCreateAgent}><Plus size={30} strokeWidth={1.6}/></button>
+        <button type="button" className="roster-title" aria-label={groupsTab ? 'Show agents' : 'Show groups'} onClick={() => onSwitch(!groupsTab)}>
+          <span className="roster-titles"><strong>Agents</strong><strong>Groups</strong></span>
+          <span className="page-dots" aria-hidden="true"><i/><i/></span>
+        </button>
+        <button className="float-control" aria-label={groupsTab ? 'Create group' : 'Create agent'} onClick={onCreateAgent}><Plus size={30} strokeWidth={1.6}/></button>
       </div>}
       <div className="sidebar-head" aria-hidden="true" />
       <div className="agents-head">
@@ -573,14 +646,16 @@ export function AgentsSidebar({
           <input
             className="field field-sm"
             placeholder="Search"
-            aria-label="Search agents"
+            aria-label={groupsTab ? 'Search groups' : 'Search agents'}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
       </div>
 
-      <div className="sidebar-body" ref={bodyRef}>
+      <div className="roster-pager">
+      <div className="roster-pages">
+      <div className="sidebar-body" ref={bodyRef} inert={groupsTab}>
         {featured && (
           <div className="featured-agent" key={featured.id}>
             <button type="button" className="featured-open" onClick={() => onSelectAgent(featured.id)}
@@ -642,11 +717,33 @@ export function AgentsSidebar({
           </p>
         ) : null}
       </div>
+      <div className="sidebar-body group-page" inert={!groupsTab}>
+        <div className="agent-groups">
+          {matchingGroups.map(group => <button key={group.id} type="button" className="group-row"
+            title={group.name} aria-current={selectedAgentId === group.id ? 'page' : undefined}
+            onClick={() => onSelectGroup(group.id)}>
+            <span className="group-icon"><UsersRound size={mobile ? 27 : 22} /></span>
+            {!compact && <span>{group.name}<small>{progress[group.id] || previews[group.id] ||
+              group.members.map(id => agents.find(agent => agent.id === id)?.name ?? '—').join(', ')}</small></span>}
+            {unreadAgents[group.id] && <i aria-label="Unread message" />}
+          </button>)}
+          {mobile && !q && !matchingGroups.length ? <div className="mobile-groups-empty">
+            <UsersRound size={52} strokeWidth={1.4}/>
+            <strong>New group</strong>
+            <p>Bring your agents together to work on one task.</p>
+            <button type="button" className="roster-connect" onClick={onCreateAgent}>{offline ? 'Connect to Hermes' : 'Create a group'}</button>
+          </div> : !matchingGroups.length && !compact && <p className="t-caption side-empty">
+            {q ? 'No matching groups' : 'No groups yet'}
+          </p>}
+        </div>
+      </div>
+      </div>
+      </div>
 
 
       <div className="side-foot">
         {compact && (
-          <button type="button" className="side-link" aria-label="Create agent" title="Create agent" onClick={onCreateAgent}>
+          <button type="button" className="side-link" aria-label={groupsTab ? 'Create group' : 'Create agent'} title={groupsTab ? 'Create group' : 'Create agent'} onClick={onCreateAgent}>
             <Plus size={19} strokeWidth={1.7} />
           </button>
         )}

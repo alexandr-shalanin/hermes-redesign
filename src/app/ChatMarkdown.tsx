@@ -46,6 +46,11 @@ function followMessageLink(
 }
 
 const components: Components = {
+  ol: ({ start, children }) => (
+    <ol start={start} style={{ paddingInlineStart: Math.max(2, String((start ?? 1) + (Array.isArray(children) ? children.length : 1)).length + 2) + 'ch' }}>
+      {children}
+    </ol>
+  ),
   a: ({ href, children }) => href?.startsWith('#agent:')
     ? <AgentMention id={href.slice(7)} fallback={String(children)} inline />
     : (
@@ -119,7 +124,7 @@ export default function ChatMarkdown({ text, streaming = false, arriving = false
         remarkPlugins={[remarkGfm]}
         rehypePlugins={wave ? [waveReveal] : reveal || pearl || mist ? [responseReveal] : undefined}
       >
-        {text}
+        {/^[ \t]*\d+[.)]\s*$/.test(text) ? text.replace(/([.)])(?=\s*$)/, '\\$1') : text}
       </Markdown>
     </div>
   )

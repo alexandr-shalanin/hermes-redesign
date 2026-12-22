@@ -51,11 +51,10 @@ export function MessageReceipt({ id, message }: { id: string; message: AgentMess
   const team = useContext(AgentTeam)
   const { state, to } = message
   const canSend = state === 'review' || state === 'busy' || state === 'failed'
-  const problem = ['busy', 'failed', 'unknown', 'unavailable', 'interrupted'].includes(state)
   return (
     <div className="agent-receipt" title={labels[state]}>
       Сообщение для <AgentMention id={to} fallback={to} />
-      {problem && <span role="status">{labels[state]}</span>}
+      <span role="status">{labels[state]}</span>
       {canSend && <button className="agent-send" type="button" onClick={() => team?.send(id, message)}>
         {state === 'review' ? 'Отправить' : 'Повторить'}
       </button>}

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {cleanThread,mergeTurn,precedingHistory} from '../src/app/mergeTurn'
+import {cleanThread,mergeTurn,precedingHistory,reconcileHistory} from '../src/app/mergeTurn'
 import type {ChatMessage} from '../src/app/data'
 
 const user:ChatMessage={role:'user',id:'local-1',blocks:[{kind:'text',text:'Hi'}],timestamp:100}
@@ -27,4 +27,20 @@ test('same prompt and answer in a new turn are preserved',()=>{
 test('file-only messages remain visible',()=>{
   const file={...user,blocks:[],attachments:[{name:'cat.html',size:10,type:'text/html'}]}
   assert.deepEqual(cleanThread([file]),[file])
+})
+
+test('server order wins after concurrent corrections and a delayed final answer',()=>{
+  const steer:ChatMessage={...user,id:'steer-2',timestamp:102,blocks:[{kind:'text',text:'More'}]}
+  const final:ChatMessage={...reply,id:'a-789',timestamp:103,blocks:[{kind:'text',text:'Done'}]}
+  const saved=[...history,{...steer,id:'u-567'},final]
+  const stale=[user,steer,reply,{...reply,id:user.id+'-stream-2'}]
+  const merged=reconcileHistory(saved,stale)
+  assert.deepEqual(merged.map(m=>m.id),[user.id,reply.id,steer.id,final.id])
+  assert.deepEqual(reconcileHistory(saved,merged),merged)
+})
+test('identical corrections consume a local id at most once',()=>{
+  const local={...user,id:'steer-a'}
+  const repeated={...history[0],id:'u-999',timestamp:102}
+  const merged=reconcileHistory([history[0],repeated],[local])
+  assert.deepEqual(merged.map(m=>m.id),[local.id,repeated.id])
 })

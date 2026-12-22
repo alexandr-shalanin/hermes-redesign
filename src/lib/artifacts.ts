@@ -13,6 +13,8 @@ import { productParts, wantsProductLinks, type ProductBlock } from './products'
 
 export interface HtmlArtifact {
   path?: string
+  profile?: string
+  sessionId?: string
   /** File-like name shown on the card, for example "AI automation brief.html". */
   name: string
   /** Human-readable page title from <title> or the first heading. */
@@ -153,10 +155,23 @@ function rawDocument(text: string): string | null {
   return /<\/html>\s*$/i.test(trimmed) ? trimmed : null
 }
 
+// Accept local paths in inline code, Markdown links and prose. Never turn
+// the path portion of an ordinary web URL into a gateway file request.
+const LOCAL_HTML = /\x60(?:file:\/\/)?(\/(?!\/)[^\x60\r\n?#<>]+?\.html?)\x60|\[[^\]]*\]\((?:file:\/\/)?(\/(?!\/)[^()\r\n?#<>]+?\.html?)\)|(?:^|(?<=[\s("'“]))(?:file:\/\/)?(\/(?!\/)[^\s\x60"'<>?#()]+?\.html?)(?=[.,;:!?)]?(?:\s|$)|["'”])/gi
+
+export function htmlFilePath(value: unknown): string | undefined {
+  if (typeof value !== 'string') return
+  const path = value.replace(/^file:\/\//i, '')
+  if (!/^\/(?!\/)[^?#<>\r\n\\]+\.html?$/i.test(path) || path.split('/').includes('..')) return
+  return path
+}
+
 /** Split a reply into text and typed attachments, in original order. */
 export function parseHtmlArtifacts(text: string, linksOnly = false): ArtifactTextPart[] {
   const trimmed = text.trim()
   if (!trimmed) return []
+  const raw = rawDocument(trimmed)
+  if (raw) return [{ kind: 'artifact', artifact: buildArtifact(raw, 'html', []) }]
   const lines = text.split(/\r?\n/)
   const parts: ArtifactTextPart[] = []
   const buffer: string[] = []
@@ -168,6 +183,16 @@ export function parseHtmlArtifacts(text: string, linksOnly = false): ArtifactTex
     buffer.length = 0
   }
 
+  const seenPaths = new Set<string>()
+  function addFile(path: string) {
+    if (seenPaths.has(path)) return
+    flushText()
+    changed = true
+    seenPaths.add(path)
+    const name = path.split('/').pop() || 'File'
+    parts.push({ kind: 'artifact', artifact: { name, title: name, path, html: '' } })
+  }
+
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]
     const preview = /^\s*::preview\{\s*file\s*=\s*["'“](\/[^"'”\r\n]+)["'”]\s*\}\s*$/.exec(line)
@@ -176,17 +201,21 @@ export function parseHtmlArtifacts(text: string, linksOnly = false): ArtifactTex
     const media = /^\s*MEDIA:\s*["'<]?(\/[^<>"'\r\n]+?\.[a-z0-9]{1,12})[>"']?\s*$/i.exec(line)
     const file = preview ?? (media && !/\.(png|jpe?g|gif|webp|bmp|tiff?|svg)$/i.test(media[1]) ? media : null)
     if (file) {
-      flushText()
-      changed = true
-      const path = file[1]
-      const name = path.split('/').pop() || 'File'
-      parts.push({kind:'artifact',artifact:{name,title:name,path,html:''}})
+      addFile(file[1])
       continue
     }
     const open = FENCE_OPEN_RE.exec(line)
     const fence = open?.[1]
     if (!fence) {
-      buffer.push(line)
+      const paths: string[] = []
+      const caption = /^(?: {4}|\t)/.test(line) ? line : line.replace(LOCAL_HTML, (match, code, link, plain) => {
+        const path = htmlFilePath(code || link || plain)
+        if (!path) return match
+        paths.push(path)
+        return '`' + path.split('/').pop() + '`'
+      })
+      buffer.push(paths.length ? caption.replace(/(?:^\s*|(?:^|\s)(?:файл|file):\s*)`[^`]+\.html?`[.!]?\s*$/i, '') : line)
+      paths.forEach(addFile)
       continue
     }
     const info = (open?.[2] ?? '').trim()
@@ -240,13 +269,6 @@ export function parseHtmlArtifacts(text: string, linksOnly = false): ArtifactTex
 
   if (changed) return parts
 
-  const raw = rawDocument(trimmed)
-  if (raw) {
-    return [{
-      kind: 'artifact',
-      artifact: buildArtifact(raw, 'html', []),
-    }]
-  }
   return [{ kind: 'text', text: trimmed }]
 }
 

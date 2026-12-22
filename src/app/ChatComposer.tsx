@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AudioLines, ArrowUp, Check, ChevronDown, Loader2, Plus, Phone, Reply, Workflow, X } from 'lucide-react'
 import { AttachmentChips } from './FileAttachment'
 import { ORCHESTRATOR_PROVIDER } from './data'
+import type { Agent } from './data'
+import { AgentAvatar } from './AgentAvatar'
 import type { ChatAttachment, ChatModel, MessageQuote, ModelGroup, ModelOption } from './data'
 import { displayModelName } from '../lib/models'
 
@@ -215,6 +217,7 @@ function ModelPicker({ model, groups, disabled, refreshing, showOrchestrator, on
 
 interface ChatComposerProps {
   mobile?: boolean
+  members?: Agent[]
   recipient?: string
   previous?: string
   value: string
@@ -243,7 +246,9 @@ interface ChatComposerProps {
 }
 
 export function ChatComposer({
-  mobile, recipient,
+  mobile,
+  members,
+  recipient,
   previous,
   value,
   onChange,
@@ -289,6 +294,20 @@ export function ChatComposer({
   const [fileError, setFileError] = useState('')
   const [dragging, setDragging] = useState(false)
   const [steering, setSteering] = useState(false)
+  const [caret, setCaret] = useState(-1)
+  const [highlight, setHighlight] = useState(0)
+  const query = members && caret >= 0 ? /(?:^|[\s(,])@([^\s@]*)$/u.exec(value.slice(0,caret))?.[1] : undefined
+  const suggestions = query === undefined ? [] : members!.filter(agent =>
+    agent.name.toLowerCase().startsWith(query.toLowerCase()))
+  function mention(agent: Agent) {
+    const before = value.slice(0,caret - (query?.length ?? 0)) + agent.name + ' '
+    changeInput(before + value.slice(caret).trimStart())
+    setCaret(-1)
+    requestAnimationFrame(() => {
+      inputRef.current?.focus()
+      inputRef.current?.setSelectionRange(before.length,before.length)
+    })
+  }
 
   useLayoutEffect(() => {
     const textarea = inputRef.current
@@ -418,6 +437,12 @@ export function ChatComposer({
         }
       }}
     >
+      {suggestions.length > 0 && <div className="group-suggestions" role="listbox" aria-label="Mention a member">
+        {suggestions.map((agent,index) => <button key={agent.id} type="button" role="option"
+          aria-selected={highlight === index} onMouseDown={e => e.preventDefault()} onClick={() => mention(agent)}>
+          <AgentAvatar agent={agent} size={26}/><span>@{agent.name}</span>
+        </button>)}
+      </div>}
       {replyTo ? (
         <div className="chats-reply-draft">
           <Reply size={14} strokeWidth={1.6} aria-hidden="true" />
@@ -462,9 +487,28 @@ export function ChatComposer({
         autoFocus={autoFocus}
         aria-label="Message"
         placeholder={commandMode ? '_' : replyTo ? 'Reply…' : pending ? 'Message the agent mid-task…' : recipient ? `${mobile ? "Ask" : "Message"} ${recipient}` : 'Ask anything…'}
-        onChange={(event) => changeInput(event.target.value)}
-        onBlur={stopInputActivity}
+        onChange={(event) => {
+          changeInput(event.target.value)
+          if (members) { setCaret(event.target.selectionStart); setHighlight(0) }
+        }}
+        onSelect={event => { if (members) setCaret(event.currentTarget.selectionStart) }}
+        onBlur={() => { stopInputActivity(); setCaret(-1) }}
         onKeyDown={(event) => {
+          if (suggestions.length && !event.nativeEvent.isComposing && !event.shiftKey) {
+            if (event.key === 'Escape') { event.preventDefault(); setCaret(-1); return }
+            if (event.key === 'Tab' || event.key === 'Enter') {
+              event.preventDefault()
+              mention(suggestions[highlight] ?? suggestions[0])
+              return
+            }
+            if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+              event.preventDefault()
+              const next = (highlight + (event.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length
+              setHighlight(next)
+              event.currentTarget.parentElement?.querySelector('.group-suggestions')?.children[next]?.scrollIntoView({block:'nearest'})
+              return
+            }
+          }
           if (commandMode && !event.nativeEvent.isComposing && !event.ctrlKey && !event.altKey && !event.shiftKey &&
               (event.key === 'F1' || event.key === 'F3')) {
             event.preventDefault()
@@ -522,7 +566,7 @@ export function ChatComposer({
             </button>
           </>
         )}
-        <button
+        {onStartCall && <button
           type="button"
           className="chats-compose-icon chats-phone-btn"
           aria-label="Start voice call"
@@ -531,10 +575,10 @@ export function ChatComposer({
           onClick={onStartCall}
         >
           {mobile ? <AudioLines size={21}/> : <Phone size={17} strokeWidth={1.7} />}
-        </button>
+        </button>}
         <button
           type="button"
-          hidden={mobile && !value.trim() && !attachments.length && !pending}
+          hidden={mobile && !!onStartCall && !value.trim() && !attachments.length && !pending}
           className="send-btn"
           aria-label={pending ? 'Send follow-up to running agent' : 'Send message'}
           title={
